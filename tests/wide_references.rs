@@ -168,3 +168,154 @@ fn ordinary_geometry_does_not_invent_provenance() {
     assert!(!spf.contains("IFCLIBRARY"));
     assert!(spf.contains("IFCBUILDINGELEMENTPROXY"));
 }
+
+const SERVICE_ASSOCIATION: &str = "0000000000000000000041";
+const TYPE_ASSOCIATION: &str = "0000000000000000000042";
+
+fn doc_association(id: &str, name: &str) -> Value {
+    json!({"id":id,"name":name,"related_ids":[OBJECT]})
+}
+
+fn document_item(item: Value) -> String {
+    authored(json!([{"kind":"document","references":[item]}]))
+}
+
+fn document_rows(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|line| {
+            line.contains("=IFCDOCUMENTREFERENCE(") || line.contains("=IFCRELASSOCIATESDOCUMENT(")
+        })
+        .collect()
+}
+
+#[test]
+fn two_authored_document_associations_preserve_one_resource_identity() {
+    let dir = Scratch::new();
+    let path = dir.0.join("shared.ifc");
+    for mixed in [false, true] {
+        let service = doc_association(SERVICE_ASSOCIATION, "Installed equipment service");
+        let typed = doc_association(TYPE_ASSOCIATION, "Equipment type documentation");
+        let mut item = json!({"name":"Ventilation manual","location":"https://example.invalid/A%20B.pdf?rev=2#service"});
+        if mixed {
+            item["association"] = service;
+            item["associations"] = json!([typed]);
+        } else {
+            item["associations"] = json!([service, typed]);
+        }
+        let result = run(&document_item(item), &path);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let spf = std::fs::read_to_string(&path).unwrap();
+        let rows = document_rows(&spf);
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0]
+            .contains("=IFCDOCUMENTREFERENCE('https://example.invalid/A%20B.pdf?rev=2#service'"));
+        let doc = rows[0].split('=').next().unwrap();
+        for (row, id, label) in [
+            (rows[1], SERVICE_ASSOCIATION, "Installed equipment service"),
+            (rows[2], TYPE_ASSOCIATION, "Equipment type documentation"),
+        ] {
+            assert!(row.contains(&format!("=IFCRELASSOCIATESDOCUMENT('{id}',$,'{label}'")));
+            assert!(row.ends_with(&format!(",{doc});")));
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+}
+
+#[test]
+fn absent_null_and_empty_plural_keep_the_old_singular_document_rows() {
+    let dir = Scratch::new();
+    let path = dir.0.join("legacy.ifc");
+    let mut before = None;
+    for plural in [None, Some(Value::Null), Some(json!([]))] {
+        let mut item = json!({"name":"Authored manual","association":doc_association(SERVICE_ASSOCIATION,"Existing name")});
+        if let Some(plural) = plural {
+            item["associations"] = plural;
+        }
+        let result = run(&document_item(item), &path);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let spf = std::fs::read_to_string(&path).unwrap();
+        let rows = document_rows(&spf).join("\n");
+        if let Some(previous) = &before {
+            assert_eq!(previous, &rows);
+        } else {
+            before = Some(rows);
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+}
+
+#[test]
+fn plural_relationships_reuse_global_id_and_member_validation() {
+    let dir = Scratch::new();
+    let path = dir.0.join("invalid.ifc");
+    let service = doc_association(SERVICE_ASSOCIATION, "Parent relation");
+    for (entry, diagnostic) in [
+        (
+            json!([doc_association(
+                SERVICE_ASSOCIATION,
+                "Duplicate from plural"
+            )]),
+            "duplicate",
+        ),
+        (json!([{"id":OBJECT,"related_ids":[OBJECT]}]), "duplicate"),
+        (json!([{"related_ids":[OBJECT,OBJECT]}]), "repeats GlobalId"),
+        (json!([{"related_ids":[]}]), "cannot be empty"),
+        (
+            json!([{"related_ids":["0000000000000000000099"]}]),
+            "unknown object",
+        ),
+        (json!({"related_ids":[OBJECT]}), "invalid type"),
+    ] {
+        let item = json!({"name":"Authored manual","association":service,"associations":entry});
+        let result = run(&document_item(item), &path);
+        let why = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success() && !path.exists(), "{why}");
+        assert!(why.contains(diagnostic), "{diagnostic}: {why}");
+    }
+}
+
+#[test]
+fn only_the_document_item_can_have_plural_relationships() {
+    let dir = Scratch::new();
+    let path = dir.0.join("other-scope.ifc");
+    for references in [
+        json!([{"kind":"document","information":{"identification":"A","name":"Authored info"},
+               "associations":[doc_association(SERVICE_ASSOCIATION,"Scope")]}]),
+        json!([{"kind":"library","references":[{"name":"Authored library item",
+               "associations":[doc_association(SERVICE_ASSOCIATION,"Scope")]}]}]),
+    ] {
+        let result = run(&authored(references), &path);
+        let why = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success() && !path.exists(), "{why}");
+        assert!(
+            why.contains("unknown field") && why.contains("associations"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn compiled_and_fragment_schema_add_plural_only_to_document_items() {
+    let compiled: Value =
+        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let fragment: Value = serde_json::from_str(sculta_ifc::reference_schema_fragment()).unwrap();
+    for doc in [compiled, fragment] {
+        let defs = &doc["$defs"];
+        let plural = &defs["wideReferenceDocumentItem"]["properties"]["associations"];
+        assert_eq!(
+            plural,
+            &json!({"anyOf":[{"type":"array","items":{"$ref":"#/$defs/wideReferenceAssociation"}},{"type":"null"}]})
+        );
+        assert!(defs["wideReferenceDocumentItem"]["properties"]["association"].is_object());
+        assert!(defs["wideReferenceLibraryItem"]["properties"]["associations"].is_null());
+        assert!(defs["wideReferenceDocumentInformation"]["properties"]["associations"].is_null());
+    }
+}

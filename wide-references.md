@@ -13,6 +13,17 @@ Each document or library record can carry its information, item references, or b
 | Library item in `references` | `IfcLibraryReference`: name, identification, location, description and language when supplied. At least one of identification, location or name is required. Enclosing information supplies `ReferencedLibrary`. |
 | A library association | `IfcRelAssociatesLibrary`, relating the information or item to the supplied `related_ids`. |
 
+On a document item only, `associations` can hold multiple explicit relationships
+to the same `IfcDocumentReference`. Each item uses the existing association
+fields: optional `id`, `name` and `description`, with required `related_ids`.
+For example, one equipment manual can have separate relationships to a fan type
+and to two installed fans, each with its own relationship ID and name. The
+document record is written once. If both forms are supplied, the singular
+`association` is written first, then the authored array in order. An omitted,
+null or empty `associations` adds no relationship. The writer does not merge
+distinct relationships or document items. Document information and library
+association forms are unchanged.
+
 Rooted association `name` and `description` are optional and distinct from resource names. Endpoint IDs can name authored IFC objects and types through `IfcDefinitionSelect`. Unknown endpoints, duplicate related IDs, malformed dates and invalid standard item shapes reject export. Dates and timestamps use the IFC `IfcDate` and `IfcDateTime` lexical forms; examples are `2024-02-29` and `2024-02-29T13:20:00.125+01:00`. Date/time components are validated, but the original text, precision and offset are emitted unchanged. A missing value stays unset.
 
 Actor resources such as authors/editors and publishers, document hierarchy relationships, and document bytes are outside this increment. Their attrs are left unset where optional. No author, editor, publisher, location, file type, revision or dates are invented.

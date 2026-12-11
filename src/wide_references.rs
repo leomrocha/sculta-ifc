@@ -90,6 +90,15 @@ pub struct DocumentReference {
     pub name: Option<String>,
     pub description: Option<String>,
     pub association: Option<ReferenceAssociation>,
+    pub associations: Option<Vec<ReferenceAssociation>>,
+}
+
+impl DocumentReference {
+    fn associations(&self) -> impl Iterator<Item = &ReferenceAssociation> {
+        self.association
+            .iter()
+            .chain(self.associations.iter().flatten())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -129,11 +138,7 @@ impl ReferenceData {
         };
         direct
             .into_iter()
-            .chain(
-                document
-                    .iter()
-                    .filter_map(|entry| entry.association.as_ref()),
-            )
+            .chain(document.iter().flat_map(DocumentReference::associations))
             .chain(
                 library
                     .iter()
@@ -308,7 +313,7 @@ pub(crate) fn write(
                             optional_id(information),
                         ),
                     );
-                    if let Some(association) = &value.association {
+                    for association in value.associations() {
                         association_record(out, ids, by_id, REL, association, item);
                     }
                 }

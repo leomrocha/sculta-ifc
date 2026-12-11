@@ -62,7 +62,8 @@
         "identification": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
         "name": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
         "description": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]}
+        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]},
+        "associations": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/wideReferenceAssociation"}}, {"type": "null"}]}
       },
       "anyOf": [{"required": ["identification"], "properties": {"identification": {"type": "string"}}}, {"required": ["location"], "properties": {"location": {"type": "string"}}}, {"required": ["name"], "properties": {"name": {"type": "string"}}}]
     },

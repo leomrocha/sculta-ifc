@@ -3980,6 +3980,19 @@
               "type": "null"
             }
           ]
+        },
+        "associations": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/wideReferenceAssociation"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "anyOf": [
