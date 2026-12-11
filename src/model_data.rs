@@ -72,6 +72,7 @@ pub struct ModelData {
     pub relationships: Vec<RelationshipData>,
     pub objective_associations: Option<Vec<ObjectiveAssociationData>>,
     pub classification_associations: Option<Vec<ClassificationAssociationData>>,
+    pub approval_associations: Option<Vec<ApprovalAssociationData>>,
     #[serde(default)]
     pub element_connections: Vec<ElementConnection>,
     #[serde(default)]
@@ -271,6 +272,23 @@ pub struct ClassificationAssociationData {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClassificationReference {
+    pub r#ref: String,
+}
+
+/// Link an existing authored IfcApproval to explicitly selected assets.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalAssociationData {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub approval_ref: ApprovalReference,
+    pub object_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalReference {
     pub r#ref: String,
 }
 
@@ -2309,6 +2327,9 @@ impl ModelData {
         for item in self.classification_associations.iter().flatten() {
             opt!(item.id, "classification_associations[].id");
         }
+        for item in self.approval_associations.iter().flatten() {
+            opt!(item.id, "approval_associations[].id");
+        }
         for item in &self.element_connections {
             opt!(item.id, "element_connections[].id");
         }
@@ -2608,6 +2629,14 @@ impl ModelData {
             if row.reference_ref.r#ref.trim().is_empty() {
                 return err(format!("{at}.reference_ref.ref must not be blank"));
             }
+            check_members(&endpoints, &row.object_ids, &format!("{at}.object_ids"))?;
+        }
+        for (i, row) in self.approval_associations.iter().flatten().enumerate() {
+            let at = format!("approval_associations[{i}]");
+            if row.approval_ref.r#ref.trim().is_empty() {
+                return err(format!("{at}.approval_ref.ref must not be blank"));
+            }
+            opt_ifc_label_literal(row.name.as_deref(), || format!("{at}.name"))?;
             check_members(&endpoints, &row.object_ids, &format!("{at}.object_ids"))?;
         }
         self.validate_element_connections(&objects_by_id)?;

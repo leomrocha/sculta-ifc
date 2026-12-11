@@ -2927,6 +2927,11 @@
       "type": ["array", "null"],
       "items": {"$ref": "#/$defs/objectiveAssociation"}
     },
+    "approval_associations": {
+      "description": "Optional explicit IFC associations of existing authored IfcApproval resources to native IfcProduct occurrences or IfcTypeProduct types. No resource or approval decision is created.",
+      "type": ["array", "null"],
+      "items": {"$ref": "#/$defs/approvalAssociation"}
+    },
     "classification_associations": {
       "description": "Optional explicit associations of existing authored IfcClassificationReference resources to existing native IfcProduct occurrences. Nothing is classified automatically.",
       "type": ["array", "null"],
@@ -5773,6 +5778,24 @@
         "id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "reference_ref": {
           "description": "Exact key of an existing authored IfcClassificationReference in ifc_records, not a system identifier or a URL.",
+          "type": "object",
+          "required": ["ref"],
+          "additionalProperties": false,
+          "properties": {"ref": {"type": "string", "minLength": 1, "pattern": "\\S"}}
+        },
+        "object_ids": {"$ref": "#/$defs/globalIds"}
+      }
+    },
+    "approvalAssociation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_ref", "object_ids"],
+      "properties": {
+        "id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "name": {"type": ["string", "null"], "maxLength": 255},
+        "description": {"type": ["string", "null"]},
+        "approval_ref": {
+          "description": "Exact key of an existing authored IfcApproval in ifc_records, not a status, URI or a GlobalId.",
           "type": "object",
           "required": ["ref"],
           "additionalProperties": false,

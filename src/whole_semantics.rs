@@ -71,6 +71,7 @@ pub(crate) fn write(
     write_georeferencing(out, data, context, unit, &mut units)?;
     write_classifications(out, ids, data, by_id)?;
     write_classification_associations(out, ids, data, records)?;
+    write_approval_associations(out, ids, data, records)?;
     let mut type_properties = write_quantities(out, ids, data, unit, by_id, classes, &mut units)?;
     for (target, properties) in wide_properties::write(
         out,
@@ -270,6 +271,56 @@ fn write_classification_associations(
         out.entity(
             "IFCRELASSOCIATESCLASSIFICATION",
             format_args!("{},$,$,$,{},{}", Quoted(&guid), list(&targets), reference),
+        );
+    }
+    Ok(())
+}
+
+/// Use an existing authored approval record without interpreting its contents.
+fn write_approval_associations(
+    out: &mut Writer,
+    ids: &mut Ids,
+    data: &ModelData,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    let Some(rows) = data.approval_associations.as_deref() else {
+        return Ok(());
+    };
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let schema = Schema::load()?;
+    for (i, row) in rows.iter().enumerate() {
+        let at = format!("approval_associations[{i}]");
+        let approval = records.entity_reference(
+            &row.approval_ref.r#ref,
+            "IfcApproval",
+            &format!("{at}.approval_ref.ref"),
+        )?;
+        let target_path = format!("{at}.object_ids");
+        for id in &row.object_ids {
+            typed_reference(
+                records.native_classes(),
+                id,
+                "an existing native IfcProduct occurrence or IfcTypeProduct",
+                |class| {
+                    schema.is_subtype(class, "IfcProduct")
+                        || schema.is_subtype(class, "IfcTypeProduct")
+                },
+                &target_path,
+            )?;
+        }
+        let targets = refs(records.native_ids(), &row.object_ids, &target_path)?;
+        let guid = key(ids, row.id.as_deref().unwrap_or_default());
+        out.entity(
+            "IFCRELASSOCIATESAPPROVAL",
+            format_args!(
+                "{},$,{},{},{},{approval}",
+                Quoted(&guid),
+                optional_text(row.name.as_deref()),
+                optional_text(row.description.as_deref()),
+                list(&targets),
+            ),
         );
     }
     Ok(())
