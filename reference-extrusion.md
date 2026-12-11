@@ -4,7 +4,7 @@
 
 `objects[].reference_swept_solid: {"ref":"author-key"}` references the exact
 authored `IfcExtrudedAreaSolid`, `IfcExtrudedAreaSolidTapered`, or supported
-`IfcFixedReferenceSweptAreaSolid` in [`ifc_records`](schema-records.md). The owner
+`IfcFixedReferenceSweptAreaSolid` or `IfcRevolvedAreaSolid` in [`ifc_records`](schema-records.md). The owner
 must be an evaluated Sculta occurrence with an IFC Body and local placement.
 The selector identifies the owner without filtering the scene. Omit the
 field or use `null` to leave the occurrence unchanged.
@@ -20,14 +20,19 @@ programmatically generated synthetic fixtures.
 An existing occurrence with a Body and placement can use
 `reference_swept_solid: {"ref":"<authored solid key>"}` to attach a partial
 [`IfcRevolvedAreaSolid`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRevolvedAreaSolid.htm)
-as a separate `Reference/SweptSolid`. This authoring path covers
-`IfcRectangleProfileDef` with `ProfileType: "AREA"`, an explicit
-`IfcAxis1Placement` with 3D Cartesian origin and 3D nonzero direction in
-the solid-local XY plane, and a supplied `Angle` strictly between zero
-and one complete rotation. The axis must not intersect the rectangle
-interior. This intersection check uses finite binary floating-point geometry;
-it does not certify near-boundary topology at machine precision. Optional
-profile and solid placements are copied when supplied.
+as a separate `Reference/SweptSolid`. Supply an exact `IfcRectangleProfileDef`
+or [`IfcCircleHollowProfileDef`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCircleHollowProfileDef.htm)
+with `ProfileType: "AREA"`, an explicit `IfcAxis1Placement` with 3D Cartesian
+origin and 3D nonzero direction in the solid-local XY plane, and a supplied
+`Angle` strictly between zero and one complete rotation. The hollow
+section has an authored positive outer `Radius` and positive
+`WallThickness` smaller than that radius (WR1). The axis must not cross
+the section's interior. Boundary tangency does not cross the interior.
+For the hollow section this comparison uses the exact emitted decimal
+coordinates and radius, including for an oblique axis. The existing
+rectangle check uses finite binary floating-point geometry and does not
+certify near-boundary topology at machine precision. Optional profile
+and solid placements are copied when supplied. No shape is reconstructed.
 The authored lengths use IFC project length units and `Angle` uses project
 radians. The native attachment adds the explicit RADIAN project unit via
 the existing unit writer; it does not convert the angle or unitless ratios

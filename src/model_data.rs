@@ -1941,9 +1941,22 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             if let Some((j, _)) = rectangle {
                 fields.extend([(j, "XDim"), (j, "YDim")]);
             }
+            let placed_profile = rectangle.or_else(|| {
+                if solid.entity == "IfcRevolvedAreaSolid" {
+                    solid
+                        .fields
+                        .get("SweptArea")
+                        .and_then(|value| resolve(value, "IfcCircleHollowProfileDef"))
+                } else {
+                    None
+                }
+            });
             for (record, kind) in [
                 (Some(solid), "IfcAxis2Placement3D"),
-                (rectangle.map(|(_, profile)| profile), "IfcAxis2Placement2D"),
+                (
+                    placed_profile.map(|(_, profile)| profile),
+                    "IfcAxis2Placement2D",
+                ),
             ] {
                 let Some((_, position)) = record.and_then(|record| record.fields.get("Position"))
                     .and_then(|value| resolve(value, kind))
@@ -2210,23 +2223,25 @@ impl ModelData {
             .iter()
             .enumerate()
             .filter(|(_, record)| {
-                record.entity == "IfcExtrudedAreaSolid"
-                    || !reference_profile_decimal_fields(&record.entity).is_empty()
+                matches!(
+                    record.entity.as_str(),
+                    "IfcExtrudedAreaSolid" | "IfcRevolvedAreaSolid"
+                ) || !reference_profile_decimal_fields(&record.entity).is_empty()
             })
             .filter_map(|(index, record)| record.key.as_deref().map(|key| (key, (index, record))))
             .collect::<BTreeMap<_, _>>();
         keys.filter_map(|attachment| {
-            records
-                .get(attachment.r#ref.as_str())
-                .filter(|(_, record)| record.entity == "IfcExtrudedAreaSolid")
-                .and_then(|(_, record)| record.fields.get("SweptArea"))
-                .and_then(|value| value.get("ref"))
-                .and_then(serde_json::Value::as_str)
-                .and_then(|key| records.get(key))
-                .filter(|(_, profile)| {
+            let (_, solid) = records.get(attachment.r#ref.as_str())?;
+            let key = solid.fields.get("SweptArea")?.get("ref")?.as_str()?;
+            let &(index, profile) = records.get(key)?;
+            let scoped = match solid.entity.as_str() {
+                "IfcExtrudedAreaSolid" => {
                     !reference_profile_decimal_fields(&profile.entity).is_empty()
-                })
-                .map(|&(index, _)| index)
+                }
+                "IfcRevolvedAreaSolid" => profile.entity == "IfcCircleHollowProfileDef",
+                _ => false,
+            };
+            scoped.then_some(index)
         })
         .collect()
     }

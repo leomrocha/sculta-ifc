@@ -83,13 +83,18 @@ impl ScaledRatio {
     };
 
     fn from_number(value: &Number) -> Option<Self> {
-        value.as_f64().filter(|real| real.is_finite())?;
+        Self::from_written_number(&value.to_string(), value.as_f64()?)
+    }
+
+    fn from_written_number(token: &str, binary: f64) -> Option<Self> {
+        if !binary.is_finite() {
+            return None;
+        }
         // The raw codec's real_token only adds ".0" and normalizes exponent
         // case. Analyze the same decimal value, not its binary approximation.
-        let token = value.to_string();
         let (signed, exponent) = match token.split_once(['e', 'E']) {
-            Some((signed, exponent)) => (signed, exponent.parse::<i32>().ok()?),
-            None => (token.as_str(), 0),
+            Some((signed, exponent)) => (signed, Some(exponent)),
+            None => (token, None),
         };
         let (negative, mantissa) = signed
             .strip_prefix('-')
@@ -100,13 +105,31 @@ impl ScaledRatio {
         if significant.is_empty() {
             return Some(Self::ZERO);
         }
+        // Cargo feature unification can make serde_json retain an arbitrary
+        // decimal spelling even when as_f64() underflows to signed zero.
+        // Such a nonzero token is not a finite nonzero native numeric input.
+        if binary == 0.0 {
+            return None;
+        }
         let trimmed = significant.trim_end_matches('0');
-        // serde_json stores at most a u64 integer or an f64; the shortest
-        // float decimal significand and either integer magnitude fit u64.
+        // In the pinned numeric path the shortest float significand and
+        // either integer magnitude fit u64. An overwide retained token does
+        // not enter the native exact-decimal predicate.
+        let significand: u64 = trimmed.parse().ok()?;
+        let exponent = exponent
+            .map_or(Some(0_i32), |text| text.parse().ok())?
+            .checked_sub(i32::try_from(after.len()).ok()?)?
+            .checked_add(i32::try_from(significant.len() - trimmed.len()).ok()?)?;
+        let order = exponent.checked_add(significand.ilog10() as i32)?;
+        // The nonzero finite binary64 decimal orders run from -324
+        // (smallest subnormal) to MAX_10_EXP. Bound consecutive digit sums.
+        if !(-324..=f64::MAX_10_EXP).contains(&order) {
+            return None;
+        }
         Some(Self {
             negative,
-            significand: trimmed.parse::<u64>().ok()?,
-            exponent: exponent - after.len() as i32 + (significant.len() - trimmed.len()) as i32,
+            significand,
+            exponent,
         })
     }
 
@@ -206,6 +229,70 @@ fn compare_decimal_sum(
         place += 1;
     }
     result
+}
+
+/// Compare the supplied infinite axis with the annular section's interior.
+/// Any line closer than the outer radius crosses the annulus, even if it
+/// also crosses the central void. Equality is a boundary touch, not a cut.
+fn axis_crosses_hollow_circle(
+    center: [ScaledRatio; 2],
+    origin: [ScaledRatio; 2],
+    direction: [ScaledRatio; 2],
+    radius: ScaledRatio,
+) -> bool {
+    let [dx, dy] = direction;
+    let [cx, cy] = center;
+    let [ax, ay] = origin;
+    // Compare (dx*(cy-ay) - dy*(cx-ax))² with r²*(dx²+dy²).
+    // Finite written decimals bound the digit span; each intermediate digit
+    // times a u64 significand (plus carry) fits u128. No division by the
+    // axis length, coordinate rounding, or tolerance is used.
+    let cross_terms = [(dx, cy, 1), (dx, ay, -1), (dy, cx, -1), (dy, ax, 1)];
+    let mut sum = BTreeMap::<i32, i32>::new();
+    let mut add_product = |factors: [ScaledRatio; 4], mut sign: i32| {
+        if factors.iter().any(|f| f.is_zero()) {
+            return;
+        }
+        let mut digits = vec![1_u128];
+        let mut exponent = 0;
+        for f in factors {
+            exponent += f.exponent;
+            if f.negative {
+                sign = -sign;
+            }
+            let mut carry = 0;
+            for digit in &mut digits {
+                let value = *digit * u128::from(f.significand) + carry;
+                *digit = value % 10;
+                carry = value / 10;
+            }
+            while carry != 0 {
+                digits.push(carry % 10);
+                carry /= 10;
+            }
+        }
+        for (i, digit) in digits.into_iter().enumerate() {
+            *sum.entry(exponent + i as i32).or_default() += sign * digit as i32;
+        }
+    };
+    for (a, b, sign) in cross_terms {
+        for (c, d, other_sign) in cross_terms {
+            add_product([a, b, c, d], sign * other_sign);
+        }
+    }
+    add_product([radius, radius, dx, dx], -1);
+    add_product([radius, radius, dy, dy], -1);
+    let Some((&lowest, _)) = sum.first_key_value() else {
+        return false;
+    };
+    let highest = *sum.last_key_value().expect("known nonempty terms").0;
+    // Nonnegative low digits cannot change the sign of the final carried
+    // leading place. A zero carry includes exact equality.
+    let mut carry = 0_i32;
+    for place in lowest..=highest {
+        carry = (carry + sum.get(&place).copied().unwrap_or_default()).div_euclid(10);
+    }
+    carry < 0
 }
 
 fn supplied_field<'a>(record: &'a AuthoredRecord, field: &str) -> Option<&'a Value> {
@@ -1600,8 +1687,10 @@ impl<'data> PreparedRecords<'data, '_> {
         let revolved = solid.entity == "IfcRevolvedAreaSolid";
         let profile_at = format!("{path}.SweptArea");
         let profile_key = authored_ref_key(solid.fields.get("SweptArea"), &profile_at)?;
-        let start_classes: &[&str] = if tapered || fixed_reference || revolved {
+        let start_classes: &[&str] = if tapered || fixed_reference {
             &["IfcRectangleProfileDef"]
+        } else if revolved {
+            &["IfcRectangleProfileDef", "IfcCircleHollowProfileDef"]
         } else {
             &[
                 "IfcRectangleProfileDef",
@@ -1690,7 +1779,7 @@ impl<'data> PreparedRecords<'data, '_> {
             self.authored_axis2_placement_2d(position, &format!("{profile_at}.Position"))?;
         }
         if revolved {
-            self.validate_revolved_rectangle(solid, profile, path, &profile_at)?;
+            self.validate_revolved_section(solid, profile, path, &profile_at)?;
             if let Some(position) = supplied_field(solid, "Position") {
                 self.solid_position(position, &format!("{path}.Position"))?;
             }
@@ -1743,7 +1832,7 @@ impl<'data> PreparedRecords<'data, '_> {
         })
     }
 
-    fn validate_revolved_rectangle(
+    fn validate_revolved_section(
         &self,
         solid: &AuthoredRecord,
         profile: &AuthoredRecord,
@@ -1792,6 +1881,49 @@ impl<'data> PreparedRecords<'data, '_> {
                 &direction_at,
                 "IfcRevolvedAreaSolid.AxisDirectionInXY requires zero local Z",
             ));
+        }
+        if profile.entity == "IfcCircleHollowProfileDef" {
+            let exact_xy = |p: &[Value], at: &str| {
+                let coord = |i: usize| {
+                    p[i].as_number()
+                        .and_then(ScaledRatio::from_number)
+                        .ok_or_else(|| {
+                            invalid(
+                                &format!("{at}[{i}]"),
+                                "requires a finite exact IFC decimal coordinate",
+                            )
+                        })
+                };
+                Ok::<_, ExportError>([coord(0)?, coord(1)?])
+            };
+            let mut center = [ScaledRatio::ZERO; 2];
+            if let Some(position) = supplied_field(profile, "Position") {
+                let at = format!("{profile_at}.Position");
+                let (_, position) =
+                    self.authored_record_reference(Some(position), "IfcAxis2Placement2D", &at)?;
+                let location_at = format!("{at}.Location");
+                center = exact_xy(
+                    self.authored_point_coordinates(
+                        position.fields.get("Location"),
+                        &location_at,
+                        PointDimension::Two,
+                    )?,
+                    &location_at,
+                )?;
+            }
+            let radius = positive_decimal_length(profile, "Radius", profile_at)?;
+            if axis_crosses_hollow_circle(
+                center,
+                exact_xy(location, &location_at)?,
+                [direction[0], direction[1]],
+                radius,
+            ) {
+                return Err(invalid(
+                    &axis_at,
+                    "IfcRevolvedAreaSolid rotation axis intersects the hollow circular profile interior",
+                ));
+            }
+            return Ok(());
         }
         // The directions have already been checked exactly and dimensionally.
         // Normalize only for the rectangle-interior test, never for STEP.
@@ -5788,6 +5920,32 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn exact_decimal_predicate_rejects_retained_underflow_and_extreme_exponents() {
+        let written = ScaledRatio::from_written_number;
+        assert!(written("-0.000e-2147483648", -0.0).is_some_and(ScaledRatio::is_zero));
+        assert!(written("0.0e99999999999999999999", 0.0).is_some_and(ScaledRatio::is_zero));
+        assert!(written("-1e-400", -0.0).is_none());
+        assert!(written("1e-2147483648", 0.0).is_none());
+        assert!(written("0.1e-2147483648", f64::MIN_POSITIVE).is_none());
+        assert!(written("1000e2147483647", f64::MAX).is_none());
+        assert!(written("1e309", f64::INFINITY).is_none());
+        assert!(written("1e309", f64::MAX).is_none());
+    }
+
+    #[test]
+    fn exact_decimal_predicate_keeps_finite_boundary_and_integer_written_values() {
+        let least = ScaledRatio::from_number(&Number::from_f64(f64::from_bits(1)).unwrap())
+            .expect("pinned smallest nonzero f64");
+        assert_eq!((least.significand, least.exponent), (5, -324));
+        let highest = ScaledRatio::from_number(&Number::from_f64(f64::MAX).unwrap())
+            .expect("pinned largest finite f64");
+        assert_eq!(highest.exponent + highest.significand.ilog10() as i32, 308);
+        let int = ScaledRatio::from_number(&Number::from(9_007_199_254_741_011_u64))
+            .expect("exact authored u64");
+        assert_eq!((int.significand, int.exponent), (9_007_199_254_741_011, 0));
     }
 
     #[test]
