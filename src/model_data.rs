@@ -361,6 +361,18 @@ pub enum RelationshipKind {
     AssignsProductsToTask,
     #[serde(rename = "connects_structural_member_to_point")]
     ConnectsStructuralMemberToPoint,
+    #[serde(rename = "connects_structural_member_to_curve")]
+    ConnectsStructuralMemberToCurve,
+}
+
+impl RelationshipKind {
+    pub(crate) fn structural_connection_class(self) -> Option<&'static str> {
+        match self {
+            Self::ConnectsStructuralMemberToPoint => Some("IfcStructuralPointConnection"),
+            Self::ConnectsStructuralMemberToCurve => Some("IfcStructuralCurveConnection"),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -2862,11 +2874,8 @@ impl ModelData {
             .relationships
             .iter()
             .any(|r| {
-                matches!(
-                    r.kind,
-                    RelationshipKind::GroupsByFactor
-                        | RelationshipKind::ConnectsStructuralMemberToPoint
-                )
+                r.kind == RelationshipKind::GroupsByFactor
+                    || r.kind.structural_connection_class().is_some()
             })
             .then(|| {
                 endpoints
@@ -2888,10 +2897,10 @@ impl ModelData {
                 if relation.factor.is_some() {
                     return err(format!("{at}.factor: only groups_by_factor accepts an authored factor"));
                 }
-                if relation.kind == RelationshipKind::ConnectsStructuralMemberToPoint {
+                if let Some(class) = relation.kind.structural_connection_class() {
                     if relation.related_ids.len() != 1 {
                         return err(format!(
-                            "{at}.related_ids: supply exactly one authored IfcStructuralPointConnection GlobalId"
+                            "{at}.related_ids: supply exactly one authored {class} GlobalId"
                         ));
                     }
                     raw_aware_endpoints

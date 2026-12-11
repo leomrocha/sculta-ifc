@@ -1,0 +1,168 @@
+[
+  {
+    "key": "support-start",
+    "entity": "IfcCartesianPoint",
+    "fields": {
+      "Coordinates": [
+        1,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "key": "support-end",
+    "entity": "IfcCartesianPoint",
+    "fields": {
+      "Coordinates": [
+        3,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "key": "support-v-start",
+    "entity": "IfcVertexPoint",
+    "fields": {
+      "VertexGeometry": {
+        "ref": "support-start"
+      }
+    }
+  },
+  {
+    "key": "support-v-end",
+    "entity": "IfcVertexPoint",
+    "fields": {
+      "VertexGeometry": {
+        "ref": "support-end"
+      }
+    }
+  },
+  {
+    "key": "support-edge",
+    "entity": "IfcEdge",
+    "fields": {
+      "EdgeStart": {
+        "ref": "support-v-start"
+      },
+      "EdgeEnd": {
+        "ref": "support-v-end"
+      }
+    }
+  },
+  {
+    "key": "support-edge-independent-member",
+    "entity": "IfcEdge",
+    "fields": {
+      "EdgeStart": {
+        "ref": "support-v-start"
+      },
+      "EdgeEnd": {
+        "ref": "support-v-end"
+      }
+    }
+  },
+  {
+    "key": "support-edge-topology",
+    "entity": "IfcTopologyRepresentation",
+    "fields": {
+      "ContextOfItems": {
+        "ref": "analytical-context"
+      },
+      "RepresentationIdentifier": "Reference",
+      "RepresentationType": "Edge",
+      "Items": [
+        {
+          "ref": "support-edge"
+        }
+      ]
+    }
+  },
+  {
+    "key": "independent-edge-topology",
+    "entity": "IfcTopologyRepresentation",
+    "fields": {
+      "ContextOfItems": {
+        "ref": "analytical-context"
+      },
+      "RepresentationIdentifier": "Reference",
+      "RepresentationType": "Edge",
+      "Items": [
+        {
+          "ref": "support-edge-independent-member"
+        }
+      ]
+    }
+  },
+  {
+    "key": "support-authored-shape",
+    "entity": "IfcProductDefinitionShape",
+    "fields": {
+      "Representations": [
+        {
+          "ref": "support-edge-topology"
+        }
+      ]
+    }
+  },
+  {
+    "key": "independent-authored-shape",
+    "entity": "IfcProductDefinitionShape",
+    "fields": {
+      "Representations": [
+        {
+          "ref": "independent-edge-topology"
+        }
+      ]
+    }
+  },
+  {
+    "key": "support-authored-edge",
+    "entity": "IfcStructuralCurveConnection",
+    "fields": {
+      "GlobalId": "0f00000000000000000088",
+      "Name": "Synthetic existing line-support edge",
+      "ObjectPlacement": {
+        "ref": "analytical-placement"
+      },
+      "Representation": {
+        "ref": "support-authored-shape"
+      },
+      "AxisDirection": {
+        "ref": "analytical-up"
+      }
+    }
+  },
+  {
+    "key": "independent-member",
+    "entity": "IfcStructuralCurveMember",
+    "fields": {
+      "GlobalId": "0f00000000000000000089",
+      "Name": "Synthetic adjacent edge member",
+      "ObjectPlacement": {
+        "ref": "analytical-placement"
+      },
+      "Representation": {
+        "ref": "independent-authored-shape"
+      },
+      "PredefinedType": "RIGID_JOINED_MEMBER",
+      "Axis": {
+        "ref": "analytical-up"
+      }
+    }
+  },
+  {
+    "key": "existing-line-link",
+    "entity": "IfcRelConnectsStructuralMember",
+    "fields": {
+      "GlobalId": "0f00000000000000000090",
+      "RelatingStructuralMember": {
+        "ref": "0f00000000000000000089"
+      },
+      "RelatedStructuralConnection": {
+        "ref": "0f00000000000000000088"
+      }
+    }
+  }
+]

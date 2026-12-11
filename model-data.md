@@ -57,7 +57,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | Key | Purpose |
 |---|---|
 | `project`, `objects` | Optional project labels and occurrence semantics. Authored details such as Tag and PredefinedType are distinct from source display names and mesh tags. No required wall, site, building or storey. |
-| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`, `assigns_products_to_task`, and `connects_structural_member_to_point`. A relationship targets authored GlobalIds. |
+| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`, `assigns_products_to_task`, `connects_structural_member_to_point`, and `connects_structural_member_to_curve`. A relationship targets authored GlobalIds. |
 | `objective_associations` | Explicit qualitative design objectives attached to existing native products. No objective is evaluated. |
 | `classification_associations` | Attach existing authored classification reference resources to explicit native products. No catalog lookup or automatic assignment. |
 | `element_connections` | Authored [direct element connections](#direct-element-connections), for example a wall bearing on an authored slab surface or a point where an eave meets a roof panel. |
@@ -127,11 +127,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 
 - Use `relationships[].kind: "assigns_to_product"` for an explicit [IfcRelAssignsToProduct](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToProduct.htm) between existing authored construction views. Supply an `IfcProduct` or `IfcTypeProduct` GlobalId as `relating_id` and existing `IfcProduct` occurrence GlobalIds in `related_ids`. For example, assign a separate precast assembly to its architectural slab view. This does not aggregate, contain, place, type, or add geometry to a product. The separate systems-to-port authoring kind is unchanged.
 
-### Authored structural member point connection
+### Authored structural member connections
 
 - Use `relationships[].kind: "connects_structural_member_to_point"` for an explicit [IfcRelConnectsStructuralMember](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsStructuralMember.htm). Put the existing authored `IfcStructuralCurveMember` GlobalId in `relating_id`. Put exactly one existing authored `IfcStructuralPointConnection` GlobalId in `related_ids`. Define the analytical objects separately in `ifc_records`.
-- The exporter writes the supplied member as `RelatingStructuralMember` and the supplied point as `RelatedStructuralConnection`. This route leaves `AppliedCondition`, `AdditionalConditions`, `SupportedLength`, and `ConditionCoordinateSystem` unset. Use the existing raw record route for those fields or other released structural connection roles.
-- Omit the row to omit this link. Other authored links remain as supplied. The exporter does not invent analytical nodes, geometry, conditions, loads or analysis models. It does not change the physical model or run a structural analysis. [Synthetic frame test](tests/fixtures/structural-member-point/README.md).
+- Use `relationships[].kind: "connects_structural_member_to_curve"` for the same member role and exactly one existing authored [IfcStructuralCurveConnection](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcStructuralCurveConnection.htm) GlobalId in `related_ids`. For example, connect an existing analytical beam member to an already authored line along a bearing edge. This exports only the explicit link, not a new support or a change to either item.
+- Both routes write the member as `RelatingStructuralMember` and the supplied connection as `RelatedStructuralConnection`. They leave `AppliedCondition`, `AdditionalConditions`, `SupportedLength`, and `ConditionCoordinateSystem` unset. Use the existing raw record route for those fields or other released structural connection roles.
+- Omit the row to omit this link. Other authored links remain as supplied. The exporter does not invent analytical nodes, geometry, conditions, loads or analysis models. It does not change the physical model or run a structural analysis. [Synthetic point fixture](tests/fixtures/structural-member-point/README.md) and [line fixture](tests/fixtures/structural-member-curve/README.md).
 
 ### Authored design objective associations
 
