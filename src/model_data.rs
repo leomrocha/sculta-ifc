@@ -69,6 +69,7 @@ pub struct ModelData {
     pub objects: Vec<ObjectData>,
     #[serde(default)]
     pub relationships: Vec<RelationshipData>,
+    pub objective_associations: Option<Vec<ObjectiveAssociationData>>,
     #[serde(default)]
     pub element_connections: Vec<ElementConnection>,
     #[serde(default)]
@@ -238,6 +239,23 @@ pub struct AuthoredGeometryReference {
 }
 
 pub type BoundingBoxReference = AuthoredGeometryReference;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectiveAssociationData {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub intent: Option<String>,
+    pub related_ids: Vec<String>,
+    pub objective_ref: ObjectiveReference,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectiveReference {
+    pub r#ref: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -2163,6 +2181,9 @@ impl ModelData {
         for item in &self.relationships {
             opt!(item.id, "relationships[].id");
         }
+        for item in self.objective_associations.iter().flatten() {
+            opt!(item.id, "objective_associations[].id");
+        }
         for item in &self.element_connections {
             opt!(item.id, "element_connections[].id");
         }
@@ -2448,6 +2469,15 @@ impl ModelData {
             curve.validate().map_err(ModelDataError::new)?;
         }
         self.validate_relationships(&endpoints)?;
+        for (i, row) in self.objective_associations.iter().flatten().enumerate() {
+            let at = format!("objective_associations[{i}]");
+            if row.objective_ref.r#ref.trim().is_empty() {
+                return err(format!("{at}.objective_ref.ref must not be blank"));
+            }
+            opt_ifc_label_literal(row.name.as_deref(), || format!("{at}.name"))?;
+            opt_ifc_label_literal(row.intent.as_deref(), || format!("{at}.intent"))?;
+            check_members(&endpoints, &row.related_ids, &format!("{at}.related_ids"))?;
+        }
         self.validate_element_connections(&objects_by_id)?;
         self.validate_surface_features(&objects_by_id)?;
         self.validate_path_connections(&objects_by_id)?;

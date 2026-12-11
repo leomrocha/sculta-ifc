@@ -58,6 +58,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 |---|---|
 | `project`, `objects` | Optional project labels and occurrence semantics. Authored details such as Tag and PredefinedType are distinct from source display names and mesh tags. No required wall, site, building or storey. |
 | `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`, `assigns_products_to_task`, and `connects_structural_member_to_point`. A relationship targets authored GlobalIds. |
+| `objective_associations` | Explicit qualitative design objectives attached to existing native products. No objective is evaluated. |
 | `element_connections` | Authored [direct element connections](#direct-element-connections), for example a wall bearing on an authored slab surface or a point where an eave meets a roof panel. |
 | `path_connections` | Authored [IFC path connections](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPathElements.htm), for example wall corners and T-junctions. See the fields below. The geometry of the joined elements does not change. |
 | `realizing_element_connections` | Authored element connections realized by existing objects, for example two plates joined by specified bolts. Can include authored points, a planar interface, or 3D connection polylines. |
@@ -129,6 +130,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - Use `relationships[].kind: "connects_structural_member_to_point"` for an explicit [IfcRelConnectsStructuralMember](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsStructuralMember.htm). Put the existing authored `IfcStructuralCurveMember` GlobalId in `relating_id`. Put exactly one existing authored `IfcStructuralPointConnection` GlobalId in `related_ids`. Define the analytical objects separately in `ifc_records`.
 - The exporter writes the supplied member as `RelatingStructuralMember` and the supplied point as `RelatedStructuralConnection`. This route leaves `AppliedCondition`, `AdditionalConditions`, `SupportedLength`, and `ConditionCoordinateSystem` unset. Use the existing raw record route for those fields or other released structural connection roles.
 - Omit the row to omit this link. Other authored links remain as supplied. The exporter does not invent analytical nodes, geometry, conditions, loads or analysis models. It does not change the physical model or run a structural analysis. [Synthetic frame test](tests/fixtures/structural-member-point/README.md).
+
+### Authored design objective associations
+
+- Define an existing [IfcObjective](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcObjective.htm) with an explicit key in `ifc_records`. Use that exact key in `objective_associations[].objective_ref.ref`.
+- Give existing native `IfcProduct` occurrence GlobalIds in `related_ids`. For example, link an authored renovation objective to the roof assembly and its existing skylight. Each supplied row writes one [IfcRelAssociatesConstraint](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssociatesConstraint.htm); two rows may share a resource without merging their relationships.
+- Supply optional association `id`, `name`, `description`, or `intent` only when authored. The association metadata is separate from objective metadata. Name and Intent accept up to 255 Unicode characters, with authored empty labels distinct from omission. Omitted or null metadata stays unset. An omitted or null list, or an empty list, adds no association.
+- This native route preserves the objective and products. It does not evaluate the objective, generate criteria, modify geometry or infer other associations. The raw record path remains available for other IFC constraint resources and endpoints. [Synthetic roof and skylight test](tests/fixtures/design-objective-association/README.md).
 
 ### Distribution system origin at a port
 

@@ -762,6 +762,7 @@ pub(crate) fn export(
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
     write_structural_member_point_connections(&mut out, &mut ids, meta, &records)?;
+    write_objective_associations(&mut out, &mut ids, meta, &records)?;
     records.validate_native_type_bindings(
         &meta.types,
         meta.objects.iter().filter_map(|ob| {
@@ -1500,6 +1501,58 @@ fn write_structural_member_point_connections(
         out.entity(
             "IFCRELCONNECTSSTRUCTURALMEMBER",
             format_args!("{},$,$,$,{member},{point},$,$,$,$", Quoted(&guid)),
+        );
+    }
+    Ok(())
+}
+
+/// Attach an authored qualitative objective to the selected native products.
+fn write_objective_associations(
+    out: &mut Writer,
+    ids: &mut Ids,
+    meta: &ModelData,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    let Some(rows) = meta.objective_associations.as_deref() else {
+        return Ok(());
+    };
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let schema = Schema::load()?;
+    for (i, row) in rows.iter().enumerate() {
+        let at = format!("objective_associations[{i}]");
+        let objective = records.entity_reference(
+            &row.objective_ref.r#ref,
+            "IfcObjective",
+            &format!("{at}.objective_ref.ref"),
+        )?;
+        let related = row
+            .related_ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let field = format!("{at}.related_ids[{index}]");
+                let class = records.native_classes().get(id.as_str()).copied().unwrap_or("");
+                if !schema.is_subtype(class, "IfcProduct") {
+                    return Err(invalid(format!(
+                        "{field} requires an existing authored native IfcProduct; got '{id}' of type '{class}'"
+                    )));
+                }
+                resolve(records.native_ids(), id, &field)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
+        out.entity(
+            "IFCRELASSOCIATESCONSTRAINT",
+            format_args!(
+                "{},$,{},{},{},{},{objective}",
+                Quoted(&guid),
+                whole::optional_text(row.name.as_deref()),
+                whole::optional_text(row.description.as_deref()),
+                whole::list(&related),
+                whole::optional_text(row.intent.as_deref()),
+            ),
         );
     }
     Ok(())
