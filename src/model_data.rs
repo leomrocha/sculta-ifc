@@ -903,6 +903,7 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "volumetric_flow_rate"
         | "mass_flow_rate"
         | "heat_flux_density"
+        | "torque"
         | "frequency"
         | "rotational_frequency"
         | "linear_velocity" => Some("mechanical"),
@@ -923,6 +924,7 @@ fn collect_exact_value<'a>(
     | PropertyValue::VolumetricFlowRate(real)
     | PropertyValue::MassFlowRate(real)
     | PropertyValue::HeatFluxDensity(real)
+    | PropertyValue::Torque(real)
     | PropertyValue::Frequency(real)
     | PropertyValue::RotationalFrequency(real)
     | PropertyValue::LinearVelocity(real)

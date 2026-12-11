@@ -36,7 +36,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_expansion_coefficient`, `energy`, `power`, `thermodynamic_temperature`,
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
-`mass_flow_rate`, `heat_flux_density`, `frequency`, `rotational_frequency`, and
+`mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`, and
 `linear_velocity`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
@@ -54,6 +54,8 @@ number already uses the IFC project unit for its dimension or no unit applies.
   `1/K`, `K^-1`, `K⁻¹`. These units apply to the supplied values and do not
   set project defaults. See [measure and decimal rules](material-properties.md#mechanical-material-properties).
 - Energy: `J`, `kJ`, `kWh`. Power: `W`, `kW`.
+- Torque: `N*m` (newton metre). Writes a separate `TORQUEUNIT` derived unit
+  with NEWTON and METRE each to the first power. The number is unchanged.
 - Temperature: `K`, `degC`. Thermal transmittance: `W/(m2*K)`.
   Thermal conductivity: `W/(m*K)`.
 - Isothermal moisture capacity: `m3/kg`, `m³/kg`, `m^3/kg`. These symbols
@@ -152,6 +154,19 @@ Use `{"type":"heat_flux_density","value":...}` to write
 - Omit a member or the property set to leave it absent. The exporter
   neither derives values from area nor transfers values between a room
   and a zone. An existing explicit `real` value remains `IfcReal`.
+
+## Authored control damper torque
+
+Use `{"type":"torque","value":...}` for
+[`IfcTorqueMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTorqueMeasure.htm)
+in a property such as the bounded `TorqueRange` of
+[`Pset_DamperTypeControlDamper`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DamperTypeControlDamper.htm).
+Attach the set to an existing applicable damper occurrence or type. Optional
+`"unit":"N*m"` writes the torque unit only where supplied. An omitted or
+null unit writes no explicit property or project unit; an open bound remains
+unset. The value is not converted or calculated. Energy with `J` keeps its
+existing `IfcEnergyMeasure` and `ENERGYUNIT`, even though the SI dimensions
+are the same. A generic `real` remains `IfcReal`.
 
 ## Authored HVAC equipment frequency bounds
 

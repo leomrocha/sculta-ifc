@@ -171,6 +171,7 @@ pub enum PropertyValue {
     VolumetricFlowRate(ExactMechanicalReal),
     MassFlowRate(ExactMechanicalReal),
     HeatFluxDensity(ExactMechanicalReal),
+    Torque(ExactMechanicalReal),
     Frequency(ExactMechanicalReal),
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
@@ -283,6 +284,8 @@ pub enum PropertyUnit {
     Newton,
     #[serde(rename = "kN")]
     Kilonewton,
+    #[serde(rename = "N*m")]
+    NewtonMetre,
     #[serde(rename = "Pa")]
     Pascal,
     #[serde(rename = "kPa")]
@@ -347,6 +350,8 @@ enum Dimension {
     Time,
     PlaneAngle,
     Force,
+    // Same SI exponents as energy; a distinct IFC measure and unit role.
+    Torque,
     Pressure,
     DynamicViscosity,
     ThermalExpansionCoefficient,
@@ -402,6 +407,7 @@ impl PropertyValue {
             Self::VolumetricFlowRate(_) => "IFCVOLUMETRICFLOWRATEMEASURE",
             Self::MassFlowRate(_) => "IFCMASSFLOWRATEMEASURE",
             Self::HeatFluxDensity(_) => "IFCHEATFLUXDENSITYMEASURE",
+            Self::Torque(_) => "IFCTORQUEMEASURE",
             Self::Frequency(_) => "IFCFREQUENCYMEASURE",
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
@@ -432,6 +438,7 @@ impl PropertyValue {
             Self::VolumetricFlowRate(_) => VolumetricFlowRate,
             Self::MassFlowRate(_) => MassFlowRate,
             Self::HeatFluxDensity(_) => HeatFluxDensity,
+            Self::Torque(_) => Torque,
             Self::Frequency(_) => Frequency,
             Self::RotationalFrequency(_) => RotationalFrequency,
             Self::LinearVelocity(_) => LinearVelocity,
@@ -485,6 +492,7 @@ impl PropertyValue {
             | Self::VolumetricFlowRate(value)
             | Self::MassFlowRate(value)
             | Self::HeatFluxDensity(value)
+            | Self::Torque(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value) => value.is_finite(),
@@ -530,6 +538,7 @@ impl PropertyValue {
             | Self::VolumetricFlowRate(value)
             | Self::MassFlowRate(value)
             | Self::HeatFluxDensity(value)
+            | Self::Torque(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value) => value.to_step(),
@@ -576,6 +585,7 @@ impl PropertyUnit {
             Self::Second | Self::Minute | Self::Hour | Self::Day => Time,
             Self::Radian | Self::Degree => PlaneAngle,
             Self::Newton | Self::Kilonewton => Force,
+            Self::NewtonMetre => Torque,
             Self::Pascal | Self::Kilopascal | Self::Megapascal => Pressure,
             Self::PascalSecond => DynamicViscosity,
             Self::PerKelvin => ThermalExpansionCoefficient,
@@ -620,6 +630,7 @@ impl PropertyUnit {
             RotationalFrequency => "ROTATIONALFREQUENCYUNIT",
             LinearVelocity => "LINEARVELOCITYUNIT",
             Force => "FORCEUNIT",
+            Torque => "TORQUEUNIT",
             Energy => "ENERGYUNIT",
             Power => "POWERUNIT",
             Temperature => "THERMODYNAMICTEMPERATUREUNIT",
@@ -1535,6 +1546,11 @@ impl UnitWriter {
                 let kilogram = self.emit(out, Kilogram);
                 let second = self.emit(out, Second);
                 Self::derived_elements(out, unit, None, &[(kilogram, 1), (second, -1)])
+            }
+            NewtonMetre => {
+                let newton = self.emit(out, Newton);
+                let metre = self.emit(out, Metre);
+                Self::derived_elements(out, unit, None, &[(newton, 1), (metre, 1)])
             }
             MetrePerSecond => {
                 let metre = self.emit(out, Metre);

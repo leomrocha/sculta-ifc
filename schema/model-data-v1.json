@@ -5301,6 +5301,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "torque"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "frequency"
             },
             "value": {
@@ -5463,6 +5479,7 @@
         "deg",
         "N",
         "kN",
+        "N*m",
         "Pa",
         "kPa",
         "MPa",
