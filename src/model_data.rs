@@ -1746,12 +1746,13 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
     };
     let mut fields = BTreeSet::new();
     for attachment in disk_attachments {
-        let Some((i, disk)) = by_key
-            .get(attachment.r#ref.as_str())
-            .copied()
-            .filter(|(_, row)| row.entity == "IfcSweptDiskSolid")
-        else {
+        let Some((i, disk)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue; // PreparedRecords reports malformed references.
+        };
+        let point_count = match disk.entity.as_str() {
+            "IfcSweptDiskSolid" => 2,
+            "IfcSweptDiskSolidPolygonal" => 3,
+            _ => continue, // PreparedRecords reports unsupported attachment classes.
         };
         fields.extend([(i, "Radius"), (i, "InnerRadius")]);
         let Some(directrix) = disk.fields.get("Directrix") else {
@@ -1759,18 +1760,17 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         };
         if let Some((_, polyline)) = resolve(directrix, "IfcPolyline") {
             if let Some(points) = polyline.fields.get("Points").and_then(Value::as_array) {
-                for reference in points.iter().take(2) {
+                for reference in points.iter().take(point_count) {
                     if let Some((j, _)) = resolve(reference, "IfcCartesianPoint") {
                         fields.insert((j, "Coordinates"));
                     }
                 }
             }
-        } else if let Some((_, curve)) = resolve(directrix, "IfcIndexedPolyCurve") {
-            if let Some((j, _)) = curve
-                .fields
-                .get("Points")
-                .and_then(|value| resolve(value, "IfcCartesianPointList3D"))
-            {
+        } else if disk.entity == "IfcSweptDiskSolid" {
+            let coordinates = resolve(directrix, "IfcIndexedPolyCurve")
+                .and_then(|(_, curve)| curve.fields.get("Points"))
+                .and_then(|value| resolve(value, "IfcCartesianPointList3D"));
+            if let Some((j, _)) = coordinates {
                 fields.insert((j, "CoordList"));
             }
         }

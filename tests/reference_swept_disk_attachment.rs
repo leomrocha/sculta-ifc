@@ -358,6 +358,65 @@ fn polygonal_metadata() -> Value {
 }
 
 #[test]
+fn polygonal_attachment_rejects_lost_digits_in_both_radii_and_all_nine_coordinates() {
+    let model = source(&polygonal_metadata());
+    for (field, original, changed) in [
+        ("Radius", "8.0", "8.0000000000000000001"),
+        ("InnerRadius", "4.25", "4.2500000000000000001"),
+    ] {
+        let find = format!("\"{field}\":{original}");
+        let replace = format!("\"{field}\":{changed}");
+        assert_eq!(model.matches(&find).count(), 1);
+        let error = export(&model.replace(&find, &replace)).unwrap_err();
+        assert!(
+            error.contains(&format!("ifc_records[0].fields.{field}: authored decimal")),
+            "{error}"
+        );
+    }
+    for (record, coordinates) in [(2, [2, 0, 4]), (3, [32, 4, 50]), (4, [32, 34, 50])] {
+        let before = format!("[{},{},{}]", coordinates[0], coordinates[1], coordinates[2]);
+        assert_eq!(model.matches(&before).count(), 1);
+        for (axis, coordinate) in coordinates.iter().enumerate() {
+            let mut changed = coordinates.map(|number| number.to_string());
+            changed[axis] = format!("{coordinate}.10000000000000000001");
+            let after = format!("[{}]", changed.join(","));
+            let error = export(&model.replace(&before, &after)).unwrap_err();
+            assert!(
+                error.contains(&format!(
+                    "ifc_records[{record}].fields.Coordinates[{axis}]: authored decimal"
+                )),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn polygonal_attachment_writes_exact_fractional_values_and_leaves_raw_handling_unchanged() {
+    let metadata = polygonal_metadata();
+    let authored = source(&metadata)
+        .replace("\"Radius\":8.0", "\"Radius\":8.125")
+        .replace("\"InnerRadius\":4.25", "\"InnerRadius\":4.03125")
+        .replace("[32,34,50]", "[32.0625,34.125,50.25]");
+    let spf = export(&authored).unwrap();
+    assert!(spf
+        .lines()
+        .any(|line| line.contains("=IFCSWEPTDISKSOLIDPOLYGONAL(")
+            && line.ends_with(",8.125,4.03125,$,$,$);")));
+    assert!(spf.contains("=IFCCARTESIANPOINT((32.0625,34.125,50.25));"));
+
+    let mut unlinked = metadata;
+    unlinked["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let raw = source(&unlinked)
+        .replace("\"Radius\":8.0", "\"Radius\":8.0000000000000000001")
+        .replace("[32,34,50]", "[32,34.0000000000000000001,50]");
+    let spf = export(&raw).unwrap();
+    assert!(spf.contains("=IFCSWEPTDISKSOLIDPOLYGONAL("));
+    assert!(spf.contains("=IFCCARTESIANPOINT((32.0,34.0,50.0));"));
+    assert!(!spf.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
 fn attaches_the_authored_open_unfilleted_polygon_without_rewriting_items() {
     for null in [false, true] {
         let mut m = polygonal_metadata();
