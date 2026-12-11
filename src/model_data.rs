@@ -3642,6 +3642,7 @@ impl ModelData {
                     "IfcSlabType",
                     "IfcSanitaryTerminalType",
                     "IfcShadingDeviceType",
+                    "IfcAirTerminalType",
                     "IfcTankType",
                 ];
                 if !supported
