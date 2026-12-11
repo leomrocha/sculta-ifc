@@ -1819,8 +1819,8 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue; // PreparedRecords reports malformed references.
         };
         let point_count = match disk.entity.as_str() {
-            "IfcSweptDiskSolid" => 2,
-            "IfcSweptDiskSolidPolygonal" => 3,
+            "IfcSweptDiskSolid" => Some(2),
+            "IfcSweptDiskSolidPolygonal" => None,
             _ => continue, // PreparedRecords reports unsupported attachment classes.
         };
         fields.extend([(i, "Radius"), (i, "InnerRadius")]);
@@ -1829,7 +1829,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         };
         if let Some((_, polyline)) = resolve(directrix, "IfcPolyline") {
             if let Some(points) = polyline.fields.get("Points").and_then(Value::as_array) {
-                for reference in points.iter().take(point_count) {
+                for reference in points.iter().take(point_count.unwrap_or(points.len())) {
                     if let Some((j, _)) = resolve(reference, "IfcCartesianPoint") {
                         fields.insert((j, "Coordinates"));
                     }

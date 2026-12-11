@@ -10,7 +10,7 @@
 
 | IFC field | Input |
 |---|---|
-| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open three-point `IfcPolyline` or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the unfilleted polygonal attachment. All use occurrence-local 3D coordinates. |
+| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the unfilleted polygonal attachment. All use occurrence-local 3D coordinates. |
 | `Radius` | Required finite outer radius greater than zero. |
 | `InnerRadius` | Optional finite radius greater than zero and less than the outer radius. An omitted or null value leaves a solid disk. |
 | `StartParam`, `EndParam` | Omit or set to null. The start and end of the bounded Directrix supply the sweep bounds. |
@@ -34,11 +34,11 @@ Supply an `IfcPolyline` with two distinct authored `IfcCartesianPoint` endpoints
 ### Unfilleted polygonal Directrix
 
 - Supply an authored [IfcSweptDiskSolidPolygonal](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolidPolygonal.htm). Keep `FilletRadius` omitted or null for this attachment.
-- The existing `IfcPolyline` path uses three finite local 3D points defining an open bend at the IFC context precision (`1e-8 m`).
+- A plain `IfcPolyline` refers to at least three finite local 3D Cartesian points in their authored order. The existing three-point route still checks an open bend at IFC context precision (`1e-8 m`). Longer paths keep every point and its original decimal value. This open route does not accept a repeated vertex, closed path or consecutive points coincident at that precision. It does not test arbitrary sweep intersections or miters.
 - The indexed route references an authored `IfcCartesianPointList3D` with at least two finite local 3D points. IFC implicitly joins the points in their supplied order when `Segments` is omitted or null. The writer emits no indices, does not copy the point list, and preserves optional tags and unset/null/false `SelfIntersect`. An explicit true flag, repeated vertex, closed path or consecutive points coincident at the context precision are outside this open attachment. The checks do not qualify arbitrary sweep intersections or miters.
 - The original raw resource, Body, Axis, pose and relationships are retained. The exporter constructs no arcs or fillets. Other paths (including explicit fillets) can still use [schema-driven records](schema-records.md) under the released IFC rules. In the earlier fillet fixture, IfcOpenShell 0.9.0.post1 read the authored fillet and passed EXPRESS validation but did not display the Reference. That is a reader observation for that fixture, not an IFC rule.
 
-Other multipart paths and explicit trims remain outside this attachment.
+Other curve forms and explicit trims remain outside this attachment.
 The schema-driven IFC record path remains available.
 
 Sources: [IfcSweptDiskSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolid.htm), [IfcIndexedPolyCurve](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIndexedPolyCurve.htm), [IfcArcIndex](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArcIndex.htm), [IFC4X3_ADD2 representation type function](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm).

@@ -1217,10 +1217,29 @@ impl<'data> PreparedRecords<'data, '_> {
         path: &str,
         project_length: IfcLength,
     ) -> Result<(), ExportError> {
+        let points_at = format!("{path}.Points");
+        if let Some(points) = polyline
+            .fields
+            .get("Points")
+            .and_then(Value::as_array)
+            .filter(|points| points.len() > 3)
+        {
+            return Self::validate_open_disk_path(
+                points,
+                &points_at,
+                project_length,
+                "plain",
+                |point, at| {
+                    let values =
+                        self.authored_point_coordinates(Some(point), at, PointDimension::Three)?;
+                    Self::open_disk_xyz(values, at)
+                },
+            );
+        }
         let points = self.disk_polyline_points::<3>(
             polyline,
             path,
-            "polygonal Directrix requires exactly three points",
+            "polygonal Directrix requires at least three points for this attachment",
         )?;
         let mut coordinates = [[0.0; 3]; 3];
         for (values, point) in points.into_iter().zip(&mut coordinates) {
@@ -1273,6 +1292,41 @@ impl<'data> PreparedRecords<'data, '_> {
             .and_then(Value::as_array)
             .filter(|points| points.len() >= 2)
             .ok_or_else(|| invalid(&coordinates_at, "indexed Directrix requires at least two 3D points"))?;
+        Self::validate_open_disk_path(
+            points,
+            &coordinates_at,
+            project_length,
+            "indexed",
+            |point, at| {
+                let values = point
+                    .as_array()
+                    .ok_or_else(|| invalid(at, "expected three finite coordinates"))?;
+                Self::open_disk_xyz(values, at)
+            },
+        )
+    }
+
+    fn open_disk_xyz(values: &[Value], at: &str) -> Result<[f64; 3], ExportError> {
+        if values.len() != 3 {
+            return Err(invalid(at, "expected three finite coordinates"));
+        }
+        let mut xyz = [0.0; 3];
+        for (slot, value) in xyz.iter_mut().zip(values) {
+            *slot = value
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| invalid(at, "expected three finite coordinates"))?;
+        }
+        Ok(xyz)
+    }
+
+    fn validate_open_disk_path(
+        points: &[Value],
+        coordinates_at: &str,
+        project_length: IfcLength,
+        kind: &str,
+        mut read_point: impl FnMut(&Value, &str) -> Result<[f64; 3], ExportError>,
+    ) -> Result<(), ExportError> {
         let precision = project_length.context_precision();
         let mut seen = BTreeSet::new();
         let mut first = None;
@@ -1282,17 +1336,7 @@ impl<'data> PreparedRecords<'data, '_> {
         };
         for (index, point) in points.iter().enumerate() {
             let at = format!("{coordinates_at}[{index}]");
-            let values = point
-                .as_array()
-                .filter(|values| values.len() == 3)
-                .ok_or_else(|| invalid(&at, "expected three finite coordinates"))?;
-            let mut xyz = [0.0; 3];
-            for (slot, value) in xyz.iter_mut().zip(values) {
-                *slot = value
-                    .as_f64()
-                    .filter(|value| value.is_finite())
-                    .ok_or_else(|| invalid(&at, "expected three finite coordinates"))?;
-            }
+            let xyz = read_point(point, &at)?;
             if previous.is_some_and(|prev| distance(prev, xyz) <= precision) {
                 return Err(invalid(
                     &at,
@@ -1305,7 +1349,10 @@ impl<'data> PreparedRecords<'data, '_> {
                 || (index + 1 == points.len()
                     && first.is_some_and(|origin| distance(origin, xyz) <= precision))
             {
-                return Err(invalid(&at, "indexed Directrix repeats a vertex or closes the open path"));
+                return Err(invalid(
+                    &at,
+                    format_args!("{kind} Directrix repeats a vertex or closes the open path"),
+                ));
             }
             first.get_or_insert(xyz);
             previous = Some(xyz);

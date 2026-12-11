@@ -132,7 +132,7 @@ fn checks_exact_path_class_three_dimensions_endpoint_count_and_length() {
         (
             "/ifc_records/0/entity",
             json!("IfcSweptDiskSolidPolygonal"),
-            "polygonal Directrix requires exactly three points",
+            "polygonal Directrix requires at least three points",
         ),
     ] {
         let mut m = metadata();
@@ -460,7 +460,7 @@ fn refuses_nonrepresentable_polygonal_native_attachments_without_changing_raw_su
         (
             "/ifc_records/1/fields/Points",
             json!([{"ref":"start"},{"ref":"corner-end"}]),
-            "exactly three points",
+            "at least three points",
         ),
         (
             "/ifc_records/4/fields/Coordinates",
@@ -676,7 +676,135 @@ fn schema_discovers_the_supported_unfilleted_polygonal_attachment() {
         .as_str()
         .unwrap();
     assert!(d.contains("IfcSweptDiskSolidPolygonal"));
-    assert!(d.contains("three-point IfcPolyline"));
+    assert!(d.contains("IfcPolyline with at least three ordered 3D points"));
     assert!(d.contains("IfcIndexedPolyCurve with at least two ordered 3D points"));
     assert!(d.contains("no supplied FilletRadius"));
+}
+
+fn longer_plain_polygonal_metadata(count: usize) -> Value {
+    let mut m = polygonal_metadata();
+    for (index, coordinates) in [[62, 34, 50], [62, 84, 58], [112, 84, 58]]
+        .into_iter()
+        .take(count.saturating_sub(3))
+        .enumerate()
+    {
+        let key = format!("additional-point-{index}");
+        m["ifc_records"][1]["fields"]["Points"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"ref":key}));
+        m["ifc_records"].as_array_mut().unwrap().push(json!({
+            "entity":"IfcCartesianPoint","key":key,"fields":{"Coordinates":coordinates}
+        }));
+    }
+    m
+}
+
+#[test]
+fn attaches_author_supplied_plain_four_and_six_point_sweeps_in_original_order() {
+    let expected = [
+        "(2.0,0.0,4.0)",
+        "(32.0,4.0,50.0)",
+        "(32.0,34.0,50.0)",
+        "(62.0,34.0,50.0)",
+        "(62.0,84.0,58.0)",
+        "(112.0,84.0,58.0)",
+    ];
+    for count in [4, 6] {
+        let d = longer_plain_polygonal_metadata(count);
+        let wire = export(&source(&d)).unwrap();
+        let ids = expected[..count]
+            .iter()
+            .map(|xyz| {
+                let found = wire
+                    .lines()
+                    .find(|l| l.ends_with(&format!("=IFCCARTESIANPOINT({xyz});")))
+                    .unwrap();
+                found.split_once('=').unwrap().0.to_string()
+            })
+            .collect::<Vec<_>>();
+        let directrix_suffix = format!("=IFCPOLYLINE(({}));", ids.join(","));
+        let line = wire
+            .lines()
+            .find(|l| l.ends_with(&directrix_suffix))
+            .unwrap();
+        let path = line.split_once('=').unwrap().0;
+        let sweep = wire
+            .lines()
+            .find(|l| {
+                l.ends_with(&format!(
+                    "=IFCSWEPTDISKSOLIDPOLYGONAL({path},8.0,4.25,$,$,$);"
+                ))
+            })
+            .unwrap()
+            .split_once('=')
+            .unwrap()
+            .0;
+        assert!(wire.contains(&format!(",'Reference','AdvancedSweptSolid',({sweep}));")));
+        assert!(wire.contains("'Axis','Curve3D'"));
+        assert_eq!(wire.matches("=IFCRELNESTS(").count(), 1);
+        assert_eq!(wire.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+        assert!(!wire.contains("IFCINDEXEDPOLYCURVE"));
+    }
+}
+
+#[test]
+fn refuses_any_lossy_later_plain_coordinate_while_raw_behavior_remains_available() {
+    let m = longer_plain_polygonal_metadata(6);
+    for (before, after, at) in [
+        (
+            "[62,34,50]",
+            "[62.0000000000000000001,34,50]",
+            "ifc_records[5].fields.Coordinates[0]",
+        ),
+        (
+            "[112,84,58]",
+            "[112,84,58.0000000000000000001]",
+            "ifc_records[7].fields.Coordinates[2]",
+        ),
+    ] {
+        let rejected = export(&source(&m).replace(before, after)).unwrap_err();
+        assert!(
+            rejected.contains(at) && rejected.contains("without changing its value"),
+            "{rejected}"
+        );
+    }
+    let mut raw = m;
+    raw["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let wire = export(&source(&raw).replace("[112,84,58]", "[112,84,58.0000000000000000001]"))
+        .expect("legacy raw writer remains available");
+    assert!(wire.contains("(112.0,84.0,58.0)"));
+    assert!(!wire.contains("'AdvancedSweptSolid'"));
+}
+
+#[test]
+fn checks_only_authored_shape_and_open_path_at_later_plain_vertices() {
+    let source_data = longer_plain_polygonal_metadata(6);
+    for (point, want) in [
+        (json!([62, 84, 58]), "consecutive Directrix points coincide"),
+        (
+            json!([2, 0, 4]),
+            "plain Directrix repeats a vertex or closes the open path",
+        ),
+        (
+            json!([2.000001, 0, 4]),
+            "plain Directrix repeats a vertex or closes the open path",
+        ),
+        (json!([112, 84]), "three finite coordinates"),
+    ] {
+        let mut d = source_data.clone();
+        d["ifc_records"][7]["fields"]["Coordinates"] = point;
+        let error = export(&source(&d)).unwrap_err();
+        assert!(
+            error.contains("Points[5]") && error.contains(want),
+            "{error}"
+        );
+    }
+    let mut d = source_data;
+    d["ifc_records"][1]["fields"]["Points"][5] = json!({"ref":"missing-later-point"});
+    let error = export(&source(&d)).unwrap_err();
+    assert!(
+        error.contains("Points[5]") && error.contains("missing-later-point"),
+        "{error}"
+    );
 }
