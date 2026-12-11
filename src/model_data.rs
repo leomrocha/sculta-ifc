@@ -2118,6 +2118,17 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 }
             }
         }
+        // Only a selected fill's implicit indexed inner rings are a new
+        // typed route. Keep raw resources and the outer ring unchanged.
+        for curve in inner.into_iter().flatten() {
+            if let Some((index, _)) = resolve(curve, "IfcIndexedPolyCurve")
+                .filter(|(_, row)| row.fields.get("Segments").is_none_or(Value::is_null))
+                .and_then(|(_, row)| row.fields.get("Points"))
+                .and_then(|points| resolve(points, "IfcCartesianPointList2D"))
+            {
+                fields.insert((index, "CoordList"));
+            }
+        }
     }
     for attachment in text_attachments {
         let Some((_, text)) = by_key

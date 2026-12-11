@@ -1156,14 +1156,28 @@ impl<'data> PreparedRecords<'data, '_> {
                 .ok_or_else(|| {
                     invalid(&inner_at, "requires a nonempty authored set of inner curves")
                 })?;
+            let precision = project_length.context_precision();
             let inner = curves
                 .iter()
                 .enumerate()
                 .map(|(i, curve)| {
-                    self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]"))
+                    let at = format!("{inner_at}[{i}]");
+                    let key = authored_ref_key(Some(curve), &at)?;
+                    if self
+                        .aliases
+                        .get(key)
+                        .is_some_and(|(_, row)| row.entity == "IfcIndexedPolyCurve")
+                    {
+                        return self.read_closed_polygon_curve(
+                            Some(curve),
+                            &at,
+                            PolygonCurveMode::IndexedImplicit { precision },
+                        );
+                    }
+                    self.read_closed_polygon(Some(curve), &at)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            check_profile_voids(&outer, &inner, project_length.context_precision(), &inner_at)?;
+            check_profile_voids(&outer, &inner, precision, &inner_at)?;
         }
         Ok(id)
     }

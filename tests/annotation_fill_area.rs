@@ -267,3 +267,185 @@ fn refuses_crossing_touching_or_nested_inner_rings() {
     }
     rejects(&meta, &["InnerBoundaries[1]", "enclose"]);
 }
+
+fn with_indexed_inner(meta: &mut Value) {
+    raw(meta, "drawing-fill")["InnerBoundaries"][0] = json!({"ref":"indexed-cutout"});
+    meta["ifc_records"].as_array_mut().unwrap().extend([
+        json!({
+            "key":"indexed-coords","entity":"IfcCartesianPointList2D","fields":{
+                "CoordList":[[1.125,1.0],[1.125,1.5],[2.0,1.5],[2.0,1.0],[1.125,1.0]],
+                "TagList":["first","second","third","fourth","last"]
+            }
+        }),
+        json!({
+            "key":"indexed-cutout","entity":"IfcIndexedPolyCurve",
+            "fields":{"Points":{"ref":"indexed-coords"},"SelfIntersect":false}
+        }),
+    ]);
+}
+
+#[test]
+fn attaches_the_exact_tagged_indexed_exclusion_with_the_old_outer_and_inner() {
+    let (_, mut meta) = fixture();
+    with_indexed_inner(&mut meta);
+    let coordinates = "((1.125,1.0),(1.125,1.5),(2.0,1.5),(2.0,1.0),(1.125,1.0)),('first','second','third','fourth','last')";
+    for reverse in [false, true] {
+        let wire = write(&meta).unwrap();
+        let (points, _) = record(&wire, "IFCCARTESIANPOINTLIST2D", coordinates);
+        let flag = if reverse { "$" } else { ".F." };
+        let (cutout, _) = record(
+            &wire,
+            "IFCINDEXEDPOLYCURVE",
+            &format!("({points},$,{flag});"),
+        );
+        // Guard actual graph references instead of matching the first raw curve.
+        let (area, row) = record(&wire, "IFCANNOTATIONFILLAREA", cutout);
+        let (outer, inners) = row
+            .split_once("IFCANNOTATIONFILLAREA(")
+            .unwrap()
+            .1
+            .split_once(",(")
+            .unwrap();
+        let inners = inners
+            .trim_end_matches("));")
+            .split(',')
+            .collect::<Vec<_>>();
+        let index = usize::from(reverse);
+        assert_eq!(inners.len(), 2);
+        assert_eq!(inners[index], cutout);
+        for id in [outer, inners[1 - index]] {
+            assert!(wire.contains(&format!("{id}=IFCPOLYLINE(")));
+        }
+        let (shape, row) = record(
+            &wire,
+            "IFCSHAPEREPRESENTATION",
+            "'Annotation','Annotation2D'",
+        );
+        assert!(row.ends_with(&format!(",({area}));")));
+        let (owner, _) = record(&wire, "IFCPRODUCTDEFINITIONSHAPE", &format!("({shape})"));
+        let (_, anno) = record(&wire, "IFCANNOTATION", &gid(8));
+        assert!(anno.ends_with(&format!(",{owner},.SYMBOL.);")));
+        assert_eq!(wire.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+        assert_eq!(wire.matches("'Body','Tessellation'").count(), 3);
+        assert!(wire.contains("'FootPrint','GeometricCurveSet'"));
+        assert!(!wire.contains("=IFCRELVOIDSELEMENT("));
+        assert!(!wire.contains("=IFCFILLAREASTYLE("));
+
+        let mut no_request = meta.clone();
+        annotation(&mut no_request)["annotation_fill_area_ref"] = Value::Null;
+        let unbound = write(&no_request).unwrap();
+        let (raw_points, _) = record(&unbound, "IFCCARTESIANPOINTLIST2D", coordinates);
+        record(
+            &unbound,
+            "IFCINDEXEDPOLYCURVE",
+            &format!("({raw_points},$,{flag});"),
+        );
+        assert!(!unbound.contains("'Annotation','Annotation2D'"));
+
+        raw(&mut meta, "drawing-fill")["InnerBoundaries"]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 1);
+        raw(&mut meta, "indexed-cutout")["Segments"] = Value::Null;
+        raw(&mut meta, "indexed-cutout")["SelfIntersect"] = Value::Null;
+    }
+}
+
+#[test]
+fn indexes_are_not_enabled_on_the_outer_boundary_or_explicit_segments() {
+    let (_, mut meta) = fixture();
+    with_indexed_inner(&mut meta);
+    raw(&mut meta, "drawing-fill")["OuterBoundary"] = json!({"ref":"indexed-cutout"});
+    rejects(&meta, &["OuterBoundary", "expected authored IfcPolyline"]);
+    raw(&mut meta, "drawing-fill")["OuterBoundary"] = json!({"ref":"outline"});
+    raw(&mut meta, "indexed-cutout")["Segments"] =
+        json!([{"as":"IfcLineIndex","value":[1,2,3,4,5]}]);
+    rejects(&meta, &["InnerBoundaries[0].Segments", "omitted or null"]);
+
+    annotation(&mut meta)["annotation_fill_area_ref"] = Value::Null;
+    assert!(write(&meta).unwrap().contains("IFCLINEINDEX((1,2,3,4,5))"));
+}
+
+#[test]
+fn rejects_an_open_wrong_dimension_degenerate_or_self_intersecting_new_ring() {
+    let (_, mut set) = fixture();
+    with_indexed_inner(&mut set);
+    for (field, value, terms) in [
+        (
+            "open",
+            json!([1.25, 1.0]),
+            &[
+                "InnerBoundaries[0].Points.CoordList",
+                "must explicitly close",
+            ][..],
+        ),
+        (
+            "3d",
+            json!([1.125, 1.5, 0.0]),
+            &["InnerBoundaries[0].Points.CoordList[1]", "exactly two"][..],
+        ),
+        (
+            "degenerate",
+            json!([1.125, 1.0]),
+            &[
+                "InnerBoundaries[0].Points.CoordList[1]",
+                "coincident consecutive",
+            ][..],
+        ),
+        (
+            "flag",
+            json!(true),
+            &[
+                "InnerBoundaries[0].SelfIntersect",
+                "cannot declare SelfIntersect true",
+            ][..],
+        ),
+    ] {
+        let mut meta = set.clone();
+        if field == "flag" {
+            raw(&mut meta, "indexed-cutout")["SelfIntersect"] = value;
+        } else {
+            let at = if field == "open" { 4 } else { 1 };
+            raw(&mut meta, "indexed-coords")["CoordList"][at] = value;
+        }
+        rejects(&meta, terms);
+    }
+}
+
+#[test]
+fn checks_exact_inner_decimals_only_for_the_typed_attachment() {
+    let (_, mut meta) = fixture();
+    with_indexed_inner(&mut meta);
+    let code = |data: &Value| {
+        format!("{}{START}# {data}\n{END}\n", fixture().0).replacen(
+            "1.125",
+            "1.125000000000000000000001",
+            1,
+        )
+    };
+    let err = source_write(&code(&meta)).unwrap_err();
+    assert!(
+        err.contains(".CoordList[0][0]") && err.contains("without changing its value"),
+        "{err}"
+    );
+    annotation(&mut meta)["annotation_fill_area_ref"] = Value::Null;
+    assert!(source_write(&code(&meta)).unwrap().contains("((1.125,1.0)"));
+}
+
+#[test]
+fn rejects_indexed_inner_contact_and_mixed_nesting_with_the_legacy_ring() {
+    let (_, mut set) = fixture();
+    with_indexed_inner(&mut set);
+    let mut touch = set.clone();
+    raw(&mut touch, "indexed-coords")["CoordList"] =
+        json!([[0, 1], [0, 1.5], [2, 1.5], [2, 1], [0, 1]]);
+    rejects(&touch, &["InnerBoundaries[0]", "within", "touch"]);
+    raw(&mut set, "indexed-coords")["CoordList"] = json!([
+        [2.625, 0.625],
+        [2.625, 1.375],
+        [3.125, 1.375],
+        [3.125, 0.625],
+        [2.625, 0.625]
+    ]);
+    rejects(&set, &["InnerBoundaries[1]", "enclose"]);
+}
