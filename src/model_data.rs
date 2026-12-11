@@ -2194,20 +2194,29 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         else {
             continue;
         };
-        let Some((index, circle)) = bounded
-            .fields
-            .get("OuterBoundary")
-            .and_then(|at| resolve(at, "IfcCircle"))
-        else {
+        let outer = bounded.fields.get("OuterBoundary");
+        let circle = if let Some((index, circle)) = outer.and_then(|at| resolve(at, "IfcCircle")) {
+            fields.insert((index, "Radius"));
+            Some(circle)
+        } else if let Some((index, _)) = outer
+            .and_then(|at| resolve(at, "IfcIndexedPolyCurve"))
+            .filter(|(_, row)| row.fields.get("Segments").is_none_or(Value::is_null))
+            .and_then(|(_, row)| row.fields.get("Points"))
+            .and_then(|at| resolve(at, "IfcCartesianPointList2D"))
+        {
+            // Validate the selected plane's exact authored UV source decimals.
+            // Unbound and ordinary raw records retain their existing handling.
+            fields.insert((index, "CoordList"));
+            None
+        } else {
             continue;
         };
-        fields.insert((index, "Radius"));
         let plane = bounded.fields.get("BasisSurface")
             .and_then(|at| resolve(at, "IfcPlane"))
             .map(|(_, record)| record);
         for (resource, class) in [
             (plane, "IfcAxis2Placement3D"),
-            (Some(circle), "IfcAxis2Placement2D"),
+            (circle, "IfcAxis2Placement2D"),
         ] {
             let Some((_, placement)) = resource
                 .and_then(|record| record.fields.get("Position"))

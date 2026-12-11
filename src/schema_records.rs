@@ -65,7 +65,10 @@ enum PointDimension {
 enum PolygonCurveMode {
     Polyline,
     IndexedStraight,
-    IndexedImplicit { precision: f64 },
+    IndexedImplicit {
+        precision: f64,
+        subject: &'static str,
+    },
 }
 
 /// A ratio as a signed significand times a power of ten, matching the IFC
@@ -1068,6 +1071,7 @@ impl<'data> PreparedRecords<'data, '_> {
         key: &str,
         path: &str,
         boundary_kind: crate::BoundaryKind,
+        project_length: IfcLength,
     ) -> Result<Id, ExportError> {
         let (id, connection) = self.exact_authored_record(key, "IfcConnectionSurfaceGeometry", path)?;
         if supplied_field(connection, "SurfaceOnRelatedElement").is_some() {
@@ -1099,7 +1103,7 @@ impl<'data> PreparedRecords<'data, '_> {
             return Ok(id);
         }
         if surface.entity == "IfcCurveBoundedPlane" {
-            self.first_level_circle_bounded_plane(surface, &at)?;
+            self.first_level_bounded_plane(surface, &at, project_length)?;
             return Ok(id);
         }
         let depth = surface.fields.get("Depth").and_then(Value::as_f64);
@@ -1128,12 +1132,19 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
-    /// Preserve a plane already bounded by one authored 2D circle, without deriving geometry.
-    fn first_level_circle_bounded_plane(
+    /// Preserve a plane already bounded by one authored 2D curve, without deriving geometry.
+    fn first_level_bounded_plane(
         &self,
         surface: &AuthoredRecord,
         path: &str,
+        project_length: IfcLength,
     ) -> Result<(), ExportError> {
+        let outer = surface.fields.get("OuterBoundary");
+        let outer_at = format!("{path}.OuterBoundary");
+        let indexed = authored_ref_key(outer, &outer_at)
+            .ok()
+            .and_then(|key| self.aliases.get(key))
+            .is_some_and(|(_, row)| row.entity == "IfcIndexedPolyCurve");
         if !surface
             .fields
             .get("InnerBoundaries")
@@ -1142,7 +1153,11 @@ impl<'data> PreparedRecords<'data, '_> {
         {
             return Err(invalid(
                 &format!("{path}.InnerBoundaries"),
-                "the first-level authored circular plane requires an explicit empty InnerBoundaries list",
+                if indexed {
+                    "the first-level authored indexed plane requires an explicit empty InnerBoundaries list"
+                } else {
+                    "the first-level authored circular plane requires an explicit empty InnerBoundaries list"
+                },
             ));
         }
         let plane_path = format!("{path}.BasisSurface");
@@ -1157,12 +1172,19 @@ impl<'data> PreparedRecords<'data, '_> {
         })?;
         self.solid_position(plane_pose, &plane_pose_path)?;
 
-        let circle_path = format!("{path}.OuterBoundary");
-        let (_, circle) = self.authored_record_reference(
-            surface.fields.get("OuterBoundary"),
-            "IfcCircle",
-            &circle_path,
-        )?;
+        if indexed {
+            self.read_closed_polygon_curve(
+                outer,
+                &outer_at,
+                PolygonCurveMode::IndexedImplicit {
+                    precision: project_length.context_precision(),
+                    subject: "indexed outer boundary",
+                },
+            )?;
+            return Ok(());
+        }
+        let circle_path = outer_at;
+        let (_, circle) = self.authored_record_reference(outer, "IfcCircle", &circle_path)?;
         positive_length(circle, "Radius", &circle_path)?;
         let circle_pose_path = format!("{circle_path}.Position");
         let circle_pose = circle.fields.get("Position").ok_or_else(|| {
@@ -1207,7 +1229,10 @@ impl<'data> PreparedRecords<'data, '_> {
                         return self.read_closed_polygon_curve(
                             Some(curve),
                             &at,
-                            PolygonCurveMode::IndexedImplicit { precision },
+                            PolygonCurveMode::IndexedImplicit {
+                                precision,
+                                subject: "indexed inner void",
+                            },
                         );
                     }
                     self.read_closed_polygon(Some(curve), &at)
@@ -2252,7 +2277,10 @@ impl<'data> PreparedRecords<'data, '_> {
                 self.read_closed_polygon_curve(
                     Some(curve),
                     &at,
-                    PolygonCurveMode::IndexedImplicit { precision },
+                    PolygonCurveMode::IndexedImplicit {
+                        precision,
+                        subject: "indexed inner void",
+                    },
                 )
                 .map(ProfileVoid::Polygon)
             })
@@ -2437,21 +2465,20 @@ impl<'data> PreparedRecords<'data, '_> {
         let (_, curve) = self.exact_authored_record_for_classes(key, classes, curve_at)?;
         let points_at = format!("{curve_at}.Points");
         if curve.entity == "IfcIndexedPolyCurve" {
-            let implicit_precision = if let PolygonCurveMode::IndexedImplicit { precision } = mode
-            {
+            let implicit = if let PolygonCurveMode::IndexedImplicit { precision, subject } = mode {
                 if supplied_field(curve, "Segments").is_some() {
                     return Err(invalid(
                         &format!("{curve_at}.Segments"),
-                        "an indexed inner void requires omitted or null Segments",
+                        format_args!("an {subject} requires omitted or null Segments"),
                     ));
                 }
                 if curve.fields.get("SelfIntersect").and_then(Value::as_bool) == Some(true) {
                     return Err(invalid(
                         &format!("{curve_at}.SelfIntersect"),
-                        "an indexed inner void cannot declare SelfIntersect true",
+                        format_args!("an {subject} cannot declare SelfIntersect true"),
                     ));
                 }
-                Some(precision)
+                Some((precision, subject))
             } else {
                 None
             };
@@ -2475,7 +2502,7 @@ impl<'data> PreparedRecords<'data, '_> {
                 &curve.entity,
                 Self::finite_indexed_profile_point,
             )?;
-            if let Some(precision) = implicit_precision {
+            if let Some((precision, subject)) = implicit {
                 for (i, (&a, &b)) in points
                     .iter()
                     .zip(points.iter().cycle().skip(1))
@@ -2484,7 +2511,7 @@ impl<'data> PreparedRecords<'data, '_> {
                     if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
                         return Err(invalid(
                             &format!("{at}[{}]", i + 1),
-                            "consecutive indexed inner void points coincide at IFC context precision",
+                            format_args!("consecutive {subject} points coincide at IFC context precision"),
                         ));
                     }
                 }

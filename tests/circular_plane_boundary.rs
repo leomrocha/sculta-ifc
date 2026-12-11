@@ -288,10 +288,204 @@ fn compiled_schema_describes_the_exact_circle_option_on_the_existing_alias() {
     for term in [
         "IfcCurveBoundedPlane",
         "2D IfcCircle",
+        "closed 2D IfcIndexedPolyCurve",
+        "omitted or null Segments",
         "no inner rings",
         "Related side stays omitted",
     ] {
         assert!(descr.contains(term), "{descr}");
     }
     assert_eq!(field["anyOf"][1]["type"], "null");
+}
+
+fn indexed_ceiling() -> Value {
+    let (_, mut meta) = fixture();
+    meta["space_boundaries"][1]["element_id"] = json!(gid(9));
+    resource(&mut meta, "circle-plane-origin")["Coordinates"] = json!([6.5, 0, 2.75]);
+    resource(&mut meta, "circle-plane-x")["DirectionRatios"] = json!([0, 1, 0]);
+    resource(&mut meta, "circular-plane-patch")["OuterBoundary"] = json!({"ref":"ceiling-ring"});
+    meta["ifc_records"].as_array_mut().unwrap().extend([
+        json!({"key":"ceiling-points","entity":"IfcCartesianPointList2D","fields":{
+            "CoordList":[[0,0],[4.5,0],[4.5,6.5],[0,6.5],[0,0]],
+            "TagList":["first","second","third","fourth","closure"]}}),
+        json!({"key":"ceiling-ring","entity":"IfcIndexedPolyCurve","fields":{
+            "Points":{"ref":"ceiling-points"},"SelfIntersect":false}}),
+    ]);
+    meta
+}
+
+#[test]
+fn attaches_the_existing_tagged_ceiling_polygon_in_its_rotated_plane() {
+    let input = indexed_ceiling();
+    let result = wire(&input).unwrap();
+    let link = record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 41);
+    let rel = link
+        .split_once('(')
+        .unwrap()
+        .1
+        .split(',')
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rel[4],
+        record(&result, "IFCSPACE", 15).split_once('=').unwrap().0
+    );
+    assert_eq!(
+        rel[5],
+        record(&result, "IFCROOF", 9).split_once('=').unwrap().0
+    );
+    let geometry = fields(&result, rel[6], "IFCCONNECTIONSURFACEGEOMETRY");
+    let (surface, related) = geometry.split_once(',').unwrap();
+    assert_eq!(related, "$");
+    let surface = fields(&result, surface, "IFCCURVEBOUNDEDPLANE");
+    let parts = surface.split(',').collect::<Vec<_>>();
+    assert_eq!(parts[2], "()");
+    let plane = fields(&result, parts[0], "IFCPLANE");
+    let pose = fields(&result, plane, "IFCAXIS2PLACEMENT3D");
+    let pose = pose.split(',').collect::<Vec<_>>();
+    assert_eq!(
+        fields(&result, pose[0], "IFCCARTESIANPOINT"),
+        "(6.5,0.0,2.75)"
+    );
+    assert_eq!(fields(&result, pose[2], "IFCDIRECTION"), "(0.0,1.0,0.0)");
+    let ring = fields(&result, parts[1], "IFCINDEXEDPOLYCURVE");
+    let (vertices, flags) = ring.split_once(',').unwrap();
+    assert_eq!(flags, "$,.F.");
+    assert_eq!(
+        fields(&result, vertices, "IFCCARTESIANPOINTLIST2D"),
+        "((0.0,0.0),(4.5,0.0),(4.5,6.5),(0.0,6.5),(0.0,0.0)),('first','second','third','fourth','closure')"
+    );
+    assert_eq!(result.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+    assert_eq!(result.matches("=IFCCURVEBOUNDEDPLANE(").count(), 1);
+    assert!(record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 42).contains(",$,.PHYSICAL."));
+}
+
+#[test]
+fn omitted_indexed_connection_and_null_flags_keep_their_own_slots() {
+    let mut input = indexed_ceiling();
+    resource(&mut input, "ceiling-ring")["Segments"] = Value::Null;
+    resource(&mut input, "ceiling-ring")["SelfIntersect"] = Value::Null;
+    let native = wire(&input).unwrap();
+    let ring = native
+        .lines()
+        .find(|line| line.contains("=IFCINDEXEDPOLYCURVE("))
+        .unwrap();
+    assert!(ring.ends_with(",$,$);"), "{ring}");
+    for explicit_null in [false, true] {
+        let rel = &mut input["space_boundaries"][1];
+        if explicit_null {
+            rel["connection_geometry_ref"] = Value::Null;
+        } else {
+            rel.as_object_mut()
+                .unwrap()
+                .remove("connection_geometry_ref");
+        }
+        let unbound = wire(&input).unwrap();
+        assert!(record(&unbound, "IFCRELSPACEBOUNDARY1STLEVEL", 41).contains(",$,.PHYSICAL."));
+        assert!(unbound.contains(ring));
+    }
+}
+
+#[test]
+fn indexed_outer_region_checks_exact_closure_crossings_and_precision() {
+    let original = indexed_ceiling();
+    for (points, msg) in [
+        (
+            json!([[0, 0], [4.5, 0], [4.5, 6.5], [0, 6.5], [1, 0]]),
+            "must explicitly close",
+        ),
+        (
+            json!([[0, 0], [4.5, 6.5], [4.5, 0], [0, 6.5], [0, 0]]),
+            "self-intersecting planar outline",
+        ),
+        (
+            json!([
+                [0, 0],
+                [0.000000001, 0],
+                [4.5, 0],
+                [4.5, 6.5],
+                [0, 6.5],
+                [0, 0]
+            ]),
+            "coincide at IFC context precision",
+        ),
+    ] {
+        let mut input = original.clone();
+        let tags = (0..points.as_array().unwrap().len())
+            .map(|i| format!("v{i}"))
+            .collect::<Vec<_>>();
+        resource(&mut input, "ceiling-points")["TagList"] = json!(tags);
+        resource(&mut input, "ceiling-points")["CoordList"] = points;
+        rejects(&input, &[".OuterBoundary.Points.CoordList", msg]);
+    }
+}
+
+#[test]
+fn indexed_outer_region_does_not_accept_segments_true_flag_or_inner_rings() {
+    let original = indexed_ceiling();
+    for (key, attr, value, path, msg) in [
+        (
+            "ceiling-ring",
+            "Segments",
+            json!([{"as":"IfcLineIndex","value":[1,2,3,4,1]}]),
+            ".OuterBoundary.Segments",
+            "indexed outer boundary requires omitted or null Segments",
+        ),
+        (
+            "ceiling-ring",
+            "SelfIntersect",
+            json!(true),
+            ".OuterBoundary.SelfIntersect",
+            "indexed outer boundary cannot declare SelfIntersect true",
+        ),
+        (
+            "circular-plane-patch",
+            "InnerBoundaries",
+            json!([{"ref":"space-boundary-circle"}]),
+            ".InnerBoundaries",
+            "indexed plane requires an explicit empty",
+        ),
+    ] {
+        let mut input = original.clone();
+        resource(&mut input, key)[attr] = value;
+        rejects(&input, &[path, msg]);
+    }
+}
+
+#[test]
+fn indexed_attachment_rejects_lost_decimal_precision_without_changing_unbound_records() {
+    let original = indexed_ceiling();
+    for (key, attribute, value, old, replaced) in [
+        (
+            "ceiling-points",
+            "CoordList",
+            json!([[11.125, 0], [14.5, 0], [14.5, 6.5], [0, 6.5], [11.125, 0]]),
+            "11.125",
+            "11.1250000000000000000001",
+        ),
+        (
+            "circle-plane-origin",
+            "Coordinates",
+            json!([21.125, 0, 2.75]),
+            "21.125",
+            "21.1250000000000000000001",
+        ),
+        (
+            "circle-plane-x",
+            "DirectionRatios",
+            json!([0, 17.625, 0]),
+            "17.625",
+            "17.6250000000000000000001",
+        ),
+    ] {
+        let mut input = original.clone();
+        resource(&mut input, key)[attribute] = value;
+        let payload = input.to_string().replace(old, replaced);
+        let err = wire_text(&payload).unwrap_err();
+        assert!(
+            err.contains(attribute) && err.contains("without changing its value"),
+            "{err}"
+        );
+        input["space_boundaries"][1]["connection_geometry_ref"] = Value::Null;
+        assert!(wire_text(&input.to_string().replace(old, replaced)).is_ok());
+    }
 }

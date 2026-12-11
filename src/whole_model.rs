@@ -751,8 +751,12 @@ pub(crate) fn export(
         records.bind_shape_aspect_owner(key, owner, &at)?;
     }
     for boundary in deferred_boundaries {
-        let conn =
-            records.first_level_authored_connection(boundary.key, &boundary.at, boundary.kind)?;
+        let conn = records.first_level_authored_connection(
+            boundary.key,
+            &boundary.at,
+            boundary.kind,
+            IfcLength::for_model(scene.unit),
+        )?;
         out.entity_at(
             boundary.id,
             "IFCRELSPACEBOUNDARY1STLEVEL",
