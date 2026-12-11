@@ -1796,7 +1796,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         }
     }
     for attachment in solid_attachments {
-        let Some((_, solid)) = by_key.get(attachment.r#ref.as_str()).copied() else {
+        let Some((solid_index, solid)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue;
         };
         if solid.entity == "IfcFixedReferenceSweptAreaSolid" {
@@ -1868,6 +1868,32 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     .and_then(|value| resolve(value, "IfcCartesianPointList2D"))
                 {
                     fields.insert((index, "CoordList"));
+                }
+                if indexed.fields.get("Segments").and_then(Value::as_array).is_some_and(|steps| {
+                    steps.iter().any(|step| step.get("as").and_then(Value::as_str) == Some("IfcArcIndex"))
+                }) {
+                    fields.insert((solid_index, "Depth"));
+                    if let Some((i, _)) = solid.fields.get("ExtrudedDirection")
+                        .and_then(|at| resolve(at, "IfcDirection"))
+                    {
+                        fields.insert((i, "DirectionRatios"));
+                    }
+                    if let Some((_, frame)) = solid.fields.get("Position")
+                        .and_then(|at| resolve(at, "IfcAxis2Placement3D"))
+                    {
+                        if let Some((i, _)) = frame.fields.get("Location")
+                            .and_then(|at| resolve(at, "IfcCartesianPoint"))
+                        {
+                            fields.insert((i, "Coordinates"));
+                        }
+                        for axis in ["Axis", "RefDirection"] {
+                            if let Some((i, _)) = frame.fields.get(axis)
+                                .and_then(|at| resolve(at, "IfcDirection"))
+                            {
+                                fields.insert((i, "DirectionRatios"));
+                            }
+                        }
+                    }
                 }
                 continue;
             }

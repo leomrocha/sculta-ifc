@@ -169,17 +169,19 @@ fn rejects_disconnected_out_of_range_open_crossing_and_repeated_traversals() {
 }
 
 #[test]
-fn separates_the_raw_arc_route_from_the_explicit_straight_polygon_attachment() {
+fn separates_the_raw_multi_arc_route_from_the_bounded_typed_attachment() {
     let mut meta = explicit();
-    fields(&mut meta, "panel-perimeter")["Segments"][0]["as"] = json!("IfcArcIndex");
+    for index in 0..2 {
+        fields(&mut meta, "panel-perimeter")["Segments"][index]["as"] = json!("IfcArcIndex");
+    }
     refuses(
         &source(&meta),
-        "OuterCurve.Segments[0]",
-        "only authored straight IfcLineIndex",
+        "OuterCurve.Segments[1]",
+        "accepts only one authored IfcArcIndex",
     );
     detach(&mut meta);
     let raw = write(&source(&meta)).unwrap();
-    assert!(raw.contains("IFCARCINDEX((2,4,1))"));
+    assert!(raw.contains("IFCARCINDEX((2,4,1)),IFCARCINDEX((1,3,2))"));
     assert!(!raw.contains("'Reference','SweptSolid'"));
 }
 

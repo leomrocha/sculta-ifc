@@ -1420,10 +1420,10 @@ impl<'data> PreparedRecords<'data, '_> {
             "IfcTShapeProfileDef" => validate_t_profile(profile, &profile_at)?,
             "IfcZShapeProfileDef" => validate_z_profile(profile, &profile_at)?,
             "IfcArbitraryClosedProfileDef" => {
-                self.read_closed_polygon_curve(
+                self.validate_arbitrary_closed_profile_curve(
                     profile.fields.get("OuterCurve"),
                     &format!("{profile_at}.OuterCurve"),
-                    true,
+                    length_unit,
                 )?;
             }
             "IfcArbitraryProfileDefWithVoids" => {
@@ -1606,6 +1606,160 @@ impl<'data> PreparedRecords<'data, '_> {
         check_profile_voids(&outer, &inner, precision, &inner_at)
     }
 
+    fn validate_arbitrary_closed_profile_curve(
+        &self,
+        reference: Option<&Value>,
+        curve_at: &str,
+        units: IfcLength,
+    ) -> Result<(), ExportError> {
+        let key = authored_ref_key(reference, curve_at)?;
+        let (_, curve) =
+            self.exact_authored_record_for_classes(key, &["IfcPolyline", "IfcIndexedPolyCurve"], curve_at)?;
+        if curve.entity == "IfcIndexedPolyCurve" {
+            if let Some(steps) = supplied_field(curve, "Segments")
+                .and_then(Value::as_array)
+                .filter(|steps| {
+                    steps.iter().any(|step| {
+                        step.get("as").and_then(Value::as_str) == Some("IfcArcIndex")
+                    })
+                })
+            {
+                if curve.fields.get("SelfIntersect").and_then(Value::as_bool) == Some(true) {
+                    return Err(invalid(
+                        &format!("{curve_at}.SelfIntersect"),
+                        "the attached closed arc profile cannot declare SelfIntersect true",
+                    ));
+                }
+                let points_at = format!("{curve_at}.Points");
+                let (_, list) = self.authored_record_reference(
+                    curve.fields.get("Points"),
+                    "IfcCartesianPointList2D",
+                    &points_at,
+                )?;
+                return Self::validate_indexed_arc_outline(
+                    steps,
+                    list.fields.get("CoordList"),
+                    &format!("{curve_at}.Segments"),
+                    &format!("{points_at}.CoordList"),
+                    units,
+                );
+            }
+        }
+        self.read_closed_polygon_curve(reference, curve_at, true)?;
+        Ok(())
+    }
+
+    fn validate_indexed_arc_outline(
+        steps: &[Value],
+        points: Option<&Value>,
+        segments_at: &str,
+        points_at: &str,
+        units: IfcLength,
+    ) -> Result<(), ExportError> {
+        let stored = points
+            .and_then(Value::as_array)
+            .ok_or_else(|| invalid(points_at, "expected authored 2D coordinate rows"))?;
+        let mut arc = None;
+        let mut segments = Vec::with_capacity(steps.len());
+        for (i, step) in steps.iter().enumerate() {
+            let at = format!("{segments_at}[{i}]");
+            match step.get("as").and_then(Value::as_str) {
+                Some("IfcArcIndex") if arc.is_none() => arc = Some(i),
+                Some("IfcLineIndex") => {}
+                _ => {
+                    return Err(invalid(
+                        &at,
+                        "the indexed Reference arc route accepts only one authored IfcArcIndex and a straight IfcLineIndex return",
+                    ));
+                }
+            }
+            let values = Self::authored_segment_indices(step, &at)?;
+            if arc == Some(i) && values.len() != 3 {
+                return Err(invalid(&at, "IfcArcIndex requires three one-based indices"));
+            }
+            segments.push(values);
+        }
+        let arc = arc.expect("caller selected an existing authored arc");
+        if segments.len() < 2 {
+            return Err(invalid(
+                segments_at,
+                "the indexed Reference arc requires an authored straight return",
+            ));
+        }
+        validate_segment_indices(segments.iter().map(Vec::as_slice), stored.len())
+            .map_err(|why| invalid(segments_at, why))?;
+        if segments.last().and_then(|row| row.last()) != Some(&segments[0][0]) {
+            return Err(invalid(
+                segments_at,
+                "authored IfcIndexedPolyCurve final index must equal its first index to close",
+            ));
+        }
+        let point = |index: usize| -> Result<[f64; 2], ExportError> {
+            let stored_index = index - 1;
+            let v = Self::finite_indexed_profile_point(
+                &stored[stored_index],
+                &format!("{points_at}[{stored_index}]"),
+            )?;
+            Ok([v[0].as_f64().unwrap(), v[1].as_f64().unwrap()])
+        };
+        let a = point(segments[arc][0])?;
+        let mid = point(segments[arc][1])?;
+        let b = point(segments[arc][2])?;
+        CircularArcGeometry::at_context_precision([&a, &mid, &b], units.metres())
+            .ok_or_else(|| {
+                invalid(
+                    &format!("{segments_at}[{arc}]"),
+                    "IfcArcIndex has coincident or collinear points within IFC context precision (1e-8 m)",
+                )
+            })?;
+
+        // The circular arc stays strictly on the midpoint side of its chord.
+        // Traverse the authored return cyclically, without changing STEP order.
+        // A two-point return is the explicit chord itself; its area with a
+        // nondegenerate arc is already nonzero.
+        let mut return_points = vec![b];
+        for after in 1..segments.len() {
+            let step = &segments[(arc + after) % segments.len()];
+            for &index in &step[1..] {
+                return_points.push(point(index)?);
+            }
+        }
+        if return_points.len() == 2 {
+            return Ok(());
+        }
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let chord = dx.hypot(dy);
+        let unit_x = dx / chord;
+        let unit_y = dy / chord;
+        let side = |p: [f64; 2]| unit_x * (p[1] - a[1]) - unit_y * (p[0] - a[0]);
+        let mid_side = side(mid);
+        let precision = units.context_precision();
+        if !mid_side.is_finite() || mid_side.abs() <= precision {
+            return Err(invalid(
+                &format!("{segments_at}[{arc}]"),
+                "cannot separate the authored arc from its chord at IFC context precision",
+            ));
+        }
+        if return_points[1..return_points.len() - 1].iter().any(|&p| {
+            let other = side(p);
+            !other.is_finite() || other * mid_side.signum() >= -precision
+        }) {
+            return Err(invalid(
+                segments_at,
+                "indexed Reference straight return must stay on the opposite side of the arc chord at IFC context precision",
+            ));
+        }
+
+        // Check the return against itself using a scratch polygon closed by
+        // the chord. Neither the chord nor any computed points go to the writer.
+        for point in &mut return_points {
+            point[0] -= a[0];
+            point[1] -= a[1];
+        }
+        check_simple_outline(&return_points, segments_at)
+    }
+
     fn read_closed_polygon(
         &self,
         reference: Option<&Value>,
@@ -1685,25 +1839,7 @@ impl<'data> PreparedRecords<'data, '_> {
                         "indexed Reference polygon accepts only authored straight IfcLineIndex segments",
                     ));
                 }
-                let values = step
-                    .get("value")
-                    .and_then(Value::as_array)
-                    .ok_or_else(|| invalid(&at, "expected an authored list of one-based indices"))?;
-                values
-                    .iter()
-                    .enumerate()
-                    .map(|(j, value)| {
-                        value
-                            .as_u64()
-                            .and_then(|index| usize::try_from(index).ok())
-                            .ok_or_else(|| {
-                                invalid(
-                                    &format!("{at}.value[{j}]"),
-                                    "expected an authored one-based integer index",
-                                )
-                            })
-                    })
-                    .collect::<Result<Vec<_>, _>>()
+                Self::authored_segment_indices(step, &at)
             })
             .collect::<Result<Vec<_>, _>>()?;
         validate_segment_indices(segments.iter().map(Vec::as_slice), stored.len())
@@ -1734,6 +1870,28 @@ impl<'data> PreparedRecords<'data, '_> {
             "IfcIndexedPolyCurve",
             Self::finite_indexed_profile_point,
         )
+    }
+
+    fn authored_segment_indices(step: &Value, at: &str) -> Result<Vec<usize>, ExportError> {
+        let values = step
+            .get("value")
+            .and_then(Value::as_array)
+            .ok_or_else(|| invalid(at, "expected an authored list of one-based indices"))?;
+        values
+            .iter()
+            .enumerate()
+            .map(|(j, value)| {
+                value
+                    .as_u64()
+                    .and_then(|index| usize::try_from(index).ok())
+                    .ok_or_else(|| {
+                        invalid(
+                            &format!("{at}.value[{j}]"),
+                            "expected an authored one-based integer index",
+                        )
+                    })
+            })
+            .collect()
     }
 
     fn finite_indexed_profile_point<'a>(

@@ -25,7 +25,7 @@ programmatically generated synthetic fixtures.
 | Rounded rectangular profile | Finite positive `XDim`, `YDim`, and `RoundingRadius`. See the IFC bounds below. |
 | Hollow rectangular profile | Finite positive `XDim`, `YDim`, and `WallThickness`. Optional finite nonnegative `InnerFilletRadius` and `OuterFilletRadius`. See the IFC bounds below. |
 | Symmetric I-profile | Equal top and bottom flanges centered on the web. Finite positive `OverallWidth` along profile X and `OverallDepth` along profile Y, plus `WebThickness` and `FlangeThickness`. See the IFC bounds below. |
-| Arbitrary closed polygon | An authored `OuterCurve` reference to a closed 2D `IfcPolyline` or straight `IfcIndexedPolyCurve` with at least three vertices. See the [polygon checks](#arbitrary-closed-polygon-checks) and [separate voided profile route](#polygon-profile-with-voids). |
+| Arbitrary closed outline | An authored `OuterCurve` reference to a closed 2D `IfcPolyline` or `IfcIndexedPolyCurve`. See [straight polygon checks](#arbitrary-closed-polygon-checks), [one indexed circular arc](#one-indexed-circular-arc-with-a-straight-return), and the [separate voided profile route](#polygon-profile-with-voids). |
 | Circular profile | Finite positive `Radius`. |
 | Hollow circular profile | Finite positive `Radius` and `WallThickness`, with `WallThickness < Radius`. |
 | L-shaped profile | Finite positive `Depth` along profile Y and `Thickness`. Optional finite positive `Width` along profile X. Optional finite nonnegative `FilletRadius` and `EdgeRadius`. Optional finite signed `LegSlope`. See the IFC bounds below. |
@@ -90,7 +90,13 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 - For `IfcPolyline` or implicit `IfcIndexedPolyCurve` (`Segments` omitted or null), repeat the exact first coordinates at the end. Implicit indexed curves follow `CoordList` order.
 - For an explicit straight indexed outline, supply a nonempty `Segments` list of [`IfcLineIndex`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcLineIndex.htm) values. Each supplies at least two one-based indices into `CoordList`. The start index of each later segment equals the preceding end index. The final index equals the first index. Equal coordinates stored at different indices do not close this explicit curve.
 - Use the solid's local XY plane and IFC project length units. Both windings and all explicitly stored points and indices remain on the wire, including any unused point. The traversed loop cannot repeat consecutive vertices, overlap, cross itself or have zero area.
-- Indexed circular arcs, 3D points and indexed loops in a voided profile stay outside this typed attachment. The raw-only route is unchanged. The exporter does not close an outline, infer boundaries, or change the Body, Axis, placement, or occurrence selection.
+- 3D points and indexed loops in a voided profile stay outside these typed outline forms. The exporter does not close an outline, infer boundaries, or change the Body, Axis, placement, or occurrence selection.
+
+### One indexed circular arc with a straight return
+
+- On the same exact `IfcArbitraryClosedProfileDef`, author one [IfcArcIndex](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArcIndex.htm) with its start, on-arc, and end indices in the 2D point list. The points must be distinct and noncollinear at IFC context precision. Use the existing authored `IfcLineIndex` segments for the return. The segment sequence must be consecutive and the final authored index must equal its first index.
+- Supply either the direct closing chord or a simple connected straight return on the opposite side of the chord from the authored on-arc point. The chord separates the boundaries; it is not inserted into the exported curve. Omit `SelfIntersect`, set it to null, or set it to false. The authoring route does not sample the arc or replace it with line segments.
+- The independent syntax records, point and tag order, exact closing index, sweep position, direction and depth remain authored. This attachment is separate `Reference/SweptSolid`, not a new Body, opening or cut. Multiple arcs, other curved returns, and curved voided profiles stay outside this typed slice. The raw IFC record path remains unchanged.
 
 ### Polygon profile with voids
 
