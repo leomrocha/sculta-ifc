@@ -983,6 +983,43 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
+    /// Check the authored plan text resource without constructing its placement,
+    /// extent, literal or styling. The graph writer owns the original record.
+    pub(crate) fn annotation_text(&self, key: &str, path: &str) -> Result<Id, ExportError> {
+        let (id, text) = self.exact_authored_record(key, "IfcTextLiteralWithExtent", path)?;
+        let placement_at = format!("{path}.Placement");
+        let placement = supplied_field(text, "Placement")
+            .ok_or_else(|| invalid(&placement_at, "requires an authored IfcAxis2Placement2D"))?;
+        self.authored_axis2_placement_2d(placement, &placement_at)?;
+        // IFC4X3_ADD2 IfcTextLiteralWithExtent.WR31 excludes IfcPlanarBox.
+        self.authored_record_reference(
+            text.fields.get("Extent"),
+            "IfcPlanarExtent",
+            &format!("{path}.Extent"),
+        )?;
+        let alignment = text.fields.get("BoxAlignment").and_then(Value::as_str);
+        if !alignment.is_some_and(|value| {
+            matches!(
+                value,
+                "top-left"
+                    | "top-middle"
+                    | "top-right"
+                    | "middle-left"
+                    | "center"
+                    | "middle-right"
+                    | "bottom-left"
+                    | "bottom-middle"
+                    | "bottom-right"
+            )
+        }) {
+            return Err(invalid(
+                &format!("{path}.BoxAlignment"),
+                "IfcBoxAlignment.WR1 requires a published alignment value",
+            ));
+        }
+        Ok(id)
+    }
+
     /// Validate the Box Geometry contract without changing or copying the
     /// authored record. Lengths are already in the project's IFC units.
     pub(crate) fn bounding_box(&self, key: &str, path: &str) -> Result<Id, ExportError> {
@@ -1427,7 +1464,7 @@ impl<'data> PreparedRecords<'data, '_> {
             }
         }
         if let Some(position) = supplied_field(profile, "Position") {
-            self.profile_position(position, &format!("{profile_at}.Position"))?;
+            self.authored_axis2_placement_2d(position, &format!("{profile_at}.Position"))?;
         }
         if fixed_reference {
             self.validate_fixed_reference_sweep(solid, path, length_unit)?;
@@ -1453,7 +1490,7 @@ impl<'data> PreparedRecords<'data, '_> {
                 positive_length(end, field, &end_at)?;
             }
             if let Some(position) = supplied_field(end, "Position") {
-                self.profile_position(position, &format!("{end_at}.Position"))?;
+                self.authored_axis2_placement_2d(position, &format!("{end_at}.Position"))?;
             }
         }
         let direction_at = format!("{path}.ExtrudedDirection");
@@ -1800,7 +1837,7 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(local)
     }
 
-    fn profile_position(&self, reference: &Value, path: &str) -> Result<(), ExportError> {
+    fn authored_axis2_placement_2d(&self, reference: &Value, path: &str) -> Result<(), ExportError> {
         let (_, position) =
             self.authored_record_reference(Some(reference), "IfcAxis2Placement2D", path)?;
         self.authored_point(

@@ -158,6 +158,8 @@ pub struct ObjectData {
     pub footprint_polyline: Option<AuthoredGeometryReference>,
     /// Existing authored 2D fill area for this explicitly placed IfcAnnotation.
     pub annotation_fill_area_ref: Option<AuthoredGeometryReference>,
+    /// Existing authored 2D text literal with extent for this placed IfcAnnotation.
+    pub annotation_text_ref: Option<AuthoredGeometryReference>,
     /// Alias of an authored extrusion attached as a separate Reference shape.
     pub reference_swept_solid: Option<AuthoredGeometryReference>,
     /// Alias of an exact authored straight or single-arc swept disk in the local frame.
@@ -1693,7 +1695,7 @@ fn verify_attached_profile_decimals(
     Ok(())
 }
 
-/// Reject lost digits in attached disk fields and attached polygon coordinates.
+/// Reject lost digits in scoped attached solids, polygons and annotation resources.
 /// The generic graph writer still owns serialization; raw-only records keep
 /// their prior handling. The scene's authored curves are never rebuilt.
 fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(), ModelDataError> {
@@ -1735,9 +1737,14 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         .objects
         .iter()
         .filter_map(|obj| obj.annotation_fill_area_ref.as_ref());
+    let text_attachments = data
+        .objects
+        .iter()
+        .filter_map(|obj| obj.annotation_text_ref.as_ref());
     if disk_attachments.clone().next().is_none()
         && solid_attachments.clone().next().is_none()
         && fill_attachments.clone().next().is_none()
+        && text_attachments.clone().next().is_none()
     {
         return Ok(());
     }
@@ -1897,6 +1904,42 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     }
                 }
             }
+        }
+    }
+    for attachment in text_attachments {
+        let Some((_, text)) = by_key
+            .get(attachment.r#ref.as_str())
+            .filter(|(_, row)| row.entity == "IfcTextLiteralWithExtent")
+        else {
+            continue; // PreparedRecords reports malformed references.
+        };
+        if let Some((index, _)) = text
+            .fields
+            .get("Extent")
+            .and_then(|at| resolve(at, "IfcPlanarExtent"))
+        {
+            fields.extend([(index, "SizeInX"), (index, "SizeInY")]);
+        }
+        let Some((_, placement)) = text
+            .fields
+            .get("Placement")
+            .and_then(|at| resolve(at, "IfcAxis2Placement2D"))
+        else {
+            continue;
+        };
+        if let Some((index, _)) = placement
+            .fields
+            .get("Location")
+            .and_then(|at| resolve(at, "IfcCartesianPoint"))
+        {
+            fields.insert((index, "Coordinates"));
+        }
+        if let Some((index, _)) = placement
+            .fields
+            .get("RefDirection")
+            .and_then(|at| resolve(at, "IfcDirection"))
+        {
+            fields.insert((index, "DirectionRatios"));
         }
     }
     if fields.is_empty() {
@@ -2233,8 +2276,14 @@ impl ModelData {
                     return err(format!("{at}.{field} requires an occurrence selector"));
                 }
             }
-            if let Some(reference) = &object.annotation_fill_area_ref {
-                let field = format!("{at}.annotation_fill_area_ref");
+            for (name, reference) in [
+                ("annotation_fill_area_ref", &object.annotation_fill_area_ref),
+                ("annotation_text_ref", &object.annotation_text_ref),
+            ] {
+                let Some(reference) = reference else {
+                    continue;
+                };
+                let field = format!("{at}.{name}");
                 if reference.r#ref.trim().is_empty() {
                     return err(format!("{field}.ref must not be blank"));
                 }

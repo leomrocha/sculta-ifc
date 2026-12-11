@@ -153,7 +153,9 @@ pub(crate) fn context_with(
             .objects
             .iter()
             .any(|object| {
-                object.footprint_polyline.is_some() || object.annotation_fill_area_ref.is_some()
+                object.footprint_polyline.is_some()
+                    || object.annotation_fill_area_ref.is_some()
+                    || object.annotation_text_ref.is_some()
             });
     let plan = needs_plan.then(|| {
         let point = out.entity("IFCCARTESIANPOINT", "(0.0,0.0)");

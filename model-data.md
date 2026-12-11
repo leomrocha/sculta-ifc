@@ -253,6 +253,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - This field does not fill or cut the building model, create a hatch or other style, move the annotation, infer an inner ring, or modify any Body or existing FootPrint. If the area already has an authored raw style or the annotation has an authored presentation layer, those explicit links stay separate.
 - Omit or set the field to null to leave the existing annotation unchanged. Existing standalone raw area records are not automatically attached. Validation qualifies the IFC data and exact planar region, not hatch rendering in a particular viewer.
 
+### Existing 2D annotation text
+
+- On an authored IfcAnnotation with an explicit placement, set `annotation_text_ref: {"ref":"<authored key>"}`. The key names an existing [IfcTextLiteralWithExtent](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTextLiteralWithExtent.htm) in ifc_records. The exporter attaches that exact text item in Annotation/Annotation2D under the project's shared 2D Plan context. If annotation_fill_area_ref is also supplied, both existing items share the same representation.
+- Supply the literal, 2D placement, writing path, plain IfcPlanarExtent, and published [IfcBoxAlignment](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBoxAlignment.htm) explicitly. Coordinates and extent sizes use annotation-local IFC project length units. The optional direction may stay unset in IfcAxis2Placement2D.
+- No text, box, placement, font, style or physical change is generated. Any authored style remains a separate raw IFC link. Omit the field or use null to leave prior behavior unchanged. The IFC text record and its attachment are validated; viewer text display is separate.
+
 ### Existing curved first-level boundary surface
 
 - Set `space_boundaries[].level: "first"` and `connection_geometry_ref: {"ref":"<authored key>"}` to retain one authored [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Its relating space-side resource must be [IfcSurfaceOfLinearExtrusion](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSurfaceOfLinearExtrusion.htm), using a CURVE profile and positive depth. Leave the related-element side of the connection resource unset.

@@ -28,13 +28,20 @@ struct ModelObject<'s, 'd> {
     at: Option<Id>,
 }
 
+#[derive(Clone, Copy)]
+struct PendingAnnotation<'a> {
+    fill_key: Option<&'a str>,
+    text_key: Option<&'a str>,
+    representation: Id,
+}
+
 struct PendingShape<'a> {
     definition: Id,
     representations: Vec<Id>,
     box_key: Option<&'a str>,
     reference_key: Option<&'a str>,
     footprint_key: Option<&'a str>,
-    annotation_fill: Option<(&'a str, Id)>,
+    annotation: Option<PendingAnnotation<'a>>,
     swept_solid_key: Option<&'a str>,
     swept_disk_key: Option<&'a str>,
     clearance_surfaces: Option<&'a [AuthoredGeometryReference]>,
@@ -327,8 +334,18 @@ pub(crate) fn export(
             .data
             .and_then(|m| m.annotation_fill_area_ref.as_ref())
             .map(|value| value.r#ref.as_str());
-        if annotation_fill_key.is_some() {
-            let at = format!("occurrence '{}'.annotation_fill_area_ref", p.guid);
+        let annotation_text_key = p
+            .data
+            .and_then(|m| m.annotation_text_ref.as_ref())
+            .map(|value| value.r#ref.as_str());
+        for (field, key) in [
+            ("annotation_fill_area_ref", annotation_fill_key),
+            ("annotation_text_ref", annotation_text_key),
+        ] {
+            if key.is_none() {
+                continue;
+            }
+            let at = format!("occurrence '{}'.{field}", p.guid);
             if p.class != "IfcAnnotation" {
                 return Err(invalid(format!("{at} requires an authored IfcAnnotation")));
             }
@@ -507,17 +524,21 @@ pub(crate) fn export(
                 }
             }
         }
-        let annotation_fill = annotation_fill_key.map(|key| {
+        let annotation = (annotation_fill_key.is_some() || annotation_text_key.is_some()).then(|| {
             let representation = out.reserve();
             reps.push(representation);
-            (key, representation)
+            PendingAnnotation {
+                fill_key: annotation_fill_key,
+                text_key: annotation_text_key,
+                representation,
+            }
         });
         let definition = if box_key.is_some()
             || reference_key.is_some()
             || footprint_key.is_some()
             || swept_solid_key.is_some()
             || swept_disk_key.is_some()
-            || annotation_fill.is_some()
+            || annotation.is_some()
             || clearance_surfaces.is_some()
         {
             // Keep the existing PDS ID allocation and late raw-record
@@ -529,7 +550,7 @@ pub(crate) fn export(
                 box_key,
                 reference_key,
                 footprint_key,
-                annotation_fill,
+                annotation,
                 swept_solid_key,
                 swept_disk_key,
                 clearance_surfaces,
@@ -587,8 +608,11 @@ pub(crate) fn export(
         } else if !reps.is_empty() {
             authored_shapes.insert(guid, reps);
         }
-        if let Some((_, representation)) = annotation_fill {
-            authored_shapes.entry(guid).or_default().push(representation);
+        if let Some(annotation) = annotation {
+            authored_shapes
+                .entry(guid)
+                .or_default()
+                .push(annotation.representation);
         }
         if let Some(node) = p.node {
             if p.data
@@ -866,18 +890,25 @@ fn write_shape_attachments(
                 format_args!("{context},'Reference','AdvancedSweptSolid',({geometry})"),
             ));
         }
-        if let Some((key, representation)) = item.annotation_fill {
-            let path = format!("occurrence '{}'.annotation_fill_area_ref", item.owner);
-            let area = records.annotation_fill_area(key, &path, project_length)?;
+        if let Some(annotation) = item.annotation {
+            let mut items = Vec::with_capacity(2);
+            if let Some(key) = annotation.fill_key {
+                let path = format!("occurrence '{}'.annotation_fill_area_ref", item.owner);
+                items.push(records.annotation_fill_area(key, &path, project_length)?);
+            }
+            if let Some(key) = annotation.text_key {
+                let path = format!("occurrence '{}'.annotation_text_ref", item.owner);
+                items.push(records.annotation_text(key, &path)?);
+            }
             let plan = ctx
                 .plan
-                .ok_or_else(|| invalid("Annotation fill requires a plan context"))?;
+                .ok_or_else(|| invalid("Annotation requires a plan context"))?;
             let context = *annotation_context
                 .get_or_insert_with(|| subcontext(out, plan, "Annotation", "Plan", ".PLAN_VIEW."));
             out.entity_at(
-                representation,
+                annotation.representation,
                 "IFCSHAPEREPRESENTATION",
-                format_args!("{context},'Annotation','Annotation2D',({area})"),
+                format_args!("{context},'Annotation','Annotation2D',{}", whole::list(&items)),
             );
         }
         if let Some(surfaces) = item.clearance_surfaces {
