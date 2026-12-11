@@ -524,6 +524,24 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   port roles, connections and served spaces separately. This route adds no
   equipment, ports, topology, service, pressure, or performance values.
 
+### Fan type assignment
+
+- An authored [IfcFan](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFan.htm)
+  may leave its occurrence enum unset when untyped. An explicit occurrence enum
+  is one of the [nine IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFanTypeEnum.htm).
+  An occurrence with `USERDEFINED` requires its authored `object_type`.
+- An authored [IfcFanType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFanType.htm)
+  requires `predefined_type`. Supply `NOTDEFINED` only when intended.
+  `USERDEFINED` on the type requires its authored `element_type`.
+- Use the matching type for a native fan. Leave the occurrence enum unset or
+  null when assigned to a fan type. A second supplied enum fails even when it
+  agrees. This includes raw assignments to a native fan. See
+  [Table 7.5.3.37.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFan.htm#Table-7.5.3.37.D)
+  and the formal `CorrectTypeAssigned` rule.
+- The exporter retains the separately authored property values, units, Body,
+  placement, ports, connections, and system membership. It does not choose a
+  type, add equipment or connections, or calculate airflow.
+
 ### Duct silencer type assignment
 
 - An authored [IfcDuctSilencer](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencer.htm)

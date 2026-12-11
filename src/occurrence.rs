@@ -128,6 +128,7 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         "IfcSolarDevice" => ("IfcSolarDeviceType", "solar device", "7.4.3.45.D"),
         "IfcPipeFitting" => ("IfcPipeFittingType", "pipe fitting", "7.5.3.49.D"),
         "IfcDuctFitting" => ("IfcDuctFittingType", "duct fitting", "7.5.3.25.D"),
+        "IfcFan" => ("IfcFanType", "fan", "7.5.3.37.D"),
         "IfcDuctSilencer" => ("IfcDuctSilencerType", "duct silencer", "7.5.3.29.D"),
         "IfcBurner" => ("IfcBurnerType", "burner", "7.5.3.9.D"),
         "IfcTubeBundle" => ("IfcTubeBundleType", "tube bundle", "7.5.3.59.D"),
