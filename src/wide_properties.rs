@@ -318,6 +318,8 @@ pub enum PropertyUnit {
     CubicMetrePerSecond,
     #[serde(rename = "L/s")]
     LitrePerSecond,
+    #[serde(rename = "m3/h", alias = "m³/h", alias = "m^3/h")]
+    CubicMetrePerHour,
     #[serde(rename = "kg/s")]
     KilogramPerSecond,
     #[serde(rename = "W/m2", alias = "W/m²", alias = "W/m^2")]
@@ -571,7 +573,9 @@ impl PropertyUnit {
             Self::CubicMetrePerKilogram => IsothermalMoistureCapacity,
             Self::KilogramPerSecondMetrePascal => VaporPermeability,
             Self::CubicMetrePerSecond => MoistureDiffusivity,
-            Self::FlowCubicMetrePerSecond | Self::LitrePerSecond => VolumetricFlowRate,
+            Self::FlowCubicMetrePerSecond | Self::LitrePerSecond | Self::CubicMetrePerHour => {
+                VolumetricFlowRate
+            }
             Self::KilogramPerSecond => MassFlowRate,
             Self::WattPerSquareMetre => HeatFluxDensity,
             Self::RevolutionsPerSecond => RotationalFrequency,
@@ -1530,7 +1534,7 @@ impl UnitWriter {
                 let second = self.emit(out, Second);
                 Self::derived_elements(out, unit, None, &[(second, -1)])
             }
-            FlowCubicMetrePerSecond | LitrePerSecond => {
+            FlowCubicMetrePerSecond | LitrePerSecond | CubicMetrePerHour => {
                 let length = self.emit(
                     out,
                     if unit == LitrePerSecond {
@@ -1539,8 +1543,15 @@ impl UnitWriter {
                         Metre
                     },
                 );
-                let second = self.emit(out, Second);
-                Self::derived_elements(out, unit, None, &[(length, 3), (second, -1)])
+                let time = self.emit(
+                    out,
+                    if unit == CubicMetrePerHour {
+                        Hour
+                    } else {
+                        Second
+                    },
+                );
+                Self::derived_elements(out, unit, None, &[(length, 3), (time, -1)])
             }
             CubicMetrePerSecond => {
                 // Reuse only the exact SI factors for this derived role.
@@ -2982,6 +2993,64 @@ mod material_property_tests {
                 "=IFCPROPERTYSINGLEVALUE('{name}',$,IFCREAL(2.0),$);"
             )));
         }
+    }
+
+    #[test]
+    fn hourly_volume_flow_uses_the_existing_hour_without_converting_the_value() {
+        use PropertyUnit::*;
+        let mut out = Writer::new();
+        let mut units = UnitWriter::default();
+        let hour = units.emit(&mut out, Hour);
+        let explicit = units.emit(&mut out, CubicMetrePerHour);
+        let value: PropertyValue =
+            serde_json::from_value(json!({"type":"volumetric_flow_rate","value":432.125})).unwrap();
+        for spelling in ["m3/h", "m³/h", "m^3/h"] {
+            let unit: PropertyUnit = serde_json::from_value(json!(spelling)).unwrap();
+            assert_eq!(unit, CubicMetrePerHour);
+            value.check("flow", Some(unit)).unwrap();
+            assert_eq!(units.emit(&mut out, unit).to_string(), explicit.to_string());
+        }
+        let pressure: PropertyValue =
+            serde_json::from_value(json!({"type":"pressure","value":5})).unwrap();
+        assert!(pressure.check("pressure", Some(CubicMetrePerHour)).is_err());
+        let moisture: PropertyValue =
+            serde_json::from_value(json!({"type":"moisture_diffusivity","value":5})).unwrap();
+        assert!(moisture.check("moisture", Some(CubicMetrePerHour)).is_err());
+        for unsupported in ["L/h", "m3/min", "m3 / h"] {
+            assert!(serde_json::from_value::<PropertyUnit>(json!(unsupported)).is_err());
+        }
+        let per_second = units.emit(&mut out, FlowCubicMetrePerSecond);
+        let litres = units.emit(&mut out, LitrePerSecond);
+        assert_ne!(explicit.to_string(), per_second.to_string());
+        assert_ne!(explicit.to_string(), litres.to_string());
+        units.emit_single(
+            &mut out,
+            "NominalAirFlowRate",
+            None,
+            Some(&value),
+            Some(CubicMetrePerHour),
+        );
+        units.emit_single(
+            &mut out,
+            "UnspecifiedFlow",
+            None,
+            None,
+            Some(CubicMetrePerHour),
+        );
+        let p21 = out.finish();
+        assert_eq!(p21.matches("'hour'").count(), 1);
+        assert_eq!(p21.matches("IFCTIMEMEASURE(3600.0)").count(), 1);
+        assert_eq!(
+            p21.matches(&format!("=IFCDERIVEDUNITELEMENT({hour},-1);"))
+                .count(),
+            1
+        );
+        assert!(p21.contains(&format!(
+            "=IFCPROPERTYSINGLEVALUE('NominalAirFlowRate',$,IFCVOLUMETRICFLOWRATEMEASURE(432.125),{explicit});"
+        )));
+        assert!(p21.contains(&format!(
+            "=IFCPROPERTYSINGLEVALUE('UnspecifiedFlow',$,$,{explicit});"
+        )));
     }
 
     #[test]

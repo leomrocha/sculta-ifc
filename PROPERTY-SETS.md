@@ -62,10 +62,12 @@ number already uses the IFC project unit for its dimension or no unit applies.
 - Vapor permeability: `kg/(s*m*Pa)`, `kg/(s·m·Pa)`. These symbols select
   the same explicit unit. A duration unit such as `s` cannot replace it.
   See the [permeability value and unit rules](material-properties.md#vapor-permeability).
-- Volumetric flow rate: `m3/s`, `m³/s`, `m^3/s`, or `L/s`. With
-  `volumetric_flow_rate`, the first three spellings use metre cubed
-  per second. `L/s` uses decimetre cubed per second. Both write
-  `VOLUMETRICFLOWRATEUNIT` with the number unchanged.
+- Volumetric flow rate: `m3/s`, `m³/s`, `m^3/s`, `L/s`, `m3/h`,
+  `m³/h` or `m^3/h`. With `volumetric_flow_rate`, the per-second
+  spellings use metre cubed per second or decimetre cubed per second.
+  The three hour spellings use metre cubed per hour with an exact
+  3,600 seconds-per-hour unit factor. All write
+  `VOLUMETRICFLOWRATEUNIT` with the supplied number unchanged.
 - Mass flow rate: `kg/s`. Writes `MASSFLOWRATEUNIT` with the number
   unchanged. This unit is distinct from a volume-per-time or moisture unit.
 - Heat flux density: `W/m2`, `W/m²`, or `W/m^2`. Writes
@@ -98,9 +100,14 @@ occurrence. No value is copied between them.
   its IFC unit unset. The exporter adds no project unit for this dimension.
 - Only a supplied `volumetric_flow_rate` wrapper selects volumetric-flow
   meaning for the shared cubic-metre-per-second spelling. `real` stays
-  `IfcReal`. If the nominal value is absent, `L/s` is unambiguous;
-  use a schema-driven IFC record to explicitly identify metres cubed per
-  second as a flow unit without attaching a nominal value.
+  `IfcReal`. If the nominal value is absent, `L/s` and `m3/h` are
+  unambiguous. Use a schema-driven IFC record to explicitly identify
+  metres cubed per second as a flow unit without a nominal value.
+- Use an explicit `m3/h` when the authored number is in cubic metres
+  per hour. This also applies to the bounded `AirFlowRateRange` in
+  [Pset_AirTerminalTypeCommon](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_AirTerminalTypeCommon.htm).
+  The unit factor describes the unit; it does not convert the number
+  or change existing project units.
 - The exporter passes along the authored finite IFC real. It does not derive
   a flow rate from shape or connections, calculate performance or insert
   a value into any other property.
