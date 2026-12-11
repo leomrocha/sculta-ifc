@@ -3486,7 +3486,6 @@ impl ModelData {
 
         let mut host_targets = BTreeSet::new();
         let mut fill_targets = BTreeSet::new();
-        let mut listed_fill_targets = BTreeSet::new();
         for (opening_index, opening) in self.openings.iter().enumerate() {
             if !voiding_features.contains(opening.id.as_str()) {
                 product_class(
@@ -3512,7 +3511,7 @@ impl ModelData {
                 })?;
                 if filling.id == opening.id
                     || filling.id == opening.host_id
-                    || !fill_targets.insert(&filling.id)
+                    || !fill_targets.insert(filling.id.as_str())
                 {
                     return err("a filling requires one distinct opening");
                 }
@@ -3528,18 +3527,17 @@ impl ModelData {
                         "{path}: a filling must be distinct from its opening and host"
                     ));
                 }
-                if !fill_targets.insert(&filling.id) {
+                if !fill_targets.insert(filling.id.as_str()) {
                     return err(format!(
                         "{path}: a filling can fill at most one opening (IfcElement.FillsVoids)"
                     ));
                 }
-                listed_fill_targets.insert(filling.id.as_str());
             }
         }
 
-        // IfcElement.FillsVoids is SET [0:1]. Only check raw relations for
-        // conflicts with the newly authored list; legacy inputs keep their path.
-        if !listed_fill_targets.is_empty() {
+        // IfcElement.FillsVoids is SET [0:1]. Both native forms reserve
+        // the filler. Validate only raw links that conflict with those targets.
+        if !fill_targets.is_empty() {
             for (index, record) in self.ifc_records.iter().enumerate() {
                 if record.entity == "IfcRelFillsElement"
                     && record
@@ -3547,10 +3545,10 @@ impl ModelData {
                         .get("RelatedBuildingElement")
                         .and_then(|value| value.get("ref"))
                         .and_then(serde_json::Value::as_str)
-                        .is_some_and(|id| listed_fill_targets.contains(id))
+                        .is_some_and(|id| fill_targets.contains(id))
                 {
                     return err(format!(
-                        "ifc_records[{index}].fields.RelatedBuildingElement: conflicts with a listed native filling (IfcElement.FillsVoids)"
+                        "ifc_records[{index}].fields.RelatedBuildingElement: conflicts with a native filling (IfcElement.FillsVoids)"
                     ));
                 }
             }

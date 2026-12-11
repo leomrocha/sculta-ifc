@@ -4,7 +4,12 @@ use sculta_lang::{eval_script_typed, Dialect};
 use serde_json::{json, Value};
 
 fn source() -> (&'static str, Value) {
-    let source = include_str!("fixtures/multiple-opening-fillings/door-transom.sculta");
+    source_parts(include_str!(
+        "fixtures/multiple-opening-fillings/door-transom.sculta"
+    ))
+}
+
+fn source_parts(source: &'static str) -> (&'static str, Value) {
     let (geometry, annotation) = source.split_once("# sculta-ifc:begin v1\n").unwrap();
     let json = annotation
         .lines()
@@ -228,4 +233,61 @@ fn rejects_unrepresentable_fields_and_native_duplicate_targets() {
     assert!(write(duplicate_guid)
         .unwrap_err()
         .contains("openings[].fillings[].fills_id"));
+}
+
+#[test]
+fn raw_filling_cannot_assign_the_same_native_singular_filler_twice() {
+    let (_, meta) = source();
+    for absent_list in [None, Some(Value::Null), Some(json!([]))] {
+        let mut overlap = single(meta.clone());
+        if let Some(value) = absent_list {
+            overlap["openings"][0]["fillings"] = value;
+        }
+        overlap["ifc_records"] = json!([raw(24, 7)]);
+        let why = write(overlap).expect_err("the authored door already fills this opening");
+        assert!(
+            why.contains("ifc_records[0].fields.RelatedBuildingElement")
+                && why.contains("IfcElement.FillsVoids"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn raw_filling_cannot_reassign_a_native_window_to_another_opening() {
+    let (geometry, mut meta) = source_parts(include_str!("fixtures/combined-house/model.sculta"));
+    let house = |id| format!("0h{id:020}");
+    meta["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelFillsElement",
+        "fields":{
+            "GlobalId":house(93),
+            "RelatingOpeningElement":{"ref":house(10)},
+            "RelatedBuildingElement":{"ref":house(13)}
+        }
+    }));
+    let why = write_with_geometry(meta, geometry)
+        .expect_err("the window is already an authored filling for a different opening");
+    assert!(
+        why.contains("fields.RelatedBuildingElement") && why.contains("IfcElement.FillsVoids"),
+        "{why}"
+    );
+}
+
+#[test]
+fn raw_filling_records_alone_keep_both_distinct_filling_edges() {
+    let (_, mut meta) = source();
+    meta["openings"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("fillings");
+    meta["ifc_records"] = json!([raw(21, 7), raw(22, 8)]);
+    let spf = write(meta).expect("the native guard must not rewrite a raw-only filling set");
+    assert_eq!(spf.matches("=IFCRELVOIDSELEMENT(").count(), 1);
+    assert_eq!(spf.matches("=IFCRELFILLSELEMENT(").count(), 2);
+    for (rel, class, number) in [(21, "IFCDOOR", 7), (22, "IFCWINDOW", 8)] {
+        let (filler, _) = record(&guid(number), class, &spf);
+        let (opening, _) = record(&guid(6), "IFCOPENINGELEMENT", &spf);
+        let (_, relationship) = record(&guid(rel), "IFCRELFILLSELEMENT", &spf);
+        assert!(relationship.ends_with(&format!(",{opening},{filler});")));
+    }
 }
