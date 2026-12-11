@@ -36,7 +36,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_expansion_coefficient`, `energy`, `power`, `thermodynamic_temperature`,
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
-`mass_flow_rate`, `heat_flux_density`, `rotational_frequency`, and
+`mass_flow_rate`, `heat_flux_density`, `frequency`, `rotational_frequency`, and
 `linear_velocity`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
@@ -72,6 +72,8 @@ number already uses the IFC project unit for its dimension or no unit applies.
   unchanged. This unit is distinct from a volume-per-time or moisture unit.
 - Heat flux density: `W/m2`, `W/m²`, or `W/m^2`. Writes
   `HEATFLUXDENSITYUNIT` with the number unchanged.
+- Frequency: `Hz` (hertz). Writes an explicit SI unit with
+  `FREQUENCYUNIT` and name `HERTZ`. The number is unchanged.
 - Rotational frequency: `rev/s` (revolutions per second). Writes
   `ROTATIONALFREQUENCYUNIT` using reciprocal SECOND. The number is unchanged.
 - Linear velocity: `m/s` (metres per second). Writes
@@ -150,6 +152,22 @@ Use `{"type":"heat_flux_density","value":...}` to write
 - Omit a member or the property set to leave it absent. The exporter
   neither derives values from area nor transfers values between a room
   and a zone. An existing explicit `real` value remains `IfcReal`.
+
+## Authored HVAC equipment frequency bounds
+
+`Pset_ElectricalDeviceCommon.NominalFrequencyRange` is an
+[`IfcPropertyBoundedValue`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPropertyBoundedValue.htm)
+using [`IfcFrequencyMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFrequencyMeasure.htm).
+Attach the set to an existing applicable equipment occurrence or type. Author
+each supplied bound and set point as `{"type":"frequency","value":...}`.
+Optional `"unit":"Hz"` writes the explicit hertz unit. An omitted or null unit
+writes no property unit or project default. An open bound remains unset.
+The supplied number is preserved; an unsupported decimal that would change
+the supplied value is refused.
+
+This is a property value type, not a catalog rule that creates, renames or checks
+named equipment properties. A supplied generic `real` remains `IfcReal`, and
+`rotational_frequency` with `rev/s` keeps its own IFC measure and unit role.
 
 ## Authored fan or pump rotational frequency
 
