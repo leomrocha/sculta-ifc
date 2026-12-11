@@ -1131,8 +1131,16 @@ impl<'data> PreparedRecords<'data, '_> {
         let directrix_at = format!("{path}.Directrix");
         let key = authored_ref_key(solid.fields.get("Directrix"), &directrix_at)?;
         if polygonal {
-            let (_, directrix) = self.exact_authored_record(key, "IfcPolyline", &directrix_at)?;
-            self.validate_polygonal_disk_line(directrix, &directrix_at, project_length)?;
+            let (_, directrix) = self.exact_authored_record_for_classes(
+                key,
+                &["IfcPolyline", "IfcIndexedPolyCurve"],
+                &directrix_at,
+            )?;
+            if directrix.entity == "IfcIndexedPolyCurve" {
+                self.validate_indexed_polygonal_disk_line(directrix, &directrix_at, project_length)?;
+            } else {
+                self.validate_polygonal_disk_line(directrix, &directrix_at, project_length)?;
+            }
             return Ok(id);
         }
         let (_, directrix) = self.exact_authored_record_for_classes(
@@ -1231,6 +1239,77 @@ impl<'data> PreparedRecords<'data, '_> {
                 "polygonal Directrix must remain open and noncollinear within IFC context precision (1e-8 m)",
             )
         })?;
+        Ok(())
+    }
+
+    fn validate_indexed_polygonal_disk_line(
+        &self,
+        curve: &AuthoredRecord,
+        path: &str,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
+        if supplied_field(curve, "Segments").is_some() {
+            return Err(invalid(
+                &format!("{path}.Segments"),
+                "IfcSweptDiskSolidPolygonal.DirectrixIsPolyline requires omitted or null Segments",
+            ));
+        }
+        if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
+            return Err(invalid(
+                &format!("{path}.SelfIntersect"),
+                "the swept disk Directrix must not self-intersect",
+            ));
+        }
+        let points_at = format!("{path}.Points");
+        let (_, point_list) = self.authored_record_reference(
+            curve.fields.get("Points"),
+            "IfcCartesianPointList3D",
+            &points_at,
+        )?;
+        let coordinates_at = format!("{points_at}.CoordList");
+        let points = point_list
+            .fields
+            .get("CoordList")
+            .and_then(Value::as_array)
+            .filter(|points| points.len() >= 2)
+            .ok_or_else(|| invalid(&coordinates_at, "indexed Directrix requires at least two 3D points"))?;
+        let precision = project_length.context_precision();
+        let mut seen = BTreeSet::new();
+        let mut first = None;
+        let mut previous = None;
+        let distance = |a: [f64; 3], b: [f64; 3]| {
+            (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
+        };
+        for (index, point) in points.iter().enumerate() {
+            let at = format!("{coordinates_at}[{index}]");
+            let values = point
+                .as_array()
+                .filter(|values| values.len() == 3)
+                .ok_or_else(|| invalid(&at, "expected three finite coordinates"))?;
+            let mut xyz = [0.0; 3];
+            for (slot, value) in xyz.iter_mut().zip(values) {
+                *slot = value
+                    .as_f64()
+                    .filter(|value| value.is_finite())
+                    .ok_or_else(|| invalid(&at, "expected three finite coordinates"))?;
+            }
+            if previous.is_some_and(|prev| distance(prev, xyz) <= precision) {
+                return Err(invalid(
+                    &at,
+                    "consecutive Directrix points coincide within IFC context precision (1e-8 m)",
+                ));
+            }
+            // Exact repeated vertices and closed paths are outside this open
+            // attachment. No points are deduplicated and no geometry is emitted here.
+            if !seen.insert(xyz.map(|value| if value == 0.0 { 0 } else { value.to_bits() }))
+                || (index + 1 == points.len()
+                    && first.is_some_and(|origin| distance(origin, xyz) <= precision))
+            {
+                return Err(invalid(&at, "indexed Directrix repeats a vertex or closes the open path"));
+            }
+            first.get_or_insert(xyz);
+            previous = Some(xyz);
+        }
         Ok(())
     }
 

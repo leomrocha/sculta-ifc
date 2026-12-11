@@ -165,7 +165,7 @@ pub struct ObjectData {
     pub annotation_text_ref: Option<AuthoredGeometryReference>,
     /// Alias of an authored extrusion attached as a separate Reference shape.
     pub reference_swept_solid: Option<AuthoredGeometryReference>,
-    /// Alias of an exact authored straight or single-arc swept disk in the local frame.
+    /// Alias of an exact authored straight, single-arc or unfilleted polygonal swept disk.
     pub reference_swept_disk_solid: Option<AuthoredGeometryReference>,
     /// Exact authored 3D surfaces for a separate, optional Clearance representation.
     pub clearance_surfaces: Option<Vec<AuthoredGeometryReference>>,
@@ -1835,7 +1835,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     }
                 }
             }
-        } else if disk.entity == "IfcSweptDiskSolid" {
+        } else {
             let coordinates = resolve(directrix, "IfcIndexedPolyCurve")
                 .and_then(|(_, curve)| curve.fields.get("Points"))
                 .and_then(|value| resolve(value, "IfcCartesianPointList3D"));

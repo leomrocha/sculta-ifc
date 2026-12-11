@@ -5698,7 +5698,7 @@
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "reference_swept_disk_solid": {
-          "description": "Optional exact authored IfcSweptDiskSolid with a straight two-point IfcPolyline or one indexed circular arc, or IfcSweptDiskSolidPolygonal with an open nondegenerate three-point IfcPolyline and no supplied FilletRadius. The 3D Directrix uses occurrence-local project units. Attaches Reference/AdvancedSweptSolid without changing the existing Body, Axis or placement.",
+          "description": "Optional exact authored IfcSweptDiskSolid with a straight two-point IfcPolyline or one indexed circular arc, or IfcSweptDiskSolidPolygonal with no supplied FilletRadius and either an open nondegenerate three-point IfcPolyline or an open IfcIndexedPolyCurve with at least two ordered 3D points and Segments omitted or null. The 3D Directrix uses occurrence-local project units. Attaches Reference/AdvancedSweptSolid without changing the existing Body, Axis or placement.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "clearance_surfaces": {

@@ -507,6 +507,168 @@ fn refuses_nonrepresentable_polygonal_native_attachments_without_changing_raw_su
     assert!(!wire.contains("'AdvancedSweptSolid'"));
 }
 
+fn indexed_polygonal_metadata() -> Value {
+    let mut m = polygonal_metadata();
+    m["ifc_records"][1] = json!({
+        "entity":"IfcIndexedPolyCurve","key":"path",
+        "fields":{"Points":{"ref":"vertices"},"SelfIntersect":false}
+    });
+    let vertices = json!({
+        "entity":"IfcCartesianPointList3D","key":"vertices",
+        "fields":{"CoordList":[[2,0,4],[32,4,50],[32,34,50]],"TagList":["Start","Fold","End"]}
+    });
+    let records = m["ifc_records"].as_array_mut().unwrap();
+    // Keep the existing disk and replace only the original directrix records.
+    records.truncate(2);
+    records.push(vertices);
+    m
+}
+
+#[test]
+fn attaches_an_indexed_polygonal_directrix_with_authored_order_and_optional_fields() {
+    for mode in ["false", "absent", "null"] {
+        let mut m = indexed_polygonal_metadata();
+        if mode == "absent" {
+            m["ifc_records"][1]["fields"]
+                .as_object_mut()
+                .unwrap()
+                .remove("SelfIntersect");
+        } else if mode == "null" {
+            m["ifc_records"][1]["fields"]["Segments"] = Value::Null;
+            m["ifc_records"][1]["fields"]["SelfIntersect"] = Value::Null;
+        }
+        let wire = export(&source(&m)).expect("authored indexed unfilleted sweep");
+        let row = |name: &str| wire.lines().find(|line| line.contains(name)).unwrap();
+        let disk = row("=IFCSWEPTDISKSOLIDPOLYGONAL(");
+        let (disk_id, fields) = disk.split_once("=IFCSWEPTDISKSOLIDPOLYGONAL(").unwrap();
+        let path_id = fields.split_once(',').unwrap().0;
+        let path_prefix = format!("{path_id}=IFCINDEXEDPOLYCURVE(");
+        let path = wire
+            .lines()
+            .find(|line| line.starts_with(&path_prefix))
+            .expect("exact authored indexed directrix of the disk");
+        let fields = path.strip_prefix(&path_prefix).unwrap();
+        let coords_id = fields.split_once(',').unwrap().0;
+        let coords_prefix = format!("{coords_id}=IFCCARTESIANPOINTLIST3D(");
+        let coords = wire
+            .lines()
+            .find(|line| line.starts_with(&coords_prefix))
+            .expect("exact authored point list of the disk directrix");
+        assert!(coords.contains("((2.0,0.0,4.0),(32.0,4.0,50.0),(32.0,34.0,50.0))"));
+        assert!(coords.contains("('Start','Fold','End')"));
+        let flag = if mode == "false" { ".F." } else { "$" };
+        assert!(path.ends_with(&format!("({coords_id},$,{flag});")));
+        assert!(disk.ends_with(&format!("({path_id},8.0,4.25,$,$,$);")));
+        assert!(wire.contains(&format!(",'Reference','AdvancedSweptSolid',({disk_id}));")));
+        assert!(wire.contains("'Axis','Curve3D'"));
+        assert!(!wire.contains("IFCLINEINDEX("));
+    }
+}
+
+#[test]
+fn indexed_polygonal_length_is_not_fixed_to_the_three_point_legacy_witness() {
+    for points in [
+        json!([[2, 0, 4], [32, 4, 50]]),
+        json!([
+            [2, 0, 4],
+            [16, 2, 27],
+            [32, 4, 50],
+            [32, 34, 50],
+            [47, 34, 64]
+        ]),
+    ] {
+        let mut m = indexed_polygonal_metadata();
+        let rows = m["ifc_records"][2]["fields"].as_object_mut().unwrap();
+        rows.remove("TagList");
+        rows.insert("CoordList".into(), points);
+        let wire = export(&source(&m)).expect("nondegenerate indexed path");
+        assert!(wire.contains("'Reference','AdvancedSweptSolid'"));
+    }
+}
+
+#[test]
+fn rejects_scoped_invalid_indexed_polygonal_attachments() {
+    for (field, value, hint) in [
+        (
+            "/ifc_records/1/fields/Segments",
+            json!([{"as":"IfcLineIndex","value":[1,2,3]}]),
+            "DirectrixIsPolyline",
+        ),
+        (
+            "/ifc_records/1/fields/SelfIntersect",
+            json!(true),
+            "must not self-intersect",
+        ),
+        (
+            "/ifc_records/2/entity",
+            json!("IfcCartesianPointList2D"),
+            "expected authored IfcCartesianPointList3D",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList",
+            json!([[2, 0, 4]]),
+            "at least two 3D points",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/1",
+            json!([2, 0, 4]),
+            "consecutive Directrix points coincide",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/1",
+            json!([2.000001, 0, 4]),
+            "IFC context precision",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/2",
+            json!([2, 0, 4]),
+            "repeats a vertex or closes the open path",
+        ),
+        (
+            "/ifc_records/0/fields/FilletRadius",
+            json!(10),
+            "unfilleted sweep",
+        ),
+    ] {
+        let mut m = indexed_polygonal_metadata();
+        match field {
+            "/ifc_records/1/fields/Segments" => m["ifc_records"][1]["fields"]["Segments"] = value,
+            "/ifc_records/0/fields/FilletRadius" => {
+                m["ifc_records"][0]["fields"]["FilletRadius"] = value
+            }
+            _ => *m.pointer_mut(field).unwrap() = value,
+        }
+        let error = export(&source(&m)).unwrap_err();
+        assert!(
+            error.contains("reference_swept_disk_solid") && error.contains(hint),
+            "{field}: {error}"
+        );
+    }
+}
+
+#[test]
+fn guards_all_attached_indexed_coordinates_without_changing_raw_precision() {
+    let mut m = indexed_polygonal_metadata();
+    m["ifc_records"][2]["fields"]["CoordList"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!([45, 34, 63]));
+    m["ifc_records"][2]["fields"]["TagList"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("Rise"));
+    let authored = |m: &Value| source(m).replace("[45,34,63]", "[45.0000000000000000001,34,63]");
+    let error = export(&authored(&m)).unwrap_err();
+    assert!(
+        error.contains("ifc_records[2].fields.CoordList[3][0]: authored decimal"),
+        "{error}"
+    );
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let wire = export(&authored(&m)).expect("existing unlinked raw precision behavior");
+    assert!(wire.contains("(45.0,34.0,63.0)"));
+    assert!(!wire.contains("'AdvancedSweptSolid'"));
+}
+
 #[test]
 fn schema_discovers_the_supported_unfilleted_polygonal_attachment() {
     let v: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
@@ -515,5 +677,6 @@ fn schema_discovers_the_supported_unfilleted_polygonal_attachment() {
         .unwrap();
     assert!(d.contains("IfcSweptDiskSolidPolygonal"));
     assert!(d.contains("three-point IfcPolyline"));
+    assert!(d.contains("IfcIndexedPolyCurve with at least two ordered 3D points"));
     assert!(d.contains("no supplied FilletRadius"));
 }
