@@ -971,6 +971,7 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "rotational_frequency"
         | "linear_velocity"
         | "sound_pressure"
+        | "positive_plane_angle"
         | "ph" => Some("mechanical"),
         "isothermal_moisture_capacity" | "vapor_permeability" | "moisture_diffusivity" => {
             Some("material")
@@ -996,6 +997,7 @@ fn collect_exact_value<'a>(
     | PropertyValue::RotationalFrequency(real)
     | PropertyValue::LinearVelocity(real)
     | PropertyValue::SoundPressure(real)
+    | PropertyValue::PositivePlaneAngle(real)
     | PropertyValue::Ph(real)
     | PropertyValue::IsothermalMoistureCapacity(real)
     | PropertyValue::VaporPermeability(real)

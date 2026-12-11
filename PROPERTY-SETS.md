@@ -31,7 +31,7 @@ while conflicting definitions of one name are rejected.
 A value is `{"type":"label","value":"Example"}`. Supported types are
 `label`, `text`, `identifier`, `boolean`, `logical`, `integer`, `real`,
 `count`, `ratio`, `positive_ratio`, `normalised_ratio`, `length`, `positive_length`,
-`non_negative_length`, `area`, `volume`, `mass`, `time`, `plane_angle`,
+`non_negative_length`, `area`, `volume`, `mass`, `time`, `plane_angle`, `positive_plane_angle`,
 `force`, `pressure`, `modulus_of_elasticity`, `dynamic_viscosity`,
 `thermal_expansion_coefficient`, `energy`, `power`, `thermodynamic_temperature`,
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
@@ -211,6 +211,22 @@ null unit writes no explicit property or project unit; an open bound remains
 unset. The value is not converted or calculated. Energy with `J` keeps its
 existing `IfcEnergyMeasure` and `ENERGYUNIT`, even though the SI dimensions
 are the same. A generic `real` remains `IfcReal`.
+
+## Authored fitting bend angle
+
+Use `positive_plane_angle` to export an explicitly supplied
+[`IfcPositivePlaneAngleMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPositivePlaneAngleMeasure.htm).
+For example, IFC4X3_ADD2 specifies that type for the single property
+[`Pset_FittingBend.BendAngle`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_FittingBend.htm)
+on existing duct and pipe BEND occurrences or types.
+
+The supplied number must be finite, preserved by the exact decimal writer,
+and greater than zero (WR1). The wrapper imposes no upper angle range.
+Only an explicit `rad` or `deg` is written as the optional existing plane-angle
+unit; neither changes the supplied number. An omitted or null unit stays
+unset and does not add a project unit. Generic `plane_angle`, including
+zero and negative values, and schema-driven raw properties are unchanged.
+No angle is obtained from or checked against the fitting geometry.
 
 ## Authored HVAC equipment frequency bounds
 

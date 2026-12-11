@@ -160,6 +160,7 @@ pub enum PropertyValue {
     Mass(f64),
     Time(f64),
     PlaneAngle(f64),
+    PositivePlaneAngle(ExactMechanicalReal),
     Force(f64),
     Pressure(f64),
     ModulusOfElasticity(f64),
@@ -410,6 +411,7 @@ impl PropertyValue {
             Self::Mass(_) => "IFCMASSMEASURE",
             Self::Time(_) => "IFCTIMEMEASURE",
             Self::PlaneAngle(_) => "IFCPLANEANGLEMEASURE",
+            Self::PositivePlaneAngle(_) => "IFCPOSITIVEPLANEANGLEMEASURE",
             Self::Force(_) => "IFCFORCEMEASURE",
             Self::Pressure(_) => "IFCPRESSUREMEASURE",
             Self::ModulusOfElasticity(_) => "IFCMODULUSOFELASTICITYMEASURE",
@@ -445,7 +447,7 @@ impl PropertyValue {
             Self::Volume(_) => Volume,
             Self::Mass(_) => Mass,
             Self::Time(_) => Time,
-            Self::PlaneAngle(_) => PlaneAngle,
+            Self::PlaneAngle(_) | Self::PositivePlaneAngle(_) => PlaneAngle,
             Self::Force(_) => Force,
             Self::Pressure(_) | Self::ModulusOfElasticity(_) => Pressure,
             Self::DynamicViscosity(_) => DynamicViscosity,
@@ -505,6 +507,7 @@ impl PropertyValue {
             Self::NonNegativeLength(v) => *v >= 0.0,
             Self::NormalisedRatio(v) => (0.0..=1.0).contains(v),
             Self::PositiveRatio(v) => *v > 0.0,
+            Self::PositivePlaneAngle(v) => v.as_f64().is_some_and(|n| n.is_finite() && n > 0.0),
             Self::Ph(v) => v.as_f64().is_some_and(|n| (0.0..=14.0).contains(&n)),
             Self::DynamicViscosity(value)
             | Self::ThermalExpansionCoefficient(value)
@@ -527,6 +530,11 @@ impl PropertyValue {
             if matches!(self, Self::PositiveRatio(_)) {
                 return Err(format!(
                     "{field}: IfcPositiveRatioMeasure.WR1 requires a finite value greater than zero"
+                ));
+            }
+            if matches!(self, Self::PositivePlaneAngle(_)) {
+                return Err(format!(
+                    "{field}: IfcPositivePlaneAngleMeasure.WR1 requires a finite value greater than zero"
                 ));
             }
             if matches!(self, Self::Ph(_)) {
@@ -575,6 +583,7 @@ impl PropertyValue {
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
             | Self::SoundPressure(value)
+            | Self::PositivePlaneAngle(value)
             | Self::Ph(value) => value.to_step(),
             _ => Real(self.real().expect("real IFC value")).to_string(),
         };

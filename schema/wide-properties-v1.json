@@ -428,6 +428,23 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "positive_plane_angle"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "force"
             },
             "value": {
