@@ -5774,7 +5774,7 @@
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "reference_swept_disk_solid": {
-          "description": "Optional exact authored IfcSweptDiskSolid with a straight two-point IfcPolyline or one indexed circular arc, or IfcSweptDiskSolidPolygonal with an open nondegenerate IfcPolyline with at least three ordered 3D points and optional exact authored FilletRadius, or an open IfcIndexedPolyCurve with at least two ordered 3D points and Segments and FilletRadius omitted or null. For an explicit plain-polyline fillet, FilletRadius must be at least Radius and at most both end segment lengths and half every inner segment length. The 3D Directrix uses occurrence-local project units. Attaches Reference/AdvancedSweptSolid without changing the existing Body, Axis or placement.",
+          "description": "Optional exact authored IfcSweptDiskSolid with a straight two-point IfcPolyline or one indexed circular arc, or IfcSweptDiskSolidPolygonal with an open nondegenerate IfcPolyline with at least three ordered 3D points, or an open IfcIndexedPolyCurve with at least two ordered 3D points and Segments omitted or null. Either polygonal directrix accepts an optional exact authored FilletRadius. It must be at least Radius. The attachment checks that it is at most both end segment lengths and half every inner segment length. The 3D Directrix uses occurrence-local project units. Attaches Reference/AdvancedSweptSolid without changing the existing Body, Axis or placement.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "clearance_surfaces": {

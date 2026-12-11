@@ -1407,28 +1407,61 @@ impl<'data> PreparedRecords<'data, '_> {
                 &["IfcPolyline", "IfcIndexedPolyCurve"],
                 &directrix_at,
             )?;
-            if directrix.entity == "IfcIndexedPolyCurve" {
-                if supplied_field(solid, "FilletRadius").is_some() {
-                    return Err(invalid(
-                        &format!("{path}.FilletRadius"),
-                        "the indexed polygonal Reference attachment supports only an unfilleted sweep",
-                    ));
-                }
-                self.validate_indexed_polygonal_disk_line(directrix, &directrix_at, project_length)?;
+            let indexed_points = if directrix.entity == "IfcIndexedPolyCurve" {
+                Some(self.validate_indexed_polygonal_disk_line(
+                    directrix,
+                    &directrix_at,
+                    project_length,
+                )?)
             } else {
                 self.validate_polygonal_disk_line(directrix, &directrix_at, project_length)?;
-                if let Some(fillet) =
-                    optional_nonnegative_decimal_length(solid, "FilletRadius", path)?
-                {
-                    let fillet_at = format!("{path}.FilletRadius");
-                    if fillet.parameter_cmp(outer) == Ordering::Less {
-                        return Err(invalid(
-                            &fillet_at,
-                            "IfcSweptDiskSolidPolygonal.CorrectRadii requires FilletRadius >= Radius",
-                        ));
-                    }
-                    self.validate_plain_disk_fillet(directrix, &directrix_at, fillet, &fillet_at)?;
+                None
+            };
+            if let Some(fillet) = optional_nonnegative_decimal_length(solid, "FilletRadius", path)? {
+                let fillet_at = format!("{path}.FilletRadius");
+                if fillet.parameter_cmp(outer) == Ordering::Less {
+                    return Err(invalid(
+                        &fillet_at,
+                        "IfcSweptDiskSolidPolygonal.CorrectRadii requires FilletRadius >= Radius",
+                    ));
                 }
+                let points_at = format!("{directrix_at}.Points");
+                let (points, coordinates_at) = match indexed_points {
+                    Some(points) => (points, format!("{points_at}.CoordList")),
+                    None => (
+                        directrix.fields["Points"]
+                            .as_array()
+                            .expect("validated polygonal Directrix points")
+                            .as_slice(),
+                        points_at,
+                    ),
+                };
+                Self::validate_polygonal_disk_fillet(
+                    points,
+                    &coordinates_at,
+                    fillet,
+                    &fillet_at,
+                    if indexed_points.is_some() {
+                        "indexed polygonal Reference attachment"
+                    } else {
+                        "IfcSweptDiskSolidPolygonal §8.8.3.44.1"
+                    },
+                    |point, at| {
+                        if indexed_points.is_some() {
+                            let values = point
+                                .as_array()
+                                .expect("validated indexed polygonal Directrix point");
+                            Self::disk_fillet_xyz(values, at)
+                        } else {
+                            let values = self.authored_point_coordinates(
+                                Some(point),
+                                at,
+                                PointDimension::Three,
+                            )?;
+                            Self::disk_fillet_xyz(values, &format!("{at}.Coordinates"))
+                        }
+                    },
+                )?;
             }
             return Ok(id);
         }
@@ -1550,31 +1583,32 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(())
     }
 
-    fn validate_plain_disk_fillet(
-        &self,
-        polyline: &AuthoredRecord,
-        directrix_at: &str,
+    fn disk_fillet_xyz(values: &[Value], at: &str) -> Result<[ScaledRatio; 3], ExportError> {
+        let mut xyz = [ScaledRatio::ZERO; 3];
+        for (slot, value) in xyz.iter_mut().zip(values) {
+            *slot = value
+                .as_number()
+                .and_then(ScaledRatio::from_number)
+                .ok_or_else(|| invalid(at, "cannot recover exact IFC coordinate"))?;
+        }
+        Ok(xyz)
+    }
+
+    fn validate_polygonal_disk_fillet(
+        points: &[Value],
+        coordinates_at: &str,
         fillet: ScaledRatio,
         fillet_at: &str,
+        limit_subject: &str,
+        mut read_point: impl FnMut(&Value, &str) -> Result<[ScaledRatio; 3], ExportError>,
     ) -> Result<(), ExportError> {
-        let points = polyline.fields["Points"]
-            .as_array()
-            .expect("validated polygonal Directrix points");
         let mut previous = None;
         for (index, point) in points.iter().enumerate() {
-            let at = format!("{directrix_at}.Points[{index}]");
-            let values = self.authored_point_coordinates(Some(point), &at, PointDimension::Three)?;
-            let mut xyz = [ScaledRatio::ZERO; 3];
-            for (slot, value) in xyz.iter_mut().zip(values) {
-                *slot = value
-                    .as_number()
-                    .and_then(ScaledRatio::from_number)
-                    .ok_or_else(|| {
-                        invalid(&format!("{at}.Coordinates"), "cannot recover exact IFC coordinate")
-                    })?;
-            }
+            let at = format!("{coordinates_at}[{index}]");
+            let xyz = read_point(point, &at)?;
             if let Some(start) = previous {
-                // §8.8.3.44.1 Informal Proposition, separate from CorrectRadii.
+                // Apply the same segment-length attachment check to either
+                // polyline encoding (see §8.8.3.44.1, separate from CorrectRadii).
                 // Compare without rounding or modifying the supplied radius.
                 let endpoint = index == 1 || index + 1 == points.len();
                 let multiplier = if endpoint { 1 } else { 2 };
@@ -1587,7 +1621,7 @@ impl<'data> PreparedRecords<'data, '_> {
                     return Err(invalid(
                         fillet_at,
                         format_args!(
-                            "IfcSweptDiskSolidPolygonal §8.8.3.44.1 requires FilletRadius <= {limit} at Directrix segment {} (zero-based)",
+                            "{limit_subject} requires FilletRadius <= {limit} at Directrix segment {} (zero-based)",
                             index - 1
                         ),
                     ));
@@ -1603,7 +1637,7 @@ impl<'data> PreparedRecords<'data, '_> {
         curve: &AuthoredRecord,
         path: &str,
         project_length: IfcLength,
-    ) -> Result<(), ExportError> {
+    ) -> Result<&'data [Value], ExportError> {
         if supplied_field(curve, "Segments").is_some() {
             return Err(invalid(
                 &format!("{path}.Segments"),
@@ -1640,7 +1674,8 @@ impl<'data> PreparedRecords<'data, '_> {
                     .ok_or_else(|| invalid(at, "expected three finite coordinates"))?;
                 Self::open_disk_xyz(values, at)
             },
-        )
+        )?;
+        Ok(points)
     }
 
     fn open_disk_xyz(values: &[Value], at: &str) -> Result<[f64; 3], ExportError> {

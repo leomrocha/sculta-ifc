@@ -567,7 +567,7 @@ fn distinguishes_express_radius_from_both_end_and_inner_segment_bounds() {
         let error = export(&source(&m)).unwrap_err();
         assert!(
             error.contains(&format!(
-                "the end segment length at Directrix segment {segment}"
+                "IfcSweptDiskSolidPolygonal §8.8.3.44.1 requires FilletRadius <= the end segment length at Directrix segment {segment}"
             )),
             "{error}"
         );
@@ -751,8 +751,8 @@ fn rejects_scoped_invalid_indexed_polygonal_attachments() {
         ),
         (
             "/ifc_records/0/fields/FilletRadius",
-            json!(10),
-            "unfilleted sweep",
+            json!(7.875),
+            "CorrectRadii",
         ),
     ] {
         let mut m = indexed_polygonal_metadata();
@@ -795,7 +795,7 @@ fn guards_all_attached_indexed_coordinates_without_changing_raw_precision() {
 }
 
 #[test]
-fn schema_discovers_plain_fillets_without_broadening_indexed_support() {
+fn schema_discovers_optional_fillets_on_both_polygonal_directrices() {
     let v: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
     let d = v["$defs"]["object"]["properties"]["reference_swept_disk_solid"]["description"]
         .as_str()
@@ -803,8 +803,10 @@ fn schema_discovers_plain_fillets_without_broadening_indexed_support() {
     assert!(d.contains("IfcSweptDiskSolidPolygonal"));
     assert!(d.contains("IfcPolyline with at least three ordered 3D points"));
     assert!(d.contains("IfcIndexedPolyCurve with at least two ordered 3D points"));
-    assert!(d.contains("optional exact authored FilletRadius"));
-    assert!(d.contains("Segments and FilletRadius omitted or null"));
+    assert!(
+        d.contains("Either polygonal directrix accepts an optional exact authored FilletRadius")
+    );
+    assert!(d.contains("Segments omitted or null"));
 }
 
 fn longer_plain_polygonal_metadata(count: usize) -> Value {
@@ -933,4 +935,168 @@ fn checks_only_authored_shape_and_open_path_at_later_plain_vertices() {
         error.contains("Points[5]") && error.contains("missing-later-point"),
         "{error}"
     );
+}
+
+fn indexed_filleted_metadata(fillet: Value) -> Value {
+    let mut m = indexed_polygonal_metadata();
+    m["ifc_records"][0]["fields"]["Radius"] = json!(6.125);
+    m["ifc_records"][0]["fields"]["FilletRadius"] = fillet;
+    m["ifc_records"][2]["fields"]["CoordList"] =
+        json!([[-20, 2, 4], [-2, 26, 4], [-2, 26, 24], [16, 50, 24]]);
+    m["ifc_records"][2]["fields"]["TagList"] = json!(["start", "turn A", "turn B", "end"]);
+    m
+}
+
+#[test]
+fn attaches_supplied_indexed_fillets_and_preserves_wire_records_in_place() {
+    for (fillet, token, flag, null_segments) in [
+        (6.125, "6.125", Some(false), false),
+        (9.125, "9.125", None, true),
+        (10.0, "10.0", None, false),
+    ] {
+        let mut m = indexed_filleted_metadata(json!(fillet));
+        let c = m["ifc_records"][1]["fields"].as_object_mut().unwrap();
+        if flag.is_none() {
+            if null_segments {
+                c.insert("SelfIntersect".into(), Value::Null);
+            } else {
+                c.remove("SelfIntersect");
+            }
+        }
+        if null_segments {
+            c.insert("Segments".into(), Value::Null);
+        }
+        let wire = export(&source(&m)).expect("authored implicit indexed fillet");
+        let disk = wire
+            .lines()
+            .find(|row| row.contains("=IFCSWEPTDISKSOLIDPOLYGONAL("))
+            .unwrap();
+        let (id, fields) = disk.split_once("=IFCSWEPTDISKSOLIDPOLYGONAL(").unwrap();
+        let path = fields.split(',').next().unwrap();
+        let curve = wire
+            .lines()
+            .find(|row| row.starts_with(&format!("{path}=IFCINDEXEDPOLYCURVE(")))
+            .unwrap();
+        let coord_record = curve.split_once('(').unwrap().1.split(',').next().unwrap();
+        let expected = if flag.is_some() { ",$,.F.);" } else { ",$,$);" };
+        assert!(curve.ends_with(expected), "{curve}");
+        assert!(disk.ends_with(&format!(",6.125,4.25,$,$,{token});")));
+        assert!(wire.contains(&format!(",'Reference','AdvancedSweptSolid',({id}));")));
+        assert!(wire.contains(&format!("{coord_record}=IFCCARTESIANPOINTLIST3D(((-20.0,2.0,4.0),(-2.0,26.0,4.0),(-2.0,26.0,24.0),(16.0,50.0,24.0)),('start','turn A','turn B','end'));")));
+        assert!(!wire.contains("IFCLINEINDEX("));
+        assert!(!wire.contains("IFCARCINDEX("));
+        assert!(wire.contains("'Axis','Curve3D'"));
+        assert_eq!(wire.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+    }
+}
+
+#[test]
+fn checks_separate_formal_and_exact_indexed_radius_limits() {
+    for (fillet, hint) in [
+        (json!(-1), "IfcNonNegativeLengthMeasure"),
+        (json!("9.125"), "IfcNonNegativeLengthMeasure"),
+        (json!(6), "CorrectRadii"),
+        (
+            json!(10.125),
+            "half the inner segment length at Directrix segment 1",
+        ),
+    ] {
+        let error = export(&source(&indexed_filleted_metadata(fillet))).unwrap_err();
+        assert!(
+            error.contains("reference_swept_disk_solid.FilletRadius") && error.contains(hint),
+            "{error}"
+        );
+    }
+    for (index, point, segment) in [(0, json!([-8, 18, 4]), 0), (3, json!([4, 34, 24]), 2)] {
+        let mut m = indexed_filleted_metadata(json!(10.0));
+        m["ifc_records"][2]["fields"]["CoordList"][index] = point;
+        assert!(export(&source(&m)).is_ok(), "end equality must pass");
+        m["ifc_records"][0]["fields"]["FilletRadius"] = json!(10.125);
+        m["ifc_records"][2]["fields"]["CoordList"][2] = json!([-2, 26, 28]);
+        if index == 3 {
+            m["ifc_records"][2]["fields"]["CoordList"][3] = json!([4, 34, 28]);
+        }
+        let error = export(&source(&m)).unwrap_err();
+        assert!(
+            error.contains(&format!(
+                "indexed polygonal Reference attachment requires FilletRadius <= the end segment length at Directrix segment {segment}"
+            )) && !error.contains("§8.8.3.44.1"),
+            "{error}"
+        );
+    }
+    let mut m = indexed_filleted_metadata(json!(10.0));
+    // Decimal cancellation: the signed coordinates are 20 apart in IFC units.
+    for (i, z) in [(0, -5.3), (1, -5.3), (2, 14.7), (3, 14.7)] {
+        m["ifc_records"][2]["fields"]["CoordList"][i][2] = json!(z);
+    }
+    assert!(export(&source(&m)).is_ok());
+    m["ifc_records"][2]["fields"]["CoordList"][2][2] = json!(14.699_999_999_999_998);
+    let error = export(&source(&m)).unwrap_err();
+    assert!(
+        error.contains("indexed polygonal Reference attachment requires FilletRadius <= half the inner segment length")
+            && !error.contains("§8.8.3.44.1"),
+        "{error}"
+    );
+}
+
+#[test]
+fn two_point_indexed_attachment_does_not_invent_a_turn() {
+    let mut m = indexed_filleted_metadata(json!(10.0));
+    m["ifc_records"][2]["fields"]["CoordList"] = json!([[0, 0, 0], [6, 8, 0]]);
+    m["ifc_records"][2]["fields"]["TagList"] = json!(["start", "end"]);
+    let wire = export(&source(&m)).expect("one supplied straight segment at equality");
+    assert!(wire.contains(",6.125,4.25,$,$,10.0);"));
+    assert!(wire.contains("((0.0,0.0,0.0),(6.0,8.0,0.0)),('start','end')"));
+    assert!(!wire.contains("IFCARCINDEX("));
+    m["ifc_records"][0]["fields"]["FilletRadius"] = json!(10.125);
+    let error = export(&source(&m)).unwrap_err();
+    assert!(
+        error.contains("the end segment length at Directrix segment 0"),
+        "{error}"
+    );
+}
+
+#[test]
+fn native_indexed_fillet_guard_keeps_raw_fillet_and_explicit_segments_paths() {
+    let mut m = indexed_filleted_metadata(json!(9.125));
+    let authored = |m: &Value| {
+        source(m).replace(
+            r#""FilletRadius":9.125"#,
+            r#""FilletRadius":9.1250000000000000001"#,
+        )
+    };
+    let err = export(&authored(&m)).unwrap_err();
+    assert!(err.contains("ifc_records[0].fields.FilletRadius: authored decimal cannot be written"));
+    m["ifc_records"][1]["fields"]["Segments"] = json!([{"as":"IfcLineIndex","value":[1,2,3,4]}]);
+    let err = export(&source(&m)).unwrap_err();
+    assert!(err.contains("DirectrixIsPolyline"));
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let raw = export(&authored(&m)).expect("unmodified raw record route");
+    assert!(raw.contains(",6.125,4.25,$,$,9.125);"));
+    assert!(raw.contains("IFCLINEINDEX("));
+    assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
+fn checks_seeded_rotated_indexed_inner_lengths_without_resampling() {
+    let mut state = 0x7f35_u32;
+    for _ in 0..12 {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let unit = (2 + (state % 7)) as f64;
+        let mut m = indexed_filleted_metadata(json!(2.5 * unit));
+        let c = m["ifc_records"].as_array_mut().unwrap();
+        c[0]["fields"]["Radius"] = json!(unit);
+        c[0]["fields"]["InnerRadius"] = json!(0.5 * unit);
+        c[2]["fields"]["CoordList"] = json!([
+            [-30, -10, 15],
+            [-30, -10, -15],
+            [-30.0 + 3.0 * unit, -10.0 + 4.0 * unit, -15],
+            [-30.0 + 3.0 * unit, -10.0 + 4.0 * unit, -45]
+        ]);
+        assert!(export(&source(&m)).is_ok());
+        m["ifc_records"][0]["fields"]["FilletRadius"] = json!(2.5 * unit + 0.125);
+        assert!(export(&source(&m))
+            .unwrap_err()
+            .contains("half the inner segment length"));
+    }
 }

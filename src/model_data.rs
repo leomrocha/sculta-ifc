@@ -166,7 +166,7 @@ pub struct ObjectData {
     pub annotation_text_ref: Option<AuthoredGeometryReference>,
     /// Alias of an authored extrusion attached as a separate Reference shape.
     pub reference_swept_solid: Option<AuthoredGeometryReference>,
-    /// Alias of an exact authored straight, single-arc or unfilleted polygonal swept disk.
+    /// Alias of an exact authored straight, single-arc or polygonal swept disk.
     pub reference_swept_disk_solid: Option<AuthoredGeometryReference>,
     /// Exact authored 3D surfaces for a separate, optional Clearance representation.
     pub clearance_surfaces: Option<Vec<AuthoredGeometryReference>>,
@@ -1921,12 +1921,18 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     }
                 }
             }
-        } else {
-            let coordinates = resolve(directrix, "IfcIndexedPolyCurve")
-                .and_then(|(_, curve)| curve.fields.get("Points"))
-                .and_then(|value| resolve(value, "IfcCartesianPointList3D"));
-            if let Some((j, _)) = coordinates {
+        } else if let Some((_, curve)) = resolve(directrix, "IfcIndexedPolyCurve") {
+            if let Some((j, _)) = curve
+                .fields
+                .get("Points")
+                .and_then(|value| resolve(value, "IfcCartesianPointList3D"))
+            {
                 fields.insert((j, "CoordList"));
+                if disk.entity == "IfcSweptDiskSolidPolygonal"
+                    && curve.fields.get("Segments").is_none_or(Value::is_null)
+                {
+                    fields.insert((i, "FilletRadius"));
+                }
             }
         }
     }
