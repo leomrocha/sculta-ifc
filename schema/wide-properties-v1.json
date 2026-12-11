@@ -96,6 +96,7 @@
         "W/m²",
         "W/m^2",
         "V",
+        "A",
         "Hz",
         "rev/s",
         "m/s"
@@ -636,6 +637,22 @@
           "properties": {
             "type": {
               "const": "electric_voltage"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "electric_current"
             },
             "value": {
               "type": "number"

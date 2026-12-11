@@ -5343,6 +5343,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "electric_current"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "frequency"
             },
             "value": {
@@ -5577,6 +5593,7 @@
         "W/m²",
         "W/m^2",
         "V",
+        "A",
         "Hz",
         "rev/s",
         "m/s"

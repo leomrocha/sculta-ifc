@@ -37,7 +37,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
 `mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`,
-`linear_velocity`, `sound_pressure`, and `ph`. Logical values use the strings
+`linear_velocity`, `sound_pressure`, `ph`, and `electric_current`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
 
@@ -74,6 +74,8 @@ number already uses the IFC project unit for its dimension or no unit applies.
   unchanged. This unit is distinct from a volume-per-time or moisture unit.
 - Heat flux density: `W/m2`, `W/m²`, or `W/m^2`. Writes
   `HEATFLUXDENSITYUNIT` with the number unchanged.
+- Electric current: `A` (ampere). Writes an explicit named IFC SI unit
+  with `ELECTRICCURRENTUNIT` and name `AMPERE`. The number is unchanged.
 - Frequency: `Hz` (hertz). Writes an explicit SI unit with
   `FREQUENCYUNIT` and name `HERTZ`. The number is unchanged.
 - Rotational frequency: `rev/s` (revolutions per second). Writes
@@ -244,6 +246,23 @@ would change. Zero and signed values are not treated as missing. Existing
 `real`, `frequency` with `Hz`, and `rotational_frequency` with `rev/s`
 remain distinct. The option neither enforces the property name nor
 calculates, converts, selects or verifies equipment ratings.
+
+## Authored equipment current bounds
+
+[Pset_ElectricalDeviceCommon.RatedCurrent](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_ElectricalDeviceCommon.htm)
+uses an [IfcPropertyBoundedValue](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPropertyBoundedValue.htm)
+with [IfcElectricCurrentMeasure](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcElectricCurrentMeasure.htm).
+Attach the set to its existing authored distribution occurrence or type.
+Use `{"type":"electric_current","value":...}` for each supplied bound
+or set point. An explicitly supplied `"unit":"A"` writes the local
+ampere unit. An omitted or null unit and any missing bound or set point
+stay unset. The exporter adds no project unit or default.
+
+The exporter preserves the exact supplied number, including zero and
+signed values, or rejects a decimal it cannot write unchanged. Existing
+`electric_voltage`, `frequency`, and generic `real` keep their own
+meanings. This option does not convert values, size equipment, or
+verify an electrical rating.
 
 ## Authored fan or pump rotational frequency
 
