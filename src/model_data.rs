@@ -7,9 +7,9 @@ use crate::wide_properties::{
     is_optical_ratio_member, is_vapor_resistance_factor, PropertyData, PropertyValue,
 };
 use crate::{
-    AuthoredRecord, ConnectionSurfaceGeometry, DoorLiningProperties, ElementConnection,
-    ElementContactSurface, ElementInterference, FlowControlConnection, LayerAxis, LayerKind,
-    LayerSense, Material, OpeningMode, PathConnection, Placement, PresentationLayer,
+    AuthoredRecord, ConnectionCurveGeometry, ConnectionSurfaceGeometry, DoorLiningProperties,
+    ElementConnection, ElementContactSurface, ElementInterference, FlowControlConnection, LayerAxis,
+    LayerKind, LayerSense, Material, OpeningMode, PathConnection, Placement, PresentationLayer,
     RealizingElementConnection, SpaceBoundary, Zone,
 };
 use serde::Deserialize;
@@ -2478,20 +2478,7 @@ impl ModelData {
                 validate_contact_region(geometry, &format!("{at}.connection_geometry"))?;
             }
             if let Some(geometry) = &c.connection_curve_geometry {
-                for (field, points) in geometry.endpoints() {
-                    let Some(points) = points else { continue };
-                    let at = format!("{at}.connection_curve_geometry.{field}");
-                    if points.len() < 2 {
-                        return err(format!("{at} requires at least two 3D points"));
-                    }
-                    for (j, point) in points.iter().enumerate() {
-                        let path = format!("{at}[{j}]");
-                        finite(point, &path)?;
-                        if j != 0 && *point == points[j - 1] {
-                            return err(format!("{path} repeats the previous point"));
-                        }
-                    }
-                }
+                validate_connection_curve(geometry, &format!("{at}.connection_curve_geometry"))?;
             }
         }
         Ok(())
@@ -2718,6 +2705,15 @@ impl ModelData {
             }
             if c.connection_geometry.is_some() && c.connection_surface_geometry.is_some() {
                 return err(format!("{at}: connection_geometry and connection_surface_geometry are mutually exclusive IFC geometry forms"));
+            }
+            if let Some(g) = &c.connection_curve_geometry {
+                let path = format!("{at}.connection_curve_geometry");
+                if c.connection_geometry.is_some() || c.connection_surface_geometry.is_some() {
+                    return err(format!(
+                        "{path} is mutually exclusive with the point and surface IFC geometry forms"
+                    ));
+                }
+                validate_connection_curve(g, &path)?;
             }
             if let Some(g) = &c.connection_surface_geometry {
                 validate_contact_region(g, &format!("{at}.connection_surface_geometry"))?;
@@ -4269,6 +4265,27 @@ fn validate_connection_surfaces(
             surface.normal.as_ref(),
             &format!("{at}.{field}"),
         )?;
+    }
+    Ok(())
+}
+
+fn validate_connection_curve(
+    geometry: &ConnectionCurveGeometry,
+    at: &str,
+) -> Result<(), ModelDataError> {
+    for (field, points) in geometry.endpoints() {
+        let Some(points) = points else { continue };
+        let at = format!("{at}.{field}");
+        if points.len() < 2 {
+            return err(format!("{at} requires at least two 3D points"));
+        }
+        for (j, point) in points.iter().enumerate() {
+            let path = format!("{at}[{j}]");
+            finite(point, &path)?;
+            if j != 0 && *point == points[j - 1] {
+                return err(format!("{path} repeats the previous point"));
+            }
+        }
     }
     Ok(())
 }

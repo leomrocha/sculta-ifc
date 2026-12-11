@@ -5895,7 +5895,7 @@
       "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
     },
     "realizingElementConnection": {
-      "description": "Explicit connection of two IFC elements by one or more already authored realizing elements, such as bolts. Optional point or planar surface geometry is exported only when supplied.",
+      "description": "Explicit connection of two IFC elements by one or more already authored realizing elements, such as bolts. Optional point, planar surface, or 3D connection polyline geometry is exported only when supplied in the respective local frames.",
       "type": "object",
       "additionalProperties": false,
       "required": ["relating_id", "related_id", "realizing_element_ids"],
@@ -5908,12 +5908,17 @@
         "realizing_element_ids": {"$ref": "#/$defs/globalIds"},
         "connection_type": {"anyOf": [{"type": "string", "maxLength": 255}, {"type": "null"}]},
         "connection_geometry": {"anyOf": [{"$ref": "#/$defs/connectionPointGeometry"}, {"type": "null"}]},
-        "connection_surface_geometry": {"anyOf": [{"$ref": "#/$defs/directContactSurfaceGeometry"}, {"type": "null"}]}
+        "connection_surface_geometry": {"anyOf": [{"$ref": "#/$defs/directContactSurfaceGeometry"}, {"type": "null"}]},
+        "connection_curve_geometry": {"anyOf": [{"$ref": "#/$defs/connectionCurveGeometry"}, {"type": "null"}]}
       },
-      "not": {
-        "required": ["connection_geometry", "connection_surface_geometry"],
-        "properties": {"connection_geometry": {"type": "object"}, "connection_surface_geometry": {"type": "object"}}
-      }
+      "not": {"anyOf": [
+        {"required": ["connection_geometry", "connection_surface_geometry"],
+         "properties": {"connection_geometry": {"type": "object"}, "connection_surface_geometry": {"type": "object"}}},
+        {"required": ["connection_geometry", "connection_curve_geometry"],
+         "properties": {"connection_geometry": {"type": "object"}, "connection_curve_geometry": {"type": "object"}}},
+        {"required": ["connection_surface_geometry", "connection_curve_geometry"],
+         "properties": {"connection_surface_geometry": {"type": "object"}, "connection_curve_geometry": {"type": "object"}}}
+      ]}
     },
     "connectionPointGeometry": {
       "description": "Three-dimensional endpoints in their own element-local frames, in scene length units. With eccentricity, uses IfcConnectionPointEccentricity instead of IfcConnectionPointGeometry.",

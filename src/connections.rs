@@ -71,6 +71,7 @@ pub struct RealizingElementConnection {
     pub connection_type: Option<String>,
     pub connection_geometry: Option<ConnectionPointGeometry>,
     pub connection_surface_geometry: Option<ConnectionSurfaceGeometry<ElementContactSurface>>,
+    pub connection_curve_geometry: Option<ConnectionCurveGeometry>,
 }
 
 /// Authored Cartesian points, each in its endpoint element's local frame.
@@ -524,10 +525,12 @@ pub(crate) fn write_realizing_element_connections(
                 units,
                 &format!("{at}.connection_geometry"),
             )?)
+        } else if let Some(g) = &c.connection_surface_geometry {
+            Some(g.write(out, units, &format!("{at}.connection_surface_geometry"))?)
         } else {
-            c.connection_surface_geometry
+            c.connection_curve_geometry
                 .as_ref()
-                .map(|g| g.write(out, units, &format!("{at}.connection_surface_geometry")))
+                .map(|g| g.write(out, units, &format!("{at}.connection_curve_geometry")))
                 .transpose()?
         };
         let guid = ids.provided_or_new(c.id.as_deref().unwrap_or_default());
