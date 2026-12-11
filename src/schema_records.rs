@@ -800,6 +800,11 @@ pub(crate) fn reject_native_flow_control_overlap(
     Ok(())
 }
 
+pub(crate) enum FootprintCurve {
+    Direct(Id),
+    IndexedLines(Id),
+}
+
 pub(crate) enum ReferenceSweep {
     Straight(Id),
     Tapered(Id),
@@ -1365,27 +1370,24 @@ impl<'data> PreparedRecords<'data, '_> {
         key: &str,
         path: &str,
         project_length: IfcLength,
-    ) -> Result<Id, ExportError> {
+    ) -> Result<FootprintCurve, ExportError> {
         let Some(&(id, curve)) = self
             .aliases
             .get(key)
             .filter(|(_, row)| row.entity == "IfcIndexedPolyCurve")
         else {
             // Keep the existing polyline contract and its diagnostics.
-            return self.attached_polyline(key, path, PointDimension::Two);
+            return self
+                .attached_polyline(key, path, PointDimension::Two)
+                .map(FootprintCurve::Direct);
         };
-        if supplied_field(curve, "Segments").is_some() {
-            return Err(invalid(
-                &format!("{path}.Segments"),
-                "this 2D FootPrint attachment requires an IfcIndexedPolyCurve with absent Segments",
-            ));
-        }
         let (_, point_list) = self.authored_record_reference(
             curve.fields.get("Points"),
             "IfcCartesianPointList2D",
             &format!("{path}.Points"),
         )?;
         let coordinates_at = format!("{path}.Points.CoordList");
+        let segments = supplied_field(curve, "Segments");
         let points = point_list
             .fields
             .get("CoordList")
@@ -1394,28 +1396,73 @@ impl<'data> PreparedRecords<'data, '_> {
             .ok_or_else(|| {
                 invalid(
                     &coordinates_at,
-                    "an implicit-segment IfcIndexedPolyCurve requires at least two authored 2D points",
+                    if segments.is_some() {
+                        "an indexed FootPrint requires at least two authored 2D points"
+                    } else {
+                        "an implicit-segment IfcIndexedPolyCurve requires at least two authored 2D points"
+                    },
                 )
             })?;
         let precision = project_length.context_precision();
-        let mut previous: Option<[f64; 2]> = None;
-        for (index, point) in points.iter().enumerate() {
+        let read = |index: usize, point: &Value| -> Result<[f64; 2], ExportError> {
             let at = format!("{coordinates_at}[{index}]");
             let [x, y] = Self::finite_indexed_profile_point(point, &at)? else {
                 unreachable!("validated 2D coordinate count")
             };
-            let current = [x.as_f64().unwrap(), y.as_f64().unwrap()];
-            if previous.is_some_and(|[x, y]| (x - current[0]).hypot(y - current[1]) <= precision) {
+            Ok([x.as_f64().unwrap(), y.as_f64().unwrap()])
+        };
+        let check_edge = |[x, y]: [f64; 2], end: [f64; 2], index: usize| {
+            if (x - end[0]).hypot(y - end[1]) <= precision {
                 return Err(invalid(
-                    &at,
+                    &format!("{coordinates_at}[{index}]"),
                     "consecutive FootPrint points coincide within IFC context precision (1e-8 m)",
                 ));
+            }
+            Ok(())
+        };
+        if let Some(steps) = segments {
+            let segments_at = format!("{path}.Segments");
+            let sections = steps.as_array().ok_or_else(|| {
+                invalid(&segments_at, "requires an authored list of straight IfcLineIndex segments")
+            })?;
+            let sections = sections
+                .iter()
+                .enumerate()
+                .map(|(i, step)| {
+                    let at = format!("{segments_at}[{i}]");
+                    if step.get("as").and_then(Value::as_str) != Some("IfcLineIndex") {
+                        return Err(invalid(&at, "supports only authored straight IfcLineIndex segments"));
+                    }
+                    Self::authored_segment_indices(step, &at)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            validate_segment_indices(sections.iter().map(Vec::as_slice), points.len())
+                .map_err(|why| invalid(&segments_at, why))?;
+            let stored = points
+                .iter()
+                .enumerate()
+                .map(|(i, point)| read(i, point))
+                .collect::<Result<Vec<_>, _>>()?;
+            // Group joins repeat an endpoint by definition. Check the edges of
+            // each authored traversal, not neighboring rows in the point bank.
+            for group in &sections {
+                for edge in group.windows(2) {
+                    check_edge(stored[edge[0] - 1], stored[edge[1] - 1], edge[1] - 1)?;
+                }
+            }
+            return Ok(FootprintCurve::IndexedLines(id));
+        }
+        let mut previous = None;
+        for (index, point) in points.iter().enumerate() {
+            let current = read(index, point)?;
+            if let Some(start) = previous {
+                check_edge(start, current, index)?;
             }
             previous = Some(current);
         }
         // Keep the existing resource; the schema writer preserves its TagList,
         // optional flags and point order, including any authored closing point.
-        Ok(id)
+        Ok(FootprintCurve::Direct(id))
     }
 
     /// Validate a straight, single-arc or supported polygonal Reference sweep.
@@ -6376,15 +6423,19 @@ mod tests {
                     .expect("resolve the exact point record")
             };
             let [p1, p2, p3] = [get_id("p1"), get_id("p2"), get_id("p3")];
-            let line = graph
-                .footprint_polyline("line", "objects[1].footprint_polyline", IfcLength::Metre)
-                .expect("resolve the authored 2D polyline");
+            let exact = |path| {
+                let FootprintCurve::Direct(line) = graph
+                    .footprint_polyline("line", path, IfcLength::Metre)
+                    .expect("resolve the authored 2D polyline")
+                else {
+                    panic!("a plain polyline remains a direct item");
+                };
+                line
+            };
+            let line = exact("objects[1].footprint_polyline");
             assert_eq!(
                 line.to_string(),
-                graph
-                    .footprint_polyline("line", "objects[3].footprint_polyline", IfcLength::Metre)
-                    .expect("reuse the same curve record")
-                    .to_string()
+                exact("objects[3].footprint_polyline").to_string()
             );
             graph
                 .write(&mut out)

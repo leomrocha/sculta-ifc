@@ -7,7 +7,7 @@ use crate::{
         PortFrameData, RelationshipKind,
     },
     occurrence,
-    schema_records::PreparedRecords,
+    schema_records::{FootprintCurve, PreparedRecords},
     schema_values::Schema,
     source_appearance,
     spf::{Id, Quoted, Real, Writer},
@@ -858,7 +858,7 @@ fn write_shape_attachments(
         }
         if let Some(key) = item.footprint_key {
             let path = format!("occurrence '{}'.footprint_polyline", item.owner);
-            let geometry = records.footprint_polyline(key, &path, project_length)?;
+            let curve = records.footprint_polyline(key, &path, project_length)?;
             let role = CurveRole::FootPrint;
             let plan = ctx
                 .plan
@@ -872,6 +872,12 @@ fn write_shape_attachments(
                     role.target_view(),
                 )
             });
+            let geometry = match curve {
+                FootprintCurve::Direct(id) => id,
+                FootprintCurve::IndexedLines(id) => {
+                    out.entity("IFCGEOMETRICCURVESET", format_args!("({id})"))
+                }
+            };
             write_curve_attachment(
                 out,
                 context,

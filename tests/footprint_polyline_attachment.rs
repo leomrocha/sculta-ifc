@@ -455,16 +455,18 @@ fn merges_the_existing_curve_and_preserves_a_supplied_true_flag() {
 
 #[test]
 fn refuses_nonrepresentable_indexed_plan_aliases_without_changing_other_routes() {
-    let mut explicit = indexed_plan_model(false);
-    explicit["ifc_records"][4]["fields"]["Segments"] =
-        json!([{"as":"IfcLineIndex","value":[1,2,3]}]);
-    assert!(export(&source("m", &explicit))
-        .unwrap_err()
-        .contains("footprint_polyline.Segments"));
-    remove_attachment(&mut explicit);
-    assert!(export(&source("m", &explicit))
+    let mut arc = indexed_plan_model(false);
+    arc["ifc_records"][4]["fields"]["Segments"] = json!([{"as":"IfcArcIndex","value":[1,2,3]}]);
+    let error =
+        export(&source("m", &arc)).expect_err("selected straight path does not accept arcs");
+    assert!(
+        error.contains("footprint_polyline.Segments") && error.contains("IfcLineIndex"),
+        "{error}"
+    );
+    remove_attachment(&mut arc);
+    assert!(export(&source("m", &arc))
         .unwrap()
-        .contains("IFCLINEINDEX((1,2,3))"));
+        .contains("IFCARCINDEX((1,2,3))"));
 
     let mut dimension = indexed_plan_model(false);
     dimension["ifc_records"][8]["entity"] = json!("IfcCartesianPointList3D");
@@ -553,4 +555,228 @@ fn rejects_consecutive_coincidence_at_project_precision_only() {
             );
         }
     }
+}
+
+fn explicit_plan_model(closed: bool) -> Value {
+    let mut input = indexed_plan_model(false);
+    input["ifc_records"][8]["fields"]["CoordList"] = json!([
+        [3.5, 2.875],
+        [0, -2.875],
+        [0, 2.875],
+        [3.5, -2.875],
+        [12.125, -2.875],
+        [12.125, -2.875]
+    ]);
+    input["ifc_records"][8]["fields"]["TagList"] = json!([
+        "north ridge",
+        "south eave",
+        "north eave",
+        "south ridge",
+        "unused one",
+        "unused two"
+    ]);
+    input["ifc_records"][4]["fields"]["Segments"] = json!([
+        {"as":"IfcLineIndex","value":[2,4,1]},
+        {"as":"IfcLineIndex","value":if closed { vec![1,3,2] } else { vec![1,3] }}
+    ]);
+    input
+}
+
+fn explicit_survey_curve<'a>(file: &'a str, segments: &str, flag: &str) -> &'a str {
+    let points = single_row(file, "=IFCCARTESIANPOINTLIST2D(");
+    let id = id_for_row(single_row(
+        file,
+        &format!(
+            "=IFCINDEXEDPOLYCURVE({},{segments},{flag});",
+            id_for_row(points)
+        ),
+    ));
+    let layer = single_row(file, "=IFCPRESENTATIONLAYERASSIGNMENT('Survey plan'");
+    assert!(
+        layer.ends_with(&format!("$,({id}),'SURVEY-1');")),
+        "{layer}"
+    );
+    id
+}
+
+#[test]
+fn attaches_open_or_closed_line_index_groups_in_one_existing_footprint() {
+    for unit in ["m", "mm", "ft"] {
+        for closed in [false, true] {
+            let mut input = explicit_plan_model(closed);
+            let (segments, flag) = if closed {
+                input["ifc_records"][4]["fields"]["SelfIntersect"] = Value::Null;
+                ("(IFCLINEINDEX((2,4,1)),IFCLINEINDEX((1,3,2)))", "$")
+            } else {
+                ("(IFCLINEINDEX((2,4,1)),IFCLINEINDEX((1,3)))", ".F.")
+            };
+            input["curve_representations"][1]["element_id"] = json!(A);
+            let current = export(&source(unit, &input)).unwrap();
+            let id = explicit_survey_curve(&current, segments, flag);
+            let points = single_row(&current, "=IFCCARTESIANPOINTLIST2D(");
+            // The point bank does not define traversal. Even unused duplicate
+            // rows and their tags stay in the same authored wire positions.
+            assert!(points.contains("((3.5,2.875),(0.0,-2.875),(0.0,2.875),(3.5,-2.875),(12.125,-2.875),(12.125,-2.875))"));
+            assert!(points.contains(
+                "('north ridge','south eave','north eave','south ridge','unused one','unused two')"
+            ));
+            let foot = single_row(&current, ",'FootPrint','GeometricCurveSet',(");
+            assert!(foot.contains(&format!("({},'FootPrint'", plan_context(&current))));
+            let items = shape_items(foot);
+            assert_eq!(items.len(), 2);
+            assert_ne!(items[1], id);
+            assert!(row_for_id(&current, items[1])
+                .ends_with(&format!("=IFCGEOMETRICCURVESET(({id}));")));
+            assert_eq!(current.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+            assert_eq!(current.matches("=IFCGEOMETRICCURVESET(").count(), 2);
+
+            remove_attachment(&mut input);
+            let old = export(&source(unit, &input)).unwrap();
+            let (pds, current_reps) = pds_rows(&current, A);
+            let (old_pds, old_reps) = pds_rows(&old, A);
+            let old_foot = single_row(&old, ",'FootPrint','GeometricCurveSet',(");
+            assert_eq!(pds, old_pds);
+            assert_eq!(id_for_row(foot), id_for_row(old_foot));
+            assert_eq!(shape_items(old_foot), items[..1]);
+            assert_eq!(row_for_id(&current, items[0]), row_for_id(&old, items[0]));
+            assert_eq!(
+                current_reps
+                    .iter()
+                    .copied()
+                    .filter(|row| *row != foot)
+                    .collect::<Vec<_>>(),
+                old_reps
+                    .iter()
+                    .copied()
+                    .filter(|row| *row != old_foot)
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(pds_rows(&current, B), pds_rows(&old, B));
+            assert_eq!(
+                single_row(&current, "=IFCCARTESIANPOINTLIST2D("),
+                single_row(&old, "=IFCCARTESIANPOINTLIST2D(")
+            );
+            assert_eq!(id, explicit_survey_curve(&old, segments, flag));
+            assert_eq!(row_for_id(&current, id), row_for_id(&old, id));
+            assert_eq!(
+                current
+                    .lines()
+                    .filter(|row| row.contains("=IFCLOCALPLACEMENT("))
+                    .collect::<Vec<_>>(),
+                old.lines()
+                    .filter(|row| row.contains("=IFCLOCALPLACEMENT("))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_plan_keeps_a_crossing_revisited_index_and_different_equal_xy_end_index() {
+    let mut input = explicit_plan_model(false);
+    input["ifc_records"][8]["fields"]["CoordList"] =
+        json!([[2, 2], [0, 0], [0, 2], [2, 0], [3, 1], [0, 0]]);
+    input["ifc_records"][4]["fields"]["Segments"] = json!([
+        {"as":"IfcLineIndex","value":[2,1,3]},
+        {"as":"IfcLineIndex","value":[3,4,2]},
+        {"as":"IfcLineIndex","value":[2,5,6]}
+    ]);
+    input["ifc_records"][4]["fields"]["SelfIntersect"] = json!(true);
+    let current = export(&source("m", &input)).unwrap();
+    // Rows 2 and 6 have matching XY but distinct indices. The path is not a
+    // polygon that can be normalized or closed by coordinate comparison.
+    let id = explicit_survey_curve(
+        &current,
+        "(IFCLINEINDEX((2,1,3)),IFCLINEINDEX((3,4,2)),IFCLINEINDEX((2,5,6)))",
+        ".T.",
+    );
+    let (_, reps) = pds_rows(&current, A);
+    let foot = reps
+        .iter()
+        .find(|r| r.contains(",'FootPrint','GeometricCurveSet',("))
+        .unwrap();
+    let items = shape_items(foot);
+    assert_eq!(items.len(), 1);
+    assert!(row_for_id(&current, items[0]).ends_with(&format!("=IFCGEOMETRICCURVESET(({id}));")));
+}
+
+#[test]
+fn rejects_bad_explicit_index_lists_before_writing() {
+    for (segments, why) in [
+        (
+            json!([{"as":"IfcLineIndex","value":[2,4,1]},{"as":"IfcLineIndex","value":[3,2]}]),
+            "start index differs from preceding end index",
+        ),
+        (
+            json!([{"as":"IfcLineIndex","value":[2,7]}]),
+            "indices must be between 1 and 6",
+        ),
+        (
+            json!([{"as":"IfcLineIndex","value":[2,0]}]),
+            "indices must be between 1 and 6",
+        ),
+        (
+            json!([{"as":"IfcLineIndex","value":[2]}]),
+            "requires at least two indices",
+        ),
+        (json!([]), "must contain at least one segment"),
+    ] {
+        let mut input = explicit_plan_model(false);
+        input["ifc_records"][4]["fields"]["Segments"] = segments;
+        let error = export(&source("m", &input)).expect_err("malformed explicit FootPrint indices");
+        assert!(
+            error.contains("footprint_polyline.Segments") && error.contains(why),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn explicit_plan_checks_only_consecutive_traversed_points_at_output_precision() {
+    for (unit, delta, valid) in [
+        ("m", 0.000000001, false),
+        ("mm", 0.000001, false),
+        ("m", 0.000001, true),
+        ("mm", 0.001, true),
+    ] {
+        let mut input = explicit_plan_model(false);
+        input["ifc_records"][8]["fields"]["CoordList"][3] = json!([delta, -2.875]);
+        let result = export(&source(unit, &input));
+        if valid {
+            assert!(result
+                .unwrap()
+                .contains(",'FootPrint','GeometricCurveSet',("));
+        } else {
+            let error = result.unwrap_err();
+            assert!(
+                error.contains("footprint_polyline.Points.CoordList[3]")
+                    && error.contains("coincide"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_plan_exact_decimal_guard_does_not_change_raw_only_records() {
+    let input = explicit_plan_model(false);
+    let lose_digit =
+        |data: &Value| source("m", data).replacen("12.125", "12.12500000000000000000001", 1);
+    let err = export(&lose_digit(&input)).unwrap_err();
+    assert!(
+        err.contains("ifc_records[8].fields.CoordList[4][0]")
+            && err.contains("without changing its value"),
+        "{err}"
+    );
+
+    let mut raw = input;
+    remove_attachment(&mut raw);
+    let current = export(&lose_digit(&raw)).unwrap();
+    let (_, reps) = pds_rows(&current, A);
+    assert!(reps.iter().all(|row| !row.contains(",'FootPrint',")));
+    explicit_survey_curve(
+        &current,
+        "(IFCLINEINDEX((2,4,1)),IFCLINEINDEX((1,3)))",
+        ".F.",
+    );
 }

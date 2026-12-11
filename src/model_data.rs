@@ -1897,7 +1897,15 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue;
         };
         if curve.entity == "IfcIndexedPolyCurve"
-            && curve.fields.get("Segments").is_none_or(Value::is_null)
+            && curve.fields.get("Segments").is_none_or(|value| {
+                value.is_null()
+                    || value.as_array().is_some_and(|segments| {
+                        !segments.is_empty()
+                            && segments.iter().all(|step| {
+                                step.get("as").and_then(Value::as_str) == Some("IfcLineIndex")
+                            })
+                    })
+            })
         {
             if let Some((index, _)) = curve
                 .fields
