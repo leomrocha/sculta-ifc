@@ -4,6 +4,8 @@ use crate::{
     boundary::PlaneLoop,
     geometry::IfcLength,
     ifc::write_connection_surface_geometry,
+    model_data::AuthoredGeometryReference,
+    schema_records::PreparedRecords,
     spf::{Id, Quoted, Real, Writer},
     whole::{self, Ids},
     BoundarySurface, ExportError, LogicalValue,
@@ -149,6 +151,7 @@ pub struct ElementInterference {
     pub implied_order: LogicalValue,
     pub interference_type: Option<String>,
     pub interference_geometry: Option<ConnectionSurfaceGeometry>,
+    pub interference_volume_ref: Option<AuthoredGeometryReference>,
     pub interference_space_id: Option<String>,
 }
 
@@ -371,13 +374,45 @@ pub(crate) fn write_element_connections(
     Ok(())
 }
 
-pub(crate) fn write_element_interferences(
+pub(crate) struct ReservedElementInterference<'data> {
+    id: Id,
+    guid: String,
+    relating: Id,
+    related: Id,
+    interference_space: Option<Id>,
+    row: &'data ElementInterference,
+    index: usize,
+}
+
+impl ReservedElementInterference<'_> {
+    fn emit(self, out: &mut Writer, geometry: Option<Id>) {
+        let c = self.row;
+        let (relating, related) = (self.relating, self.related);
+        out.entity_at(
+            self.id,
+            "IFCRELINTERFERESELEMENTS",
+            format_args!(
+                "{},$,{},{},{relating},{related},{},{},{},{}",
+                Quoted(&self.guid),
+                whole::optional_text(c.name.as_deref()),
+                whole::optional_text(c.description.as_deref()),
+                whole::optional_id(geometry),
+                whole::optional_text(c.interference_type.as_deref()),
+                c.implied_order.spf_token(),
+                whole::optional_id(self.interference_space),
+            ),
+        );
+    }
+}
+
+pub(crate) fn write_element_interferences<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    interferences: &[ElementInterference],
+    interferences: &'data [ElementInterference],
     index: &BTreeMap<&str, Id>,
     units: Unit,
-) -> Result<(), ExportError> {
+) -> Result<Vec<ReservedElementInterference<'data>>, ExportError> {
+    let mut deferred = Vec::new();
     for (i, c) in interferences.iter().enumerate() {
         let at = format!("element_interferences[{i}]");
         let relating = endpoint(index, &c.relating_id, &format!("{at}.relating_id"))?;
@@ -392,20 +427,42 @@ pub(crate) fn write_element_interferences(
             .as_deref()
             .map(|id| endpoint(index, id, &format!("{at}.interference_space_id")))
             .transpose()?;
-        let guid = ids.provided_or_new(c.id.as_deref().unwrap_or_default());
-        out.entity(
-            "IFCRELINTERFERESELEMENTS",
-            format_args!(
-                "{},$,{},{},{relating},{related},{},{},{},{}",
-                Quoted(&guid),
-                whole::optional_text(c.name.as_deref()),
-                whole::optional_text(c.description.as_deref()),
-                whole::optional_id(geometry),
-                whole::optional_text(c.interference_type.as_deref()),
-                c.implied_order.spf_token(),
-                whole::optional_id(interference_space),
-            ),
+        let row = ReservedElementInterference {
+            id: out.reserve(),
+            guid: ids.provided_or_new(c.id.as_deref().unwrap_or_default()),
+            relating,
+            related,
+            interference_space,
+            row: c,
+            index: i,
+        };
+        if c.interference_volume_ref.is_some() {
+            // Reserve in the authored sequence; only the raw alias waits.
+            deferred.push(row);
+        } else {
+            row.emit(out, geometry);
+        }
+    }
+    Ok(deferred)
+}
+
+pub(crate) fn write_deferred_interference_volumes(
+    out: &mut Writer,
+    records: &PreparedRecords<'_, '_>,
+    deferred: Vec<ReservedElementInterference<'_>>,
+) -> Result<(), ExportError> {
+    for row in deferred {
+        let reference = row
+            .row
+            .interference_volume_ref
+            .as_ref()
+            .expect("only authored volume aliases are deferred");
+        let at = format!(
+            "element_interferences[{}].interference_volume_ref",
+            row.index
         );
+        let id = records.interference_connection_volume(&reference.r#ref, &at)?;
+        row.emit(out, Some(id));
     }
     Ok(())
 }

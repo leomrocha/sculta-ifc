@@ -368,6 +368,14 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   [direct-link surface geometry](#direct-element-connections). The first
   surface is required if the geometry object is supplied. The exporter
   uses the supplied geometry in each element's local frame.
+- A physical link can instead supply `interference_volume_ref: {"ref":"<key>"}`
+  for one existing authored
+  [IfcConnectionVolumeGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionVolumeGeometry.htm)
+  in `ifc_records`. The required `VolumeOnRelatingElement` and optional
+  `VolumeOnRelatedElement` preserve the authored solid or shell in each named
+  element's local frame. Missing or null related volume stays unset. Supply a
+  volume or surfaces, not both. The exporter only binds the supplied volume;
+  it does not calculate, verify or resolve a clash, or add or alter geometry.
 - For a spatial link, optionally supply `interference_space_id`. It
   references an existing native [IfcSpatialZone](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpatialZone.htm)
   with its authored `INTERFERENCE` classification. A native zone in

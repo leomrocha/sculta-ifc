@@ -5900,7 +5900,18 @@
         "implied_order": {"enum": ["true", "false", "unknown"]},
         "interference_type": {"anyOf": [{"type": "string", "maxLength": 255}, {"type": "null"}]},
         "interference_geometry": {"anyOf": [{"$ref": "#/$defs/contactSurfaceGeometry"}, {"type": "null"}]},
+        "interference_volume_ref": {
+          "description": "Optional existing authored IfcConnectionVolumeGeometry raw record key, for two physical IfcElement endpoints only. Its required relating solid or shell and optional related solid or shell retain the respective authored local frames. Mutually exclusive with a supplied interference_geometry surface.",
+          "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
+        },
         "interference_space_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]}
+      },
+      "not": {
+        "required": ["interference_geometry", "interference_volume_ref"],
+        "properties": {
+          "interference_geometry": {"type": "object"},
+          "interference_volume_ref": {"type": "object"}
+        }
       }
     },
     "flowControlConnection": {

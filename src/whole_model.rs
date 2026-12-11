@@ -710,7 +710,7 @@ pub(crate) fn export(
         &by_id,
         scene.unit,
     )?;
-    crate::connections::write_element_interferences(
+    let deferred_interferences = crate::connections::write_element_interferences(
         &mut out,
         &mut ids,
         &meta.element_interferences,
@@ -759,6 +759,11 @@ pub(crate) fn export(
             format_args!("{},{conn},{}", boundary.prefix, boundary.suffix),
         );
     }
+    crate::connections::write_deferred_interference_volumes(
+        &mut out,
+        &records,
+        deferred_interferences,
+    )?;
     write_equipment_history_assignments(&mut out, &mut ids, meta, &records)?;
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;

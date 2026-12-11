@@ -907,6 +907,17 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
+    pub(crate) fn interference_connection_volume(
+        &self,
+        key: &str,
+        path: &str,
+    ) -> Result<Id, ExportError> {
+        // The raw graph keeps and validates the required/optional solid-or-shell
+        // slots. This native binding does not construct or change either solid.
+        self.exact_authored_record(key, "IfcConnectionVolumeGeometry", path)
+            .map(|(id, _)| id)
+    }
+
     /// Use the exact supplied space-side resource for a first-level boundary.
     pub(crate) fn first_level_authored_connection(
         &self,

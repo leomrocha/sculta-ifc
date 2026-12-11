@@ -120,3 +120,153 @@ fn malformed_interference_roles_identifiers_and_order_are_refused() {
         .unwrap_err()
         .contains("unknown variant `maybe`"));
 }
+
+fn volume_records(related: bool) -> Vec<Value> {
+    let mut records = vec![
+        json!({"key":"profile","entity":"IfcRectangleProfileDef","fields":{"ProfileType":"AREA","XDim":8,"YDim":4}}),
+        json!({"key":"direction","entity":"IfcDirection","fields":{"DirectionRatios":[0,0,1]}}),
+        json!({"key":"relating-volume","entity":"IfcExtrudedAreaSolid","fields":{
+            "SweptArea":{"ref":"profile"},"ExtrudedDirection":{"ref":"direction"},"Depth":8}}),
+        json!({"key":"overlap","entity":"IfcConnectionVolumeGeometry","fields":{
+            "VolumeOnRelatingElement":{"ref":"relating-volume"}}}),
+    ];
+    if related {
+        records[3]["fields"]["VolumeOnRelatedElement"] = json!({"ref":"related-volume"});
+        records.push(
+            json!({"key":"related-volume","entity":"IfcExtrudedAreaSolid","fields":{
+            "SweptArea":{"ref":"profile"},"ExtrudedDirection":{"ref":"direction"},"Depth":8}}),
+        );
+    }
+    records
+}
+
+fn export_volume(relations: &[Value], raw: Vec<Value>) -> Result<String, String> {
+    let data = json!({
+        "objects":[
+            {"id":A,"ifc_class":"IfcDuctSegment","select":{"kind":"part","name":"a"}},
+            {"id":B,"ifc_class":"IfcSlab","select":{"kind":"part","name":"b"}},
+            {"id":SPACE,"ifc_class":"IfcSpace"},
+            {"id":"0H00000000000000000004","ifc_class":"IfcSpace"}
+        ],
+        "element_interferences":relations,
+        "ifc_records":raw,
+    });
+    let text = format!("units(\"mm\")\na=box(64,48,32)\nb=box(40,32,8)\n# sculta-ifc:begin v1\n# {data}\n# sculta-ifc:end\n");
+    let m = parse_model_data(&text).map_err(|why| why.to_string())?;
+    let mut scene = Scene::new();
+    eval_script_typed(&mut scene, Dialect::Pipe, &text).map_err(|why| why.to_string())?;
+    let data = export_scene_ifc_with_data(&scene, &m, "interference-volume.ifc")
+        .map_err(|why| why.to_string())?;
+    String::from_utf8(data).map_err(|why| why.to_string())
+}
+
+fn volume_relation(id: &str) -> Value {
+    json!({"id":id,"relating_id":A,"related_id":B,"implied_order":"unknown",
+           "interference_volume_ref":{"ref":"overlap"}})
+}
+
+fn row_for<'a>(out: &'a str, text: &str) -> (&'a str, &'a str) {
+    let mut rows = out.lines().filter_map(|line| line.split_once(text));
+    let row = rows.next().expect("authored STEP row");
+    assert!(rows.next().is_none(), "{text}");
+    row
+}
+
+#[test]
+fn attaches_one_exact_existing_volume_with_an_optional_related_slot() {
+    for related in [false, true] {
+        let wire =
+            export_volume(&[volume_relation(INTERFERENCE)], volume_records(related)).unwrap();
+        let (volume, args) = row_for(&wire, "=IFCCONNECTIONVOLUMEGEOMETRY(");
+        assert_eq!(args.ends_with(",$);"), !related);
+        let (a, _) = find(&wire, A, "IFCDUCTSEGMENT");
+        let (b, _) = find(&wire, B, "IFCSLAB");
+        let (_, actual) = find(&wire, INTERFERENCE, "IFCRELINTERFERESELEMENTS");
+        assert_eq!(actual, format!("$,$,$,{a},{b},{volume},$,.U.,$);"));
+        assert_eq!(
+            wire.matches("=IFCEXTRUDEDAREASOLID(").count(),
+            if related { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn mixed_volume_surface_and_geometryless_relations_keep_authored_step_order() {
+    let surface_id = "0H00000000000000000005";
+    let geometryless_id = "0H00000000000000000006";
+    let first = volume_relation(INTERFERENCE);
+    let mut middle = relation("false");
+    middle["id"] = json!(surface_id);
+    middle["interference_geometry"] = json!({"surface_on_relating_element":{
+        "polygon":[[1,2,4],[12,2,4],[12,13,4],[1,13,4]],"normal":[0,0,1]
+    }});
+    let mut last = relation("true");
+    last["id"] = json!(geometryless_id);
+    let wire = export_volume(&[first, middle, last], volume_records(true)).unwrap();
+    let (a, _) = find(&wire, A, "IFCDUCTSEGMENT");
+    let (b, _) = find(&wire, B, "IFCSLAB");
+    let (volume, _) = row_for(&wire, "=IFCCONNECTIONVOLUMEGEOMETRY(");
+    let (surface, _) = row_for(&wire, "=IFCCONNECTIONSURFACEGEOMETRY(");
+    let mut ids = Vec::new();
+    for (id, geometry, logical) in [
+        (INTERFERENCE, volume, ".U."),
+        (surface_id, surface, ".F."),
+        (geometryless_id, "$", ".T."),
+    ] {
+        let (step, args) = find(&wire, id, "IFCRELINTERFERESELEMENTS");
+        ids.push(step.trim_start_matches('#').parse::<u64>().unwrap());
+        assert_eq!(args, format!("$,$,$,{a},{b},{geometry},$,{logical},$);"));
+    }
+    assert!(ids.windows(2).all(|p| p[0] < p[1]));
+    assert_eq!(wire.matches("=IFCRELINTERFERESELEMENTS(").count(), 3);
+}
+
+#[test]
+fn malformed_or_competing_volume_references_refuse_without_reinterpretation() {
+    let mut r = volume_relation(INTERFERENCE);
+    r["interference_volume_ref"]["ref"] = json!("direction");
+    let why = export_volume(&[r], volume_records(false)).unwrap_err();
+    assert!(
+        why.contains("IfcConnectionVolumeGeometry") && why.contains("interference_volume_ref"),
+        "{why}"
+    );
+    let mut r = volume_relation(INTERFERENCE);
+    r["interference_volume_ref"]["ref"] = json!("missing");
+    assert!(export_volume(&[r], volume_records(false))
+        .unwrap_err()
+        .contains("missing"));
+    let mut missing = volume_records(false);
+    missing[3]["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("VolumeOnRelatingElement");
+    let why = export_volume(&[volume_relation(INTERFERENCE)], missing).unwrap_err();
+    assert!(why.contains("VolumeOnRelatingElement"), "{why}");
+    let mut wrong = volume_records(false);
+    wrong[3]["fields"]["VolumeOnRelatedElement"] = json!({"ref":"direction"});
+    let why = export_volume(&[volume_relation(INTERFERENCE)], wrong).unwrap_err();
+    assert!(why.contains("VolumeOnRelatedElement"), "{why}");
+    let mut r = volume_relation(INTERFERENCE);
+    r["relating_id"] = json!(SPACE);
+    r["related_id"] = json!("0H00000000000000000004");
+    let why = export_volume(&[r], volume_records(false)).unwrap_err();
+    assert!(why.contains("only two physical IfcElement"), "{why}");
+    let mut r = volume_relation(INTERFERENCE);
+    r["interference_geometry"] = json!({"surface_on_relating_element":{
+        "polygon":[[1,2,4],[12,2,4],[12,13,4],[1,13,4]],"normal":[0,0,1]
+    }});
+    let why = export_volume(&[r], volume_records(false)).unwrap_err();
+    assert!(why.contains("mutually exclusive"), "{why}");
+}
+
+#[test]
+fn null_volume_does_not_attach_an_unrequested_raw_record() {
+    let mut r = volume_relation(INTERFERENCE);
+    r["interference_volume_ref"] = Value::Null;
+    let wire = export_volume(&[r], volume_records(true)).unwrap();
+    let (a, _) = find(&wire, A, "IFCDUCTSEGMENT");
+    let (b, _) = find(&wire, B, "IFCSLAB");
+    let (_, actual) = find(&wire, INTERFERENCE, "IFCRELINTERFERESELEMENTS");
+    assert_eq!(actual, format!("$,$,$,{a},{b},$,$,.U.,$);"));
+    row_for(&wire, "=IFCCONNECTIONVOLUMEGEOMETRY(");
+}

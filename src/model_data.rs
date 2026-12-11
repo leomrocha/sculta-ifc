@@ -2615,6 +2615,11 @@ impl ModelData {
         };
         for (i, c) in self.element_interferences.iter().enumerate() {
             let at = format!("element_interferences[{i}]");
+            if c.interference_volume_ref.is_some() && c.interference_geometry.is_some() {
+                return err(format!(
+                    "{at}: interference_volume_ref and interference_geometry are mutually exclusive IFC geometry forms"
+                ));
+            }
             if is_spatial(&c.relating_id) || is_spatial(&c.related_id) {
                 for (field, id) in [
                     ("relating_id", c.relating_id.as_str()),
@@ -2629,6 +2634,11 @@ impl ModelData {
                 if c.interference_geometry.is_some() {
                     return err(format!(
                         "{at}.interference_geometry: native spatial interference accepts interference_space_id instead of physical contact geometry"
+                    ));
+                }
+                if c.interference_volume_ref.is_some() {
+                    return err(format!(
+                        "{at}.interference_volume_ref: only two physical IfcElement occurrences can use a volume"
                     ));
                 }
                 if let Some(id) = c.interference_space_id.as_deref() {
