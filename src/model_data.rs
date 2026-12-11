@@ -1818,10 +1818,21 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         .objects
         .iter()
         .filter_map(|obj| obj.annotation_text_ref.as_ref());
+    let plane_attachments = data
+        .space_boundaries
+        .iter()
+        .filter(|boundary| {
+            boundary.level == Some(crate::SpaceBoundaryLevel::First)
+                && boundary.polygon.is_none()
+                && boundary.normal.is_none()
+                && boundary.surface_on_related_element.is_none()
+        })
+        .filter_map(|boundary| boundary.connection_geometry_ref.as_ref());
     if disk_attachments.clone().next().is_none()
         && solid_attachments.clone().next().is_none()
         && fill_attachments.clone().next().is_none()
         && text_attachments.clone().next().is_none()
+        && plane_attachments.clone().next().is_none()
     {
         return Ok(());
     }
@@ -2061,6 +2072,66 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             .and_then(|at| resolve(at, "IfcDirection"))
         {
             fields.insert((index, "DirectionRatios"));
+        }
+    }
+    for attachment in plane_attachments {
+        let Some((_, connection)) = by_key
+            .get(attachment.r#ref.as_str())
+            .filter(|(_, row)| row.entity == "IfcConnectionSurfaceGeometry")
+            .filter(|(_, row)| {
+                row.fields
+                    .get("SurfaceOnRelatedElement")
+                    .is_none_or(Value::is_null)
+            })
+        else {
+            continue;
+        };
+        let Some((_, bounded)) = connection
+            .fields
+            .get("SurfaceOnRelatingElement")
+            .and_then(|at| resolve(at, "IfcCurveBoundedPlane"))
+            .filter(|(_, row)| {
+                row.fields
+                    .get("InnerBoundaries")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty)
+            })
+        else {
+            continue;
+        };
+        let Some((index, circle)) = bounded
+            .fields
+            .get("OuterBoundary")
+            .and_then(|at| resolve(at, "IfcCircle"))
+        else {
+            continue;
+        };
+        fields.insert((index, "Radius"));
+        let plane = bounded.fields.get("BasisSurface")
+            .and_then(|at| resolve(at, "IfcPlane"))
+            .map(|(_, record)| record);
+        for (resource, class) in [
+            (plane, "IfcAxis2Placement3D"),
+            (Some(circle), "IfcAxis2Placement2D"),
+        ] {
+            let Some((_, placement)) = resource
+                .and_then(|record| record.fields.get("Position"))
+                .and_then(|at| resolve(at, class))
+            else {
+                continue;
+            };
+            if let Some((i, _)) = placement.fields.get("Location")
+                .and_then(|at| resolve(at, "IfcCartesianPoint"))
+            {
+                fields.insert((i, "Coordinates"));
+            }
+            for field in ["Axis", "RefDirection"] {
+                if let Some((i, _)) = placement.fields.get(field)
+                    .and_then(|at| resolve(at, "IfcDirection"))
+                {
+                    fields.insert((i, "DirectionRatios"));
+                }
+            }
         }
     }
     if fields.is_empty() {

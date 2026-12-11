@@ -1,0 +1,123 @@
+[
+  {
+    "key": "circle-plane-origin",
+    "entity": "IfcCartesianPoint",
+    "fields": {
+      "Coordinates": [
+        0.25,
+        0.5,
+        0
+      ]
+    }
+  },
+  {
+    "key": "circle-plane-z",
+    "entity": "IfcDirection",
+    "fields": {
+      "DirectionRatios": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  {
+    "key": "circle-plane-x",
+    "entity": "IfcDirection",
+    "fields": {
+      "DirectionRatios": [
+        1,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "key": "circle-plane-placement",
+    "entity": "IfcAxis2Placement3D",
+    "fields": {
+      "Location": {
+        "ref": "circle-plane-origin"
+      },
+      "Axis": {
+        "ref": "circle-plane-z"
+      },
+      "RefDirection": {
+        "ref": "circle-plane-x"
+      }
+    }
+  },
+  {
+    "key": "circle-plane",
+    "entity": "IfcPlane",
+    "fields": {
+      "Position": {
+        "ref": "circle-plane-placement"
+      }
+    }
+  },
+  {
+    "key": "space-boundary-centre-2d",
+    "entity": "IfcCartesianPoint",
+    "fields": {
+      "Coordinates": [
+        1.5,
+        1.25
+      ]
+    }
+  },
+  {
+    "key": "space-boundary-x-2d",
+    "entity": "IfcDirection",
+    "fields": {
+      "DirectionRatios": [
+        1,
+        0
+      ]
+    }
+  },
+  {
+    "key": "space-boundary-circle-placement",
+    "entity": "IfcAxis2Placement2D",
+    "fields": {
+      "Location": {
+        "ref": "space-boundary-centre-2d"
+      },
+      "RefDirection": {
+        "ref": "space-boundary-x-2d"
+      }
+    }
+  },
+  {
+    "key": "space-boundary-circle",
+    "entity": "IfcCircle",
+    "fields": {
+      "Position": {
+        "ref": "space-boundary-circle-placement"
+      },
+      "Radius": 0.75
+    }
+  },
+  {
+    "key": "circular-plane-patch",
+    "entity": "IfcCurveBoundedPlane",
+    "fields": {
+      "BasisSurface": {
+        "ref": "circle-plane"
+      },
+      "OuterBoundary": {
+        "ref": "space-boundary-circle"
+      },
+      "InnerBoundaries": []
+    }
+  },
+  {
+    "key": "space-only-circle-geometry",
+    "entity": "IfcConnectionSurfaceGeometry",
+    "fields": {
+      "SurfaceOnRelatingElement": {
+        "ref": "circular-plane-patch"
+      }
+    }
+  }
+]

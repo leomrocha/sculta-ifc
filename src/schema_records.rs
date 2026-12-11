@@ -948,7 +948,11 @@ impl<'data> PreparedRecords<'data, '_> {
         let surface_key = authored_ref_key(connection.fields.get("SurfaceOnRelatingElement"), &at)?;
         let (_, surface) = self.exact_authored_record_for_classes(
             surface_key,
-            &["IfcSurfaceOfLinearExtrusion", "IfcFaceBasedSurfaceModel"],
+            &[
+                "IfcSurfaceOfLinearExtrusion",
+                "IfcFaceBasedSurfaceModel",
+                "IfcCurveBoundedPlane",
+            ],
             &at,
         )?;
         if surface.entity == "IfcFaceBasedSurfaceModel" {
@@ -960,6 +964,10 @@ impl<'data> PreparedRecords<'data, '_> {
             }
             // The schema-record writer checks and emits the same authored
             // face sets, faces and loops. Do not construct or retessellate them.
+            return Ok(id);
+        }
+        if surface.entity == "IfcCurveBoundedPlane" {
+            self.first_level_circle_bounded_plane(surface, &at)?;
             return Ok(id);
         }
         let depth = surface.fields.get("Depth").and_then(Value::as_f64);
@@ -986,6 +994,49 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         Ok(id)
+    }
+
+    /// Preserve a plane already bounded by one authored 2D circle, without deriving geometry.
+    fn first_level_circle_bounded_plane(
+        &self,
+        surface: &AuthoredRecord,
+        path: &str,
+    ) -> Result<(), ExportError> {
+        if !surface
+            .fields
+            .get("InnerBoundaries")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            return Err(invalid(
+                &format!("{path}.InnerBoundaries"),
+                "the first-level authored circular plane requires an explicit empty InnerBoundaries list",
+            ));
+        }
+        let plane_path = format!("{path}.BasisSurface");
+        let (_, plane) = self.authored_record_reference(
+            surface.fields.get("BasisSurface"),
+            "IfcPlane",
+            &plane_path,
+        )?;
+        let plane_pose_path = format!("{plane_path}.Position");
+        let plane_pose = plane.fields.get("Position").ok_or_else(|| {
+            invalid(&plane_pose_path, "expected an authored IfcAxis2Placement3D")
+        })?;
+        self.solid_position(plane_pose, &plane_pose_path)?;
+
+        let circle_path = format!("{path}.OuterBoundary");
+        let (_, circle) = self.authored_record_reference(
+            surface.fields.get("OuterBoundary"),
+            "IfcCircle",
+            &circle_path,
+        )?;
+        positive_length(circle, "Radius", &circle_path)?;
+        let circle_pose_path = format!("{circle_path}.Position");
+        let circle_pose = circle.fields.get("Position").ok_or_else(|| {
+            invalid(&circle_pose_path, "expected an authored IfcAxis2Placement2D")
+        })?;
+        self.authored_axis2_placement_2d(circle_pose, &circle_pose_path)
     }
 
     /// Verify the supplied fill boundary rings without creating or changing any IFC records.
