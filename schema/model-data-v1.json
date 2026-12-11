@@ -6103,7 +6103,12 @@
     "filling": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {"id": {"$ref": "#/$defs/globalId"}, "fills_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]}},
+      "properties": {
+        "id": {"$ref": "#/$defs/globalId"},
+        "fills_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "name": {"type": ["string", "null"], "maxLength": 255, "description": "Optional authored IfcRelFillsElement.Name, not the filling occurrence name."},
+        "description": {"type": ["string", "null"], "description": "Optional authored IfcRelFillsElement.Description, not the filling occurrence description."}
+      },
       "required": ["id"]
     },
     "material": {

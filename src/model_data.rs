@@ -421,6 +421,10 @@ pub struct FillingData {
     pub id: String,
     #[serde(default, deserialize_with = "technical_id")]
     pub fills_id: String,
+    /// Optional IFC relationship label, not the filling occurrence name.
+    pub name: Option<String>,
+    /// Optional IFC relationship description, not the filling occurrence description.
+    pub description: Option<String>,
 }
 
 /// Authored type-object assignment. No geometry, catalog or IFC defaults implied.
@@ -3244,6 +3248,9 @@ impl ModelData {
             if let Some(filling) = &opening.filling {
                 // IfcRelFillsElement.RelatedBuildingElement has the same type.
                 connection_element(objects, &filling.id, "openings[].filling.id")?;
+                opt_ifc_label_literal(filling.name.as_deref(), || {
+                    format!("openings[{opening_index}].filling.name")
+                })?;
                 if filling.id == opening.id
                     || filling.id == opening.host_id
                     || !fill_targets.insert(&filling.id)
@@ -3254,6 +3261,9 @@ impl ModelData {
             for (filling_index, filling) in opening.fillings.iter().flatten().enumerate() {
                 let path = format!("openings[{opening_index}].fillings[{filling_index}].id");
                 connection_element(objects, &filling.id, &path)?;
+                opt_ifc_label_literal(filling.name.as_deref(), || {
+                    format!("openings[{opening_index}].fillings[{filling_index}].name")
+                })?;
                 if filling.id == opening.id || filling.id == opening.host_id {
                     return err(format!(
                         "{path}: a filling must be distinct from its opening and host"

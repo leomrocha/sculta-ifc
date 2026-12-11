@@ -1678,8 +1678,10 @@ fn apertures(
             out.entity(
                 "IFCRELFILLSELEMENT",
                 format_args!(
-                    "{},$,$,$,{opening},{fill}",
-                    Quoted(&ids.provided_or_new(&f.fills_id))
+                    "{},$,{},{},{opening},{fill}",
+                    Quoted(&ids.provided_or_new(&f.fills_id)),
+                    whole::optional_text(f.name.as_deref()),
+                    whole::optional_text(f.description.as_deref()),
                 ),
             );
         }
