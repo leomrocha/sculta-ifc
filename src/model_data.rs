@@ -1785,13 +1785,54 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         }
     }
     for attachment in solid_attachments {
-        let Some((_, solid)) = by_key
-            .get(attachment.r#ref.as_str())
-            .copied()
-            .filter(|(_, row)| row.entity == "IfcExtrudedAreaSolid")
-        else {
+        let Some((_, solid)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue;
         };
+        if solid.entity == "IfcFixedReferenceSweptAreaSolid" {
+            if let Some((j, _)) = solid.fields.get("FixedReference")
+                .and_then(|value| resolve(value, "IfcDirection"))
+            {
+                fields.insert((j, "DirectionRatios"));
+            }
+            if let Some((j, _)) = solid.fields.get("Directrix")
+                .and_then(|value| resolve(value, "IfcIndexedPolyCurve"))
+                .and_then(|(_, curve)| curve.fields.get("Points"))
+                .and_then(|value| resolve(value, "IfcCartesianPointList3D"))
+            {
+                fields.insert((j, "CoordList"));
+            }
+            let rectangle = solid.fields.get("SweptArea")
+                .and_then(|value| resolve(value, "IfcRectangleProfileDef"));
+            if let Some((j, _)) = rectangle {
+                fields.extend([(j, "XDim"), (j, "YDim")]);
+            }
+            for (record, kind) in [
+                (Some(solid), "IfcAxis2Placement3D"),
+                (rectangle.map(|(_, profile)| profile), "IfcAxis2Placement2D"),
+            ] {
+                let Some((_, position)) = record.and_then(|record| record.fields.get("Position"))
+                    .and_then(|value| resolve(value, kind))
+                else {
+                    continue;
+                };
+                if let Some((j, _)) = position.fields.get("Location")
+                    .and_then(|value| resolve(value, "IfcCartesianPoint"))
+                {
+                    fields.insert((j, "Coordinates"));
+                }
+                for name in ["Axis", "RefDirection"] {
+                    if let Some((j, _)) = position.fields.get(name)
+                        .and_then(|value| resolve(value, "IfcDirection"))
+                    {
+                        fields.insert((j, "DirectionRatios"));
+                    }
+                }
+            }
+            continue;
+        }
+        if solid.entity != "IfcExtrudedAreaSolid" {
+            continue;
+        }
         let Some((_, profile)) = solid.fields.get("SweptArea").and_then(|value| {
             resolve(value, "IfcArbitraryClosedProfileDef")
                 .or_else(|| resolve(value, "IfcArbitraryProfileDefWithVoids"))

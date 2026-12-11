@@ -1,10 +1,10 @@
-# Attach an authored IFC Reference extrusion
+# Attach an authored IFC Reference swept-area solid
 
 ## Exporter input
 
 `objects[].reference_swept_solid: {"ref":"author-key"}` references the exact
-authored `IfcExtrudedAreaSolid` or `IfcExtrudedAreaSolidTapered` in
-[`ifc_records`](schema-records.md). The owner
+authored `IfcExtrudedAreaSolid`, `IfcExtrudedAreaSolidTapered`, or supported
+`IfcFixedReferenceSweptAreaSolid` in [`ifc_records`](schema-records.md). The owner
 must be an evaluated Sculta occurrence with an IFC Body and local placement.
 The selector identifies the owner without filtering the scene. Omit the
 field or use `null` to leave the occurrence unchanged.
@@ -56,6 +56,31 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 - [IfcExtrudedAreaSolidTapered](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcExtrudedAreaSolidTapered.htm) requires compatible end and start sections. [IfcTaperedSweptAreaProfiles](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTaperedSweptAreaProfiles.htm) permits this exact same-class pair. Other taper profile combinations remain on the raw record route.
 - The [released shape representation rule](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm) requires `AdvancedSweptSolid` for this taper attachment; it is excluded from `SweptSolid`. The add-on uses the existing Reference context. It does not replace, recalculate, or add a Body, Axis, placement, or member.
 - Rendering behavior varies by receiver. The fixture checks the emitted profile data and the independent world Body separately from the Reference mesh. It does not compute load, strength, or section suitability.
+
+### Fixed-reference rectangular arc
+
+- To attach a curved rectangular reference, supply an exact
+  [IfcFixedReferenceSweptAreaSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFixedReferenceSweptAreaSolid.htm).
+  Its `SweptArea` is an authored `IfcRectangleProfileDef` with `ProfileType: "AREA"`,
+  finite positive dimensions and an optional 2D placement. The solid's 3D
+  placement is also optional.
+- `Directrix` references one `IfcIndexedPolyCurve` with a 3D point list and
+  exactly one typed `IfcArcIndex`. Its three authored indices define an
+  arc in a coordinate plane. Supply a nonzero `FixedReference` along the
+  perpendicular coordinate axis. Either sign and the authored ratio
+  magnitude are retained; the direction is not calculated. The three
+  points must be noncoincident and noncollinear at IFC context precision.
+- Omit or set to null `StartParam` and `EndParam`. Keep `SelfIntersect`
+  omitted, null or false. This native slice is narrower than the released
+  [bounded directrix rule](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDirectrixCurveSweptAreaSolid.htm).
+  Other valid fixed-reference solids remain on the schema-driven record
+  route. This slice does not reinterpret or discard flags, indices,
+  coordinates, profile placement or lengths.
+- The exporter writes the original solid as `Reference/AdvancedSweptSolid`.
+  It keeps the existing Body, Axis, placement, ports, and connections.
+  It does not derive the bend from them or compute air flow, duct sizing
+  or a new Body. The exact linked numeric fields must keep their authored value.
+  Readback of this reference does not certify receiver support for other shapes.
 
 ### Arbitrary closed polygon checks
 

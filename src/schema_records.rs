@@ -668,13 +668,14 @@ pub(crate) fn reject_native_flow_control_overlap(
 pub(crate) enum ReferenceSweep {
     Straight(Id),
     Tapered(Id),
+    FixedReference(Id),
 }
 
 impl ReferenceSweep {
     pub(crate) fn geometry_and_type(self) -> (Id, &'static str) {
         match self {
             Self::Straight(id) => (id, "SweptSolid"),
-            Self::Tapered(id) => (id, "AdvancedSweptSolid"),
+            Self::Tapered(id) | Self::FixedReference(id) => (id, "AdvancedSweptSolid"),
         }
     }
 }
@@ -1159,13 +1160,12 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(())
     }
 
-    fn validate_disk_arc(
+    fn read_indexed_arc_points(
         &self,
         curve: &AuthoredRecord,
         path: &str,
-        outer_radius: f64,
-        project_length: IfcLength,
-    ) -> Result<(), ExportError> {
+        self_intersect_error: &str,
+    ) -> Result<[&'data [Value]; 3], ExportError> {
         let segments_at = format!("{path}.Segments");
         let bad_segments = || {
             invalid(
@@ -1189,7 +1189,7 @@ impl<'data> PreparedRecords<'data, '_> {
         if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
             return Err(invalid(
                 &format!("{path}.SelfIntersect"),
-                "the swept disk Directrix must not self-intersect",
+                self_intersect_error,
             ));
         }
         let (_, point_list) = self.authored_record_reference(
@@ -1204,7 +1204,7 @@ impl<'data> PreparedRecords<'data, '_> {
             .and_then(Value::as_array)
             .ok_or_else(|| invalid(&coords_at, "expected authored 3D coordinates"))?;
 
-        let mut points = [[0.0; 3]; 3];
+        let mut points = [&[][..]; 3];
         for (i, (point, index)) in points.iter_mut().zip(indices).enumerate() {
             let point_index = index
                 .as_u64()
@@ -1227,13 +1227,30 @@ impl<'data> PreparedRecords<'data, '_> {
                 .as_array()
                 .filter(|values| values.len() == 3)
                 .ok_or_else(bad_point)?;
-            for (slot, value) in point.iter_mut().zip(values) {
-                *slot = value
-                    .as_f64()
-                    .filter(|x| x.is_finite())
-                    .ok_or_else(bad_point)?;
+            if values.iter().any(|value| {
+                value.as_f64().is_none_or(|value| !value.is_finite())
+            }) {
+                return Err(bad_point());
             }
+            *point = values;
         }
+        Ok(points)
+    }
+
+    fn validate_disk_arc(
+        &self,
+        curve: &AuthoredRecord,
+        path: &str,
+        outer_radius: f64,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
+        let points = self.read_indexed_arc_points(
+            curve,
+            path,
+            "the swept disk Directrix must not self-intersect",
+        )?;
+        let points = Self::arc_xyz(points);
+        let segments_at = format!("{path}.Segments");
         let metres = project_length.metres();
         let arc = CircularArcGeometry::at_context_precision(points.each_ref().map(|p| p.as_slice()), metres)
             .ok_or_else(|| invalid(&segments_at, "IfcArcIndex has coincident or collinear points within IFC context precision (1e-8 m)"))?;
@@ -1244,6 +1261,12 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         Ok(())
+    }
+
+    fn arc_xyz(points: [&[Value]; 3]) -> [[f64; 3]; 3] {
+        points.map(|point| {
+            std::array::from_fn(|i| point[i].as_f64().expect("finite authored arc coordinate"))
+        })
     }
 
     /// Validate and reuse the exact authored planar item; never build a
@@ -1295,7 +1318,7 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|sweep| sweep.geometry_and_type().0)
     }
 
-    /// Validate one authored Reference extrusion item and its typed profile
+    /// Validate one authored Reference swept-area item and its typed profile
     /// graph. The original reservations and project-unit values stay unchanged;
     /// an explicitly authored material profile can reuse the same profile ID.
     pub(crate) fn reference_swept_solid_in_units(
@@ -1306,13 +1329,18 @@ impl<'data> PreparedRecords<'data, '_> {
     ) -> Result<ReferenceSweep, ExportError> {
         let (id, solid) = self.exact_authored_record_for_classes(
             key,
-            &["IfcExtrudedAreaSolid", "IfcExtrudedAreaSolidTapered"],
+            &[
+                "IfcExtrudedAreaSolid",
+                "IfcExtrudedAreaSolidTapered",
+                "IfcFixedReferenceSweptAreaSolid",
+            ],
             path,
         )?;
         let tapered = solid.entity == "IfcExtrudedAreaSolidTapered";
+        let fixed_reference = solid.entity == "IfcFixedReferenceSweptAreaSolid";
         let profile_at = format!("{path}.SweptArea");
         let profile_key = authored_ref_key(solid.fields.get("SweptArea"), &profile_at)?;
-        let start_classes: &[&str] = if tapered {
+        let start_classes: &[&str] = if tapered || fixed_reference {
             &["IfcRectangleProfileDef"]
         } else {
             &[
@@ -1401,6 +1429,13 @@ impl<'data> PreparedRecords<'data, '_> {
         if let Some(position) = supplied_field(profile, "Position") {
             self.profile_position(position, &format!("{profile_at}.Position"))?;
         }
+        if fixed_reference {
+            self.validate_fixed_reference_sweep(solid, path, length_unit)?;
+            if let Some(position) = supplied_field(solid, "Position") {
+                self.solid_position(position, &format!("{path}.Position"))?;
+            }
+            return Ok(ReferenceSweep::FixedReference(id));
+        }
         if tapered {
             // The released IfcTaperedSweptAreaProfiles rule permits equal
             // concrete parameterized profile classes. This attachment covers
@@ -1439,6 +1474,69 @@ impl<'data> PreparedRecords<'data, '_> {
         } else {
             ReferenceSweep::Straight(id)
         })
+    }
+
+    fn validate_fixed_reference_sweep(
+        &self,
+        solid: &AuthoredRecord,
+        path: &str,
+        length: IfcLength,
+    ) -> Result<(), ExportError> {
+        for trim in ["StartParam", "EndParam"] {
+            if supplied_field(solid, trim).is_some() {
+                return Err(invalid(
+                    &format!("{path}.{trim}"),
+                    "explicit trims are outside the fixed-reference sweep attachment",
+                ));
+            }
+        }
+        let direction_at = format!("{path}.FixedReference");
+        let direction =
+            self.authored_direction::<3>(solid.fields.get("FixedReference"), &direction_at)?;
+        let axis = direction.iter().position(|ratio| !ratio.is_zero())
+            .expect("validated nonzero authored direction");
+        if direction.iter().enumerate().any(|(i, ratio)| i != axis && !ratio.is_zero()) {
+            return Err(invalid(
+                &direction_at,
+                "this attachment requires a fixed reference along one coordinate axis",
+            ));
+        }
+        let directrix_at = format!("{path}.Directrix");
+        let (_, curve) = self.authored_record_reference(
+            solid.fields.get("Directrix"),
+            "IfcIndexedPolyCurve",
+            &directrix_at,
+        )?;
+        let points = self.read_indexed_arc_points(
+            curve,
+            &directrix_at,
+            "the fixed-reference Directrix must not self-intersect",
+        )?;
+        let [Some(a), Some(b), Some(c)] = points.map(|point| {
+            point[axis].as_number().and_then(ScaledRatio::from_number)
+        }) else {
+            return Err(invalid(&directrix_at, "expected exact finite coordinates"));
+        };
+        // One coordinate is constant, and the supplied direction is along
+        // that axis: the direction cannot be tangent anywhere on the arc.
+        if a != b || b != c {
+            return Err(invalid(
+                &direction_at,
+                "this attachment requires an arc in the perpendicular coordinate plane",
+            ));
+        }
+        let xyz = Self::arc_xyz(points);
+        CircularArcGeometry::at_context_precision(
+            xyz.each_ref().map(|p| p.as_slice()),
+            length.metres(),
+        )
+        .ok_or_else(|| {
+            invalid(
+                &format!("{directrix_at}.Segments"),
+                "IfcArcIndex has coincident or collinear points within IFC context precision (1e-8 m)",
+            )
+        })?;
+        Ok(())
     }
 
     fn validate_voided_profile(
