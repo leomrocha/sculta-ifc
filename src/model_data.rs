@@ -4018,6 +4018,7 @@ impl ModelData {
                     "IfcAirTerminalType",
                     "IfcTankType",
                     "IfcPipeFittingType",
+                    "IfcElementAssemblyType",
                 ];
                 if !supported
                     .iter()
