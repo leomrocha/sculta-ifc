@@ -669,12 +669,13 @@ pub(crate) enum ReferenceSweep {
     Straight(Id),
     Tapered(Id),
     FixedReference(Id),
+    Revolved(Id),
 }
 
 impl ReferenceSweep {
     pub(crate) fn geometry_and_type(self) -> (Id, &'static str) {
         match self {
-            Self::Straight(id) => (id, "SweptSolid"),
+            Self::Straight(id) | Self::Revolved(id) => (id, "SweptSolid"),
             Self::Tapered(id) | Self::FixedReference(id) => (id, "AdvancedSweptSolid"),
         }
     }
@@ -1370,14 +1371,16 @@ impl<'data> PreparedRecords<'data, '_> {
                 "IfcExtrudedAreaSolid",
                 "IfcExtrudedAreaSolidTapered",
                 "IfcFixedReferenceSweptAreaSolid",
+                "IfcRevolvedAreaSolid",
             ],
             path,
         )?;
         let tapered = solid.entity == "IfcExtrudedAreaSolidTapered";
         let fixed_reference = solid.entity == "IfcFixedReferenceSweptAreaSolid";
+        let revolved = solid.entity == "IfcRevolvedAreaSolid";
         let profile_at = format!("{path}.SweptArea");
         let profile_key = authored_ref_key(solid.fields.get("SweptArea"), &profile_at)?;
-        let start_classes: &[&str] = if tapered || fixed_reference {
+        let start_classes: &[&str] = if tapered || fixed_reference || revolved {
             &["IfcRectangleProfileDef"]
         } else {
             &[
@@ -1466,6 +1469,13 @@ impl<'data> PreparedRecords<'data, '_> {
         if let Some(position) = supplied_field(profile, "Position") {
             self.authored_axis2_placement_2d(position, &format!("{profile_at}.Position"))?;
         }
+        if revolved {
+            self.validate_revolved_rectangle(solid, profile, path, &profile_at)?;
+            if let Some(position) = supplied_field(solid, "Position") {
+                self.solid_position(position, &format!("{path}.Position"))?;
+            }
+            return Ok(ReferenceSweep::Revolved(id));
+        }
         if fixed_reference {
             self.validate_fixed_reference_sweep(solid, path, length_unit)?;
             if let Some(position) = supplied_field(solid, "Position") {
@@ -1511,6 +1521,107 @@ impl<'data> PreparedRecords<'data, '_> {
         } else {
             ReferenceSweep::Straight(id)
         })
+    }
+
+    fn validate_revolved_rectangle(
+        &self,
+        solid: &AuthoredRecord,
+        profile: &AuthoredRecord,
+        path: &str,
+        profile_at: &str,
+    ) -> Result<(), ExportError> {
+        let angle_at = format!("{path}.Angle");
+        if !solid
+            .fields
+            .get("Angle")
+            .and_then(Value::as_f64)
+            .is_some_and(|angle| angle > 0.0 && angle < std::f64::consts::TAU)
+        {
+            return Err(invalid(
+                &angle_at,
+                "this partial IfcRevolvedAreaSolid attachment requires 0 < Angle < 2π radians",
+            ));
+        }
+        let axis_at = format!("{path}.Axis");
+        let (_, axis) = self.authored_record_reference(
+            solid.fields.get("Axis"),
+            "IfcAxis1Placement",
+            &axis_at,
+        )?;
+        let location_at = format!("{axis_at}.Location");
+        let location = self.authored_point_coordinates(
+            axis.fields.get("Location"),
+            &location_at,
+            PointDimension::Three,
+        )?;
+        if !location[2]
+            .as_number()
+            .and_then(ScaledRatio::from_number)
+            .is_some_and(ScaledRatio::is_zero)
+        {
+            return Err(invalid(
+                &location_at,
+                "IfcRevolvedAreaSolid.AxisStartInXY requires zero local Z",
+            ));
+        }
+        let direction_at = format!("{axis_at}.Axis");
+        let axis_dir = axis.fields.get("Axis");
+        let direction = self.authored_direction::<3>(axis_dir, &direction_at)?;
+        if !direction[2].is_zero() {
+            return Err(invalid(
+                &direction_at,
+                "IfcRevolvedAreaSolid.AxisDirectionInXY requires zero local Z",
+            ));
+        }
+        // The directions have already been checked exactly and dimensionally.
+        // Normalize only for the rectangle-interior test, never for STEP.
+        let xy = |point: &[Value]| [point[0].as_f64().unwrap(), point[1].as_f64().unwrap()];
+        let direction_xy = |reference: Option<&Value>, at: &str| {
+            let (_, record) = self.authored_record_reference(reference, "IfcDirection", at)?;
+            let [x, y] = xy(record.fields["DirectionRatios"].as_array().unwrap());
+            let m = x.abs().max(y.abs());
+            let [x, y] = [x / m, y / m];
+            let length = x.hypot(y);
+            Ok::<_, ExportError>([x / length, y / length])
+        };
+        let [dx, dy] = direction_xy(axis_dir, &direction_at)?;
+        let mut center = [0.0, 0.0];
+        let mut section_x = [1.0, 0.0];
+        if let Some(position) = supplied_field(profile, "Position") {
+            let at = format!("{profile_at}.Position");
+            let (_, position) =
+                self.authored_record_reference(Some(position), "IfcAxis2Placement2D", &at)?;
+            center = xy(self.authored_point_coordinates(
+                position.fields.get("Location"),
+                &format!("{at}.Location"),
+                PointDimension::Two,
+            )?);
+            if let Some(direction) = supplied_field(position, "RefDirection") {
+                section_x = direction_xy(Some(direction), &format!("{at}.RefDirection"))?;
+            }
+        }
+        let [ax, ay] = xy(location);
+        let width = positive_length(profile, "XDim", profile_at)?.as_f64().unwrap();
+        let height = positive_length(profile, "YDim", profile_at)?.as_f64().unwrap();
+        // Compare signed distance to the rectangle's extent along the
+        // revolution axis normal. A boundary touch is not an interior crossing.
+        let delta = [center[0] - ax, center[1] - ay];
+        let distance = (-dy * delta[0] + dx * delta[1]).abs();
+        let half_extent = (width * 0.5) * (-dy * section_x[0] + dx * section_x[1]).abs()
+            + (height * 0.5) * (dy * section_x[1] + dx * section_x[0]).abs();
+        if !distance.is_finite() || !half_extent.is_finite() || half_extent == 0.0 {
+            return Err(invalid(
+                &axis_at,
+                "rectangle and axis exceed the finite native intersection check",
+            ));
+        }
+        if distance < half_extent {
+            return Err(invalid(
+                &axis_at,
+                "IfcRevolvedAreaSolid rotation axis intersects the rectangle interior",
+            ));
+        }
+        Ok(())
     }
 
     fn validate_fixed_reference_sweep(

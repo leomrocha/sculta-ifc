@@ -1803,18 +1803,36 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         let Some((solid_index, solid)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue;
         };
-        if solid.entity == "IfcFixedReferenceSweptAreaSolid" {
-            if let Some((j, _)) = solid.fields.get("FixedReference")
-                .and_then(|value| resolve(value, "IfcDirection"))
-            {
-                fields.insert((j, "DirectionRatios"));
-            }
-            if let Some((j, _)) = solid.fields.get("Directrix")
-                .and_then(|value| resolve(value, "IfcIndexedPolyCurve"))
-                .and_then(|(_, curve)| curve.fields.get("Points"))
-                .and_then(|value| resolve(value, "IfcCartesianPointList3D"))
-            {
-                fields.insert((j, "CoordList"));
+        if matches!(solid.entity.as_str(), "IfcFixedReferenceSweptAreaSolid" | "IfcRevolvedAreaSolid") {
+            if solid.entity == "IfcRevolvedAreaSolid" {
+                fields.insert((solid_index, "Angle"));
+                if let Some((_, axis)) = solid.fields.get("Axis")
+                    .and_then(|value| resolve(value, "IfcAxis1Placement"))
+                {
+                    if let Some((j, _)) = axis.fields.get("Location")
+                        .and_then(|value| resolve(value, "IfcCartesianPoint"))
+                    {
+                        fields.insert((j, "Coordinates"));
+                    }
+                    if let Some((j, _)) = axis.fields.get("Axis")
+                        .and_then(|value| resolve(value, "IfcDirection"))
+                    {
+                        fields.insert((j, "DirectionRatios"));
+                    }
+                }
+            } else {
+                if let Some((j, _)) = solid.fields.get("FixedReference")
+                    .and_then(|value| resolve(value, "IfcDirection"))
+                {
+                    fields.insert((j, "DirectionRatios"));
+                }
+                if let Some((j, _)) = solid.fields.get("Directrix")
+                    .and_then(|value| resolve(value, "IfcIndexedPolyCurve"))
+                    .and_then(|(_, curve)| curve.fields.get("Points"))
+                    .and_then(|value| resolve(value, "IfcCartesianPointList3D"))
+                {
+                    fields.insert((j, "CoordList"));
+                }
             }
             let rectangle = solid.fields.get("SweptArea")
                 .and_then(|value| resolve(value, "IfcRectangleProfileDef"));

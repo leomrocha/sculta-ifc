@@ -14,6 +14,27 @@ input shape. This feature does not define a metadata-writing command,
 editor workflow, or automatic agent discovery. Verification uses
 programmatically generated synthetic fixtures.
 
+
+## Authored revolved reference solid
+
+An existing occurrence with a Body and placement can use
+`reference_swept_solid: {"ref":"<authored solid key>"}` to attach a partial
+[`IfcRevolvedAreaSolid`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRevolvedAreaSolid.htm)
+as a separate `Reference/SweptSolid`. This authoring path covers
+`IfcRectangleProfileDef` with `ProfileType: "AREA"`, an explicit
+`IfcAxis1Placement` with 3D Cartesian origin and 3D nonzero direction in
+the solid-local XY plane, and a supplied `Angle` strictly between zero
+and one complete rotation. The axis must not intersect the rectangle
+interior. This intersection check uses finite binary floating-point geometry;
+it does not certify near-boundary topology at machine precision. Optional
+profile and solid placements are copied when supplied.
+The authored lengths use IFC project length units and `Angle` uses project
+radians. The native attachment adds the explicit RADIAN project unit via
+the existing unit writer; it does not convert the angle or unitless ratios
+or add a duplicate unit. An unattached raw record does not change project
+units. The Body, Axis, placement, ports and systems are not regenerated.
+None of these checks determines the design or fit of a duct bend.
+
 ## Fields and units
 
 | Record | Accepted input |

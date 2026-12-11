@@ -120,6 +120,21 @@ fn has_attached_profile_slope(meta: &ModelData) -> bool {
             .any(|index| carries_slope(&meta.ifc_records[index]))
 }
 
+fn has_attached_revolved_angle(meta: &ModelData) -> bool {
+    let attached = meta
+        .objects
+        .iter()
+        .filter_map(|object| object.reference_swept_solid.as_ref())
+        .map(|sweep| sweep.r#ref.as_str())
+        .collect::<BTreeSet<_>>();
+    !attached.is_empty()
+        && meta.ifc_records.iter().any(|record| {
+            record.entity == "IfcRevolvedAreaSolid"
+                && record.key.as_deref().is_some_and(|key| attached.contains(key))
+                && record.fields.get("Angle").is_some_and(|angle| angle.is_number())
+        })
+}
+
 pub(crate) fn context_with(
     out: &mut Writer,
     ids: &mut Ids,
@@ -197,7 +212,11 @@ pub(crate) fn context_with(
         .curve_representations
         .iter()
         .any(crate::CurveData::needs_plane_angle_unit);
-    if bend_angle || trim_angle || has_attached_profile_slope(meta) {
+    if bend_angle
+        || trim_angle
+        || has_attached_profile_slope(meta)
+        || has_attached_revolved_angle(meta)
+    {
         assignment.push(out.entity("IFCSIUNIT", "*,.PLANEANGLEUNIT.,$,.RADIAN."));
     }
     let units = out.entity("IFCUNITASSIGNMENT", list(&assignment));
