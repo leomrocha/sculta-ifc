@@ -1,0 +1,19 @@
+units("m")
+slider = box(2, 1, 0.1)
+spare = box(1, 1, 0.1) | move(3, 0, 0)
+# sculta-ifc:begin v1
+# {
+#   "objects":[{"select":{"kind":"part","name":"slider"},"id":"0000000000000000000010","ifc_class":"IfcSlab"}],
+#   "types":[{"id":"0000000000000000000030","name":"Slider type","ifc_class":"IfcSlabType","predefined_type":"FLOOR","occurrence_ids":["0000000000000000000010"]}],
+#   "property_sets":[{
+#     "id":"0000000000000000000100","relationship_id":"0000000000000000000101",
+#     "name":"Pset_ElementKinematics","object_ids":["0000000000000000000010","0000000000000000000030"],
+#     "properties":[{
+#       "kind":"table","name":"LinearPath","specification":"Measured movement",
+#       "defining_values":[{"type":"time","value":0},{"type":"time","value":2},{"type":"time","value":5}],
+#       "defined_values":[{"type":"length","value":0},{"type":"length","value":240},{"type":"length","value":240}],
+#       "expression":" x(t) = driver's log ","defining_unit":"s","defined_unit":"mm","curve_interpolation":"LINEAR"
+#     }]
+#   }]
+# }
+# sculta-ifc:end

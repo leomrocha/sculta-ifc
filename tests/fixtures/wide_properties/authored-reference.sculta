@@ -1,0 +1,27 @@
+units("m")
+plate = box(2, 1, 0.1)
+spare = box(1, 1, 0.1) | move(3, 0, 0)
+# sculta-ifc:begin v1
+# {
+#   "objects":[{"select":{"kind":"part","name":"plate"},"id":"0000000000000000000010","ifc_class":"IfcSlab"}],
+#   "types":[{"id":"0000000000000000000030","name":"Plate type","ifc_class":"IfcSlabType","predefined_type":"FLOOR","occurrence_ids":["0000000000000000000010"]}],
+#   "property_sets":[
+#     {"id":"0000000000000000000100","relationship_id":"0000000000000000000101","name":"Pset_PrecastConcreteElementGeneral","object_ids":["0000000000000000000010"],"properties":[
+#       {"kind":"reference","name":"SupportDuringTransportDocReference","usage_name":" Owner's copy ","property_reference":{"ref":"transport-doc"}}
+#     ]},
+#     {"id":"0000000000000000000110","name":"SharedResourceNotes","object_ids":["0000000000000000000010"],"properties":[
+#       {"kind":"complex","name":"NestedReferences","usage_name":"Transport", "properties":[
+#         {"kind":"reference","name":"SharedManual","specification":"Same authored document","property_reference":{"ref":"transport-doc"}}
+#       ]}
+#     ]},
+#     {"id":"0000000000000000000120","name":"TypeResourceNotes","object_ids":["0000000000000000000030"],"properties":[
+#       {"kind":"reference","name":"MaterialWitness","property_reference":{"ref":"sample-material"}}
+#     ]}
+#   ],
+#   "ifc_records":[
+#     {"entity":"IfcRelAssociatesDocument","fields":{"GlobalId":"0000000000000000000200","RelatedObjects":[{"ref":"0000000000000000000010"}],"RelatingDocument":{"ref":"transport-doc"}}},
+#     {"key":"transport-doc","entity":"IfcDocumentReference","fields":{"Location":"manuals/transport-support.pdf","Identification":"SUPPORT-001","Name":"Transport support"}},
+#     {"key":"sample-material","entity":"IfcMaterial","fields":{"Name":"Witness material"}}
+#   ]
+# }
+# sculta-ifc:end

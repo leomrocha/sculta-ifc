@@ -1,0 +1,43 @@
+units("mm")
+slab = box(3000, 2000, 200)
+unannotated = box(100, 100, 100)
+# sculta-ifc:begin v1
+# {
+#   "objects": [
+#     {"id":"0000000000000000000010","ifc_class":"IfcSlab","select":{"kind":"part","name":"slab"}}
+#   ],
+#   "types": [
+#     {"id":"0000000000000000000020","ifc_class":"IfcSlabType","predefined_type":"FLOOR","name":"Floor slab"}
+#   ],
+#   "quantities": [
+#     {
+#       "id":"0000000000000000000030",
+#       "relationship_id":"0000000000000000000031",
+#       "name":"Qto_SlabBaseQuantities",
+#       "method_of_measurement":"  Bilan de l'été  ",
+#       "object_ids":["0000000000000000000010","0000000000000000000020"],
+#       "quantities":[
+#         {"name":"Width","kind":"length","value":200,"formula":"width is l'épaisseur"},
+#         {"name":"NetArea","kind":"area","value":6000000,"formula":"6 / 0"},
+#         {"name":"NetVolume","kind":"volume","value":1200000000}
+#       ]
+#     },
+#     {
+#       "id":"0000000000000000000040",
+#       "name":"SlabTrialMeasurements",
+#       "method_of_measurement":null,
+#       "object_ids":["0000000000000000000020"],
+#       "quantities":[
+#         {"name":"TrialWidth","kind":"length","value":150,"unit":"mm","formula":"literal: x\\y"},
+#         {"name":"TrialArea","kind":"area","value":250,"unit":"mm^2","formula":""},
+#         {"name":"TrialVolume","kind":"volume","value":180,"unit":"mm^3","formula":"   "},
+#         {"name":"PanelCount","kind":"count","value":7,"formula":"count / 0"},
+#         {"name":"FixtureMass","kind":"weight","value":8.5,"unit":"kg","formula":"  author estimate  "},
+#         {"name":"TrialDuration","kind":"time","value":2.5,"unit":"s","formula":"t_start - t_end"},
+#         {"name":"ScoreDelta","kind":"number","value":-2.25,"formula":"the literal is not a number"},
+#         {"name":"UnsetTrialFormula","kind":"number","value":0,"formula":null}
+#       ]
+#     }
+#   ]
+# }
+# sculta-ifc:end

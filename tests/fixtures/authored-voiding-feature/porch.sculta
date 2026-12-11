@@ -1,0 +1,127 @@
+units("m")
+beam=box(4,.5,.5,z0=0) | move(2,1,2.5)
+column=box(.25,.25,2.5,z0=0) | move(.5,1,0)
+notch=box(1,.75,.5,z0=0) | move(2,1,2.75)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0N00000000000000000001",
+#     "name": "Synthetic porch notch"
+#   },
+#   "objects": [
+#     {
+#       "id": "0N00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Porch fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0N00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0N00000000000000000004",
+#       "ifc_class": "IfcBeam",
+#       "name": "Authored beam",
+#       "select": {
+#         "kind": "part",
+#         "name": "beam"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           2.5
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0N00000000000000000006",
+#       "ifc_class": "IfcColumn",
+#       "name": "Unchanged column",
+#       "select": {
+#         "kind": "part",
+#         "name": "column"
+#       },
+#       "placement": {
+#         "origin": [
+#           0.5,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0N00000000000000000005",
+#       "ifc_class": "IfcVoidingFeature",
+#       "name": "Authored beam notch",
+#       "predefined_type": "NOTCH",
+#       "select": {
+#         "kind": "part",
+#         "name": "notch"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           2.75
+#         ],
+#         "rotation_deg": 0
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0N00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0N00000000000000000001",
+#       "related_ids": [
+#         "0N00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0N00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0N00000000000000000002",
+#       "related_ids": [
+#         "0N00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0N00000000000000000017",
+#       "kind": "contains",
+#       "relating_id": "0N00000000000000000003",
+#       "related_ids": [
+#         "0N00000000000000000004",
+#         "0N00000000000000000006"
+#       ]
+#     }
+#   ],
+#   "openings": [
+#     {
+#       "id": "0N00000000000000000005",
+#       "host_id": "0N00000000000000000004",
+#       "mode": "BODY",
+#       "voids_id": "0N00000000000000000020"
+#     }
+#   ]
+# }
+# sculta-ifc:end

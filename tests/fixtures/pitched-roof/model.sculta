@@ -1,0 +1,459 @@
+# Synthetic gable roof, eave, and skylight. Lengths are metres.
+# Plan envelope X=[0,6], Y=[0,5]. The authored roof eaves extend beyond it.
+units("m")
+west_panel=box(4.375,5.75,0.1875,z0=0)|move(2.1875,0,0)|rot(0,-36.86989764584402,0)|move(-0.5,2.5,3)
+east_panel=box(4.375,5.75,0.1875,z0=0)|move(2.1875,0,0)|rot(0,36.86989764584402,0)|move(3,2.5,5.625)
+eave_cover=box(0.125,5.75,0.125,z0=0)|move(-0.5625,2.5,2.875)
+skylight_hole=box(0.875,0.75,0.5,z0=0)|move(2.5,0.5,-0.125)|rot(0,-36.86989764584402,0)|move(-0.5,2.5,3)
+skylight=box(0.875,0.75,0.0625,z0=0)|move(2.5,0.5,0.125)|rot(0,-36.86989764584402,0)|move(-0.5,2.5,3)
+attic_marker=box(6,5,0.25,z0=0)|move(3,2.5,2.75)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0r00000000000000000001",
+#     "name": "Pitched roof and skylight export fixture"
+#   },
+#   "objects": [
+#     {
+#       "id": "0r00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Test building",
+#       "placement": {
+#         "origin": [
+#           18,
+#           12,
+#           0
+#         ],
+#         "rotation_deg": -90
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Roof storey",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           2.75
+#         ],
+#         "rotation_deg": 90
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000004",
+#       "ifc_class": "IfcRoof",
+#       "name": "Assembled gable roof",
+#       "predefined_type": "GABLE_ROOF",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           3
+#         ],
+#         "rotation_deg": -90
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000005",
+#       "ifc_class": "IfcSlab",
+#       "name": "West pitched roof slab",
+#       "predefined_type": "ROOF",
+#       "placement": {
+#         "origin": [
+#           -0.5,
+#           2.5,
+#           3
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "west-sweep"
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "west_panel"
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000006",
+#       "ifc_class": "IfcSlab",
+#       "name": "East pitched roof slab",
+#       "predefined_type": "ROOF",
+#       "placement": {
+#         "origin": [
+#           3,
+#           2.5,
+#           5.625
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "east-sweep"
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "east_panel"
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000007",
+#       "ifc_class": "IfcCovering",
+#       "name": "West eave fascia",
+#       "predefined_type": "ROOFING",
+#       "placement": {
+#         "origin": [
+#           -0.625,
+#           -0.375,
+#           2.875
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "eave_cover"
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000008",
+#       "ifc_class": "IfcOpeningElement",
+#       "name": "Skylight opening",
+#       "predefined_type": "OPENING",
+#       "select": {
+#         "kind": "part",
+#         "name": "skylight_hole"
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000009",
+#       "ifc_class": "IfcWindow",
+#       "name": "West skylight",
+#       "predefined_type": "SKYLIGHT",
+#       "overall_width": 0.75,
+#       "overall_height": 0.875,
+#       "select": {
+#         "kind": "part",
+#         "name": "skylight"
+#       }
+#     },
+#     {
+#       "id": "0r00000000000000000010",
+#       "ifc_class": "IfcSpace",
+#       "name": "Attic geometry marker",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           2.75
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "attic_marker"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0r00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0r00000000000000000001",
+#       "related_ids": [
+#         "0r00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0r00000000000000000022",
+#       "kind": "aggregates",
+#       "relating_id": "0r00000000000000000002",
+#       "related_ids": [
+#         "0r00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0r00000000000000000023",
+#       "kind": "aggregates",
+#       "relating_id": "0r00000000000000000003",
+#       "related_ids": [
+#         "0r00000000000000000010"
+#       ]
+#     },
+#     {
+#       "id": "0r00000000000000000024",
+#       "kind": "contains",
+#       "relating_id": "0r00000000000000000003",
+#       "related_ids": [
+#         "0r00000000000000000004",
+#         "0r00000000000000000009"
+#       ]
+#     },
+#     {
+#       "id": "0r00000000000000000025",
+#       "kind": "aggregates",
+#       "relating_id": "0r00000000000000000004",
+#       "related_ids": [
+#         "0r00000000000000000005",
+#         "0r00000000000000000006",
+#         "0r00000000000000000007"
+#       ]
+#     }
+#   ],
+#   "openings": [
+#     {
+#       "id": "0r00000000000000000008",
+#       "host_id": "0r00000000000000000005",
+#       "mode": "BODY",
+#       "voids_id": "0r00000000000000000026",
+#       "filling": {
+#         "id": "0r00000000000000000009",
+#         "fills_id": "0r00000000000000000027"
+#       }
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "plane-origin",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "up",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcAxis2Placement3D",
+#       "key": "west-frame",
+#       "fields": {
+#         "Location": {
+#           "ref": "plane-origin"
+#         },
+#         "Axis": {
+#           "ref": "west-z"
+#         },
+#         "RefDirection": {
+#           "ref": "west-x"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcAxis2Placement3D",
+#       "key": "east-frame",
+#       "fields": {
+#         "Location": {
+#           "ref": "plane-origin"
+#         },
+#         "Axis": {
+#           "ref": "east-z"
+#         },
+#         "RefDirection": {
+#           "ref": "east-x"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "west-z",
+#       "fields": {
+#         "DirectionRatios": [
+#           -0.6,
+#           0,
+#           0.8
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "west-x",
+#       "fields": {
+#         "DirectionRatios": [
+#           0.8,
+#           0,
+#           0.6
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "east-z",
+#       "fields": {
+#         "DirectionRatios": [
+#           0.6,
+#           0,
+#           0.8
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "east-x",
+#       "fields": {
+#         "DirectionRatios": [
+#           0.8,
+#           0,
+#           -0.6
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "key": "west-sweep",
+#       "fields": {
+#         "Position": {
+#           "ref": "west-frame"
+#         },
+#         "SweptArea": {
+#           "ref": "panel"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "up"
+#         },
+#         "Depth": 0.1875
+#       }
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "key": "east-sweep",
+#       "fields": {
+#         "Position": {
+#           "ref": "east-frame"
+#         },
+#         "SweptArea": {
+#           "ref": "panel"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "up"
+#         },
+#         "Depth": 0.1875
+#       }
+#     },
+#     {
+#       "entity": "IfcArbitraryClosedProfileDef",
+#       "key": "panel",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "ProfileName": "Roof panel XY",
+#         "OuterCurve": {
+#           "ref": "panel-perimeter"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "perimeter-p0",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           -2.875
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "perimeter-p1",
+#       "fields": {
+#         "Coordinates": [
+#           4.375,
+#           -2.875
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "perimeter-p2",
+#       "fields": {
+#         "Coordinates": [
+#           4.375,
+#           2.875
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "perimeter-p3",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           2.875
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcPolyline",
+#       "key": "panel-perimeter",
+#       "fields": {
+#         "Points": [
+#           {
+#             "ref": "perimeter-p0"
+#           },
+#           {
+#             "ref": "perimeter-p1"
+#           },
+#           {
+#             "ref": "perimeter-p2"
+#           },
+#           {
+#             "ref": "perimeter-p3"
+#           },
+#           {
+#             "ref": "perimeter-p0"
+#           }
+#         ]
+#       }
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "layer-inner",
+#       "name": "Synthetic Layer A"
+#     },
+#     {
+#       "key": "layer-outer",
+#       "name": "Synthetic Layer B"
+#     }
+#   ],
+#   "layer_assignments": [
+#     {
+#       "element_id": "0r00000000000000000005",
+#       "name": "Authored thickness layers",
+#       "layers": [
+#         {
+#           "thickness": 0.125,
+#           "material_key": "layer-inner"
+#         },
+#         {
+#           "thickness": 0.0625,
+#           "material_key": "layer-outer"
+#         }
+#       ]
+#     },
+#     {
+#       "element_id": "0r00000000000000000006",
+#       "name": "Authored thickness layers",
+#       "layers": [
+#         {
+#           "thickness": 0.125,
+#           "material_key": "layer-inner"
+#         },
+#         {
+#           "thickness": 0.0625,
+#           "material_key": "layer-outer"
+#         }
+#       ]
+#     }
+#   ]
+# }
+# sculta-ifc:end

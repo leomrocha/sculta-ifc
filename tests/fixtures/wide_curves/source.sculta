@@ -1,0 +1,48 @@
+units("ft")
+with_body = box(8,5,3)
+untagged = box(2,2,2) | move(12,0,0)
+# sculta-ifc:begin v1
+# {
+#   "objects": [
+#     {"select":{"kind":"part","name":"with_body"},"id":"0000000000000000000101","ifc_class":"IfcBuildingElementProxy"},
+#     {"name":"Curve-only authored object","id":"0000000000000000000102","ifc_class":"IfcBuildingElementProxy"}
+#   ],
+#   "curve_representations": [
+#     {
+#       "element_id":"0000000000000000000101",
+#       "identifier":"Axis",
+#       "curves":[{
+#         "kind":"IfcIndexedPolyCurve",
+#         "points":[[0,0],[4,0],[5,1],[4,2],[0,2]],
+#         "segments":[
+#           {"kind":"IfcLineIndex","indices":[1,2]},
+#           {"kind":"IfcArcIndex","indices":[2,3,4]},
+#           {"kind":"IfcLineIndex","indices":[4,5]}
+#         ],
+#         "self_intersect":false
+#       }]
+#     },
+#     {
+#       "element_id":"0000000000000000000101",
+#       "identifier":"FootPrint",
+#       "curves":[
+#         {"kind":"IfcCircle","center":[1,1],"radius":0.75,"ref_direction":[0,1]},
+#         {"kind":"IfcPolyline","points":[[-4,-2.5],[4,-2.5],[4,2.5],[-4,2.5],[-4,-2.5]]}
+#       ]
+#     },
+#     {
+#       "element_id":"0000000000000000000101",
+#       "identifier":"Reference",
+#       "curves":[
+#         {"kind":"IfcEllipse","center":[0,0,2],"semi_axis1":4,"semi_axis2":2,"axis":[0,1,1],"ref_direction":[1,0,0]},
+#         {"kind":"IfcIndexedPolyCurve","points":[[0,0,0],[1,1,1],[2,1,2]]}
+#       ]
+#     },
+#     {
+#       "element_id":"0000000000000000000102",
+#       "identifier":"Reference",
+#       "curves":[{"kind":"IfcPolyline","points":[[0,0,0],[1,2,3]]}]
+#     }
+#   ]
+# }
+# sculta-ifc:end

@@ -1,0 +1,158 @@
+units("m")
+facade=box(2,.25,2.5,z0=0) | move(2,1,.125)
+coping=box(2,.375,.125,z0=0) | move(2,1,2.625)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0X00000000000000000001",
+#     "name": "Synthetic facade layer offsets"
+#   },
+#   "objects": [
+#     {
+#       "id": "0X00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House envelope test",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Entry floor",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000004",
+#       "ifc_class": "IfcWall",
+#       "name": "Authored layered facade",
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           0.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "facade"
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000005",
+#       "ifc_class": "IfcSlab",
+#       "name": "Independent coping surface",
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           2.625
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "coping"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0X00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0X00000000000000000001",
+#       "related_ids": [
+#         "0X00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0X00000000000000000002",
+#       "related_ids": [
+#         "0X00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000017",
+#       "kind": "contains",
+#       "relating_id": "0X00000000000000000003",
+#       "related_ids": [
+#         "0X00000000000000000004",
+#         "0X00000000000000000005"
+#       ]
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "clad",
+#       "name": "Authored cladding"
+#     },
+#     {
+#       "key": "core",
+#       "name": "Authored core"
+#     }
+#   ],
+#   "layer_assignments": [
+#     {
+#       "element_id": "0X00000000000000000004",
+#       "association_id": "0X00000000000000000020",
+#       "name": "Wall assembly sequence",
+#       "axis": "AXIS2",
+#       "sense": "POSITIVE",
+#       "offset": -0.125,
+#       "wall_axis": [
+#         -1,
+#         1
+#       ],
+#       "layers": [
+#         {
+#           "name": "External cladding",
+#           "thickness": 0.0625,
+#           "kind": "SOLID",
+#           "material_key": "clad",
+#           "offsets": {
+#             "direction": "AXIS3",
+#             "values": [
+#               -0.125,
+#               0.25
+#             ]
+#           },
+#           "description": "Facade finish / côte extérieure",
+#           "category": "Outer finish",
+#           "priority": 0
+#         },
+#         {
+#           "name": "Core",
+#           "thickness": 0.125,
+#           "kind": "SOLID",
+#           "material_key": "core",
+#           "description": "Continuous panel core",
+#           "category": "LoadBearing",
+#           "priority": 100
+#         },
+#         {
+#           "name": "Air gap",
+#           "thickness": 0.0625,
+#           "kind": "AIR_GAP",
+#           "category": "Air gap"
+#         }
+#       ],
+#       "reference_extent": 2.5
+#     }
+#   ]
+# }
+# sculta-ifc:end

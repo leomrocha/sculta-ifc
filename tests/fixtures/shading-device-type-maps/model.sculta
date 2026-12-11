@@ -1,0 +1,212 @@
+# Synthetic facade for authored IFC export; not a solar or installation test.
+units("m")
+facade=box(7,.25,3,z0=0) | move(3.5,0,0)
+glass_left=box(1,.125,.875,z0=0) | move(2,0,1.125)
+glass_right=box(1,.125,.875,z0=0) | move(5,0,1.125)
+shutter_stock=box(1,.0625,.875,z0=0)
+separate_awning=box(.75,.5,.125,z0=0) | move(6,-.375,2.25)
+inst(shutter_stock,at=[(2,-.1875,1.125),(5,-.1875,1.125)],name="shutter",group="facade/repeated")
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0D00000000000000000001",
+#     "name": "Synthetic repeated facade shutters"
+#   },
+#   "objects": [
+#     {
+#       "id": "0D00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000004",
+#       "ifc_class": "IfcWall",
+#       "name": "Authored facade",
+#       "placement": {
+#         "origin": [
+#           3.5,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "facade"
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000005",
+#       "ifc_class": "IfcWindow",
+#       "name": "First authored window",
+#       "placement": {
+#         "origin": [
+#           2,
+#           0,
+#           1.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "glass_left"
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000006",
+#       "ifc_class": "IfcWindow",
+#       "name": "Second authored window",
+#       "placement": {
+#         "origin": [
+#           5,
+#           0,
+#           1.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "glass_right"
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000009",
+#       "ifc_class": "IfcShadingDevice",
+#       "name": "Independent awning",
+#       "placement": {
+#         "origin": [
+#           6,
+#           -0.375,
+#           2.25
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "separate_awning"
+#       },
+#       "predefined_type": "AWNING"
+#     },
+#     {
+#       "id": "0D00000000000000000010",
+#       "ifc_class": "IfcShadingDevice",
+#       "name": "Retained shutter source",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "shutter_stock"
+#       },
+#       "predefined_type": "SHUTTER"
+#     },
+#     {
+#       "id": "0D00000000000000000007",
+#       "ifc_class": "IfcShadingDevice",
+#       "name": "Placed shutter 1",
+#       "placement": {
+#         "origin": [
+#           2,
+#           -0.1875,
+#           1.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "shutter_0",
+#         "group": "facade/repeated"
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000008",
+#       "ifc_class": "IfcShadingDevice",
+#       "name": "Placed shutter 2",
+#       "placement": {
+#         "origin": [
+#           5,
+#           -0.1875,
+#           1.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "shutter_1",
+#         "group": "facade/repeated"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0D00000000000000000020",
+#       "kind": "aggregates",
+#       "relating_id": "0D00000000000000000001",
+#       "related_ids": [
+#         "0D00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0D00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0D00000000000000000002",
+#       "related_ids": [
+#         "0D00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0D00000000000000000022",
+#       "kind": "contains",
+#       "relating_id": "0D00000000000000000003",
+#       "related_ids": [
+#         "0D00000000000000000004",
+#         "0D00000000000000000005",
+#         "0D00000000000000000006",
+#         "0D00000000000000000007",
+#         "0D00000000000000000008",
+#         "0D00000000000000000009"
+#       ]
+#     }
+#   ],
+#   "types": [
+#     {
+#       "ifc_class": "IfcShadingDeviceType",
+#       "id": "0D00000000000000000030",
+#       "relationship_id": "0D00000000000000000031",
+#       "name": "Repeated shutter module",
+#       "predefined_type": "SHUTTER",
+#       "occurrence_ids": [
+#         "0D00000000000000000007",
+#         "0D00000000000000000008"
+#       ],
+#       "body_map_from_occurrence": "0D00000000000000000007"
+#     }
+#   ]
+# }
+# sculta-ifc:end

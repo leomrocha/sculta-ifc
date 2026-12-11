@@ -1,0 +1,23 @@
+units("m")
+pin_0 = box(1, 1, 1) | group("parts")
+inst(pin_0, at=[(3,0,0),(5,0,0)], name="pin", group="assembly/copies")
+inst(pin_0, at=[(7,0,0)], name="pin_0", group="assembly/copies")
+unselected = box(2, 1, 1) | move(12, 0, 0)
+# sculta-ifc:begin v1
+# {
+#   "project": {"id":"0000000000000000000004","name": "Author's project, étage β"},
+#   "true_north": [1, 2],
+#   "objects": [
+#     {"select": {"kind":"part","name":"pin_0"}, "id":"0000000000000000000001", "name":"Source solid"},
+#     {"select": {"kind":"instance","name":"pin_0","group":"assembly/copies","ordinal":1}, "id":"0000000000000000000002", "tag":"PIN-02"},
+#     {"id":"0000000000000000000003","ifc_class":"IfcBuildingStorey"}
+#   ],
+#   "relationships": [
+#     {"kind":"aggregates","relating_id":"0000000000000000000004","related_ids":["0000000000000000000003"]},
+#     {"kind":"references","relating_id":"0000000000000000000003","related_ids":["0000000000000000000002"]}
+#   ],
+#   "presentation_layers": [
+#     {"name":"North group","product_ids":["0000000000000000000002"]}
+#   ]
+# }
+# sculta-ifc:end

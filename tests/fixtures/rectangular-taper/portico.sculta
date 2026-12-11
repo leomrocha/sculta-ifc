@@ -1,0 +1,175 @@
+units("m")
+portico_column=loft([(0,[(-.375,-.25),(.375,-.25),(.375,.25),(-.375,.25)]),(3,[(-.1875,-.125),(.1875,-.125),(.1875,.125),(-.1875,.125)])]) | move(2,1,.125)
+portico_head=box(3,.5,.25,z0=0) | move(2,1,3.125)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0V00000000000000000001",
+#     "name": "Synthetic portico taper interchange"
+#   },
+#   "objects": [
+#     {
+#       "id": "0V00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Synthetic portico",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0V00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Entry storey",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0V00000000000000000004",
+#       "ifc_class": "IfcColumn",
+#       "name": "Independently modelled tapered portico column",
+#       "select": {
+#         "kind": "part",
+#         "name": "portico_column"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           0.125
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "portico-taper"
+#       }
+#     },
+#     {
+#       "id": "0V00000000000000000005",
+#       "ifc_class": "IfcBeam",
+#       "name": "Independent cap beam",
+#       "select": {
+#         "kind": "part",
+#         "name": "portico_head"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           3.125
+#         ],
+#         "rotation_deg": 0
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0V00000000000000000020",
+#       "kind": "aggregates",
+#       "relating_id": "0V00000000000000000001",
+#       "related_ids": [
+#         "0V00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0V00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0V00000000000000000002",
+#       "related_ids": [
+#         "0V00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0V00000000000000000022",
+#       "kind": "contains",
+#       "relating_id": "0V00000000000000000003",
+#       "related_ids": [
+#         "0V00000000000000000004",
+#         "0V00000000000000000005"
+#       ]
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "key": "portico-taper",
+#       "entity": "IfcExtrudedAreaSolidTapered",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "portico-start-rect"
+#         },
+#         "EndSweptArea": {
+#           "ref": "portico-end-rect"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "up"
+#         },
+#         "Depth": 3,
+#         "Position": {
+#           "ref": "raw-frame"
+#         }
+#       }
+#     },
+#     {
+#       "key": "portico-start-rect",
+#       "entity": "IfcRectangleProfileDef",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "ProfileName": "Start rectangle",
+#         "XDim": 0.75,
+#         "YDim": 0.5
+#       }
+#     },
+#     {
+#       "key": "portico-end-rect",
+#       "entity": "IfcRectangleProfileDef",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "ProfileName": "End rectangle",
+#         "XDim": 0.375,
+#         "YDim": 0.25
+#       }
+#     },
+#     {
+#       "key": "up",
+#       "entity": "IfcDirection",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       }
+#     },
+#     {
+#       "key": "base-origin",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "raw-frame",
+#       "entity": "IfcAxis2Placement3D",
+#       "fields": {
+#         "Location": {
+#           "ref": "base-origin"
+#         }
+#       }
+#     }
+#   ]
+# }
+# sculta-ifc:end

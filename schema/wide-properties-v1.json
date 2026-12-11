@@ -1,0 +1,1243 @@
+{
+  "$defs": {
+    "widePropertyName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "widePropertyUnit": {
+      "enum": [
+        "m",
+        "mm",
+        "cm",
+        "um",
+        "µm",
+        "μm",
+        "km",
+        "ft",
+        "in",
+        "m2",
+        "m²",
+        "m^2",
+        "mm2",
+        "mm²",
+        "mm^2",
+        "cm2",
+        "cm²",
+        "cm^2",
+        "ft2",
+        "ft²",
+        "ft^2",
+        "in2",
+        "in²",
+        "in^2",
+        "m3",
+        "m³",
+        "m^3",
+        "mm3",
+        "mm³",
+        "mm^3",
+        "cm3",
+        "cm³",
+        "cm^3",
+        "ft3",
+        "ft³",
+        "ft^3",
+        "in3",
+        "in³",
+        "in^3",
+        "g",
+        "kg",
+        "t",
+        "lb",
+        "s",
+        "min",
+        "h",
+        "d",
+        "rad",
+        "deg",
+        "N",
+        "kN",
+        "Pa",
+        "kPa",
+        "MPa",
+        "Pa*s",
+        "Pa·s",
+        "1/K",
+        "K^-1",
+        "K⁻¹",
+        "J",
+        "kJ",
+        "kWh",
+        "W",
+        "kW",
+        "K",
+        "degC",
+        "°C",
+        "W/(m2*K)",
+        "W/(m²·K)",
+        "W/(m*K)",
+        "W/(m·K)",
+        "m3/kg",
+        "m³/kg",
+        "m^3/kg",
+        "kg/(s*m*Pa)",
+        "kg/(s·m·Pa)",
+        "m3/s",
+        "m³/s",
+        "m^3/s",
+        "L/s",
+        "kg/s",
+        "W/m2",
+        "W/m²",
+        "W/m^2",
+        "rev/s",
+        "m/s"
+      ]
+    },
+    "widePropertyValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "label"
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "identifier"
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "logical"
+            },
+            "value": {
+              "enum": [
+                "true",
+                "false",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "real"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "count"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "ratio"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "positive_ratio"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "normalised_ratio"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "length"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "positive_length"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "non_negative_length"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "area"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "volume"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "mass"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "time"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "plane_angle"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "force"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "pressure"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "modulus_of_elasticity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "dynamic_viscosity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "thermal_expansion_coefficient"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "energy"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "power"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "thermodynamic_temperature"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "thermal_transmittance"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "volumetric_flow_rate"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "mass_flow_rate"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "heat_flux_density"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "rotational_frequency"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "linear_velocity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "thermal_conductivity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "isothermal_moisture_capacity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "vapor_permeability"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "moisture_diffusivity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        }
+      ]
+    },
+    "widePropertyEnumeration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/widePropertyName"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/widePropertyValue"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/widePropertyUnit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "values"
+      ]
+    },
+    "widePropertyCurveInterpolation": {
+      "enum": [
+        "LINEAR",
+        "LOG_LINEAR",
+        "LOG_LOG",
+        "NOTDEFINED"
+      ]
+    },
+    "widePropertyReferenceTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "ref"
+      ]
+    },
+    "wideProperty": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "single"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "list"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/widePropertyValue"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "bounded"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "upper": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lower": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "set_point": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "table"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "defining_values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/widePropertyValue"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "defined_values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/widePropertyValue"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expression": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "defining_unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "defined_unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "curve_interpolation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyCurveInterpolation"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "anyOf": [
+            {
+              "properties": {
+                "defining_values": {
+                  "type": "null"
+                },
+                "defined_values": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "required": [
+                "defining_values",
+                "defined_values"
+              ],
+              "properties": {
+                "defining_values": {
+                  "type": "array"
+                },
+                "defined_values": {
+                  "type": "array"
+                }
+              }
+            }
+          ],
+          "description": "IfcPropertyTableValue. Supply both nonempty ordered columns or neither. Runtime checks equal lengths, matching IFC value types within each column, defining-column uniqueness and explicit unit compatibility. Optional text, units and interpolation are authored as supplied."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "reference"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usage_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "property_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/widePropertyReferenceTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "description": "IfcPropertyReferenceValue. An optional exact file-local record key resolves to one authored resource accepted by IfcObjectReferenceSelect. Export does not read or fetch the target."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "enumerated"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/widePropertyValue"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "enumeration": {
+              "$ref": "#/$defs/widePropertyEnumeration"
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "enumeration"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "complex"
+            },
+            "name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "specification": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usage_name": {
+              "$ref": "#/$defs/widePropertyName"
+            },
+            "properties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/wideProperty"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "usage_name",
+            "properties"
+          ]
+        }
+      ]
+    },
+    "widePropertySet": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/globalId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relationship_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/globalId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/widePropertyName"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "object_ids": {
+          "$ref": "#/$defs/globalIds"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wideProperty"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "name",
+        "object_ids",
+        "properties"
+      ]
+    }
+  },
+  "properties": {
+    "property_sets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/widePropertySet"
+      },
+      "description": "Optional authored IFC property sets. Values and explicit units are preserved. Types use native HasPropertySets; occurrences use IfcRelDefinesByProperties. Runtime checks scoped property names, enum choices, unit compatibility, and target GlobalIds."
+    }
+  }
+}

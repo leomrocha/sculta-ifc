@@ -1,0 +1,4 @@
+Sculta IFC export targets buildingSMART IFC 4.3.2.0 (IFC4X3_ADD2).
+The source links and checksums for the IFC schema dictionaries appear in
+annex-a.md, schema-records.md, and the dictionaries under schema/.
+https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/

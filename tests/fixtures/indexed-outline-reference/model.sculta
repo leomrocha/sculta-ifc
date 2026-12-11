@@ -1,0 +1,150 @@
+# Synthetic floor outline, separate from the authored Body and Axis.
+units("m")
+wall=box(.25,4,3,z0=0)|move(-3.625,0,0)
+slab=box(7,6,.375,z0=0)|rot(0,0,90)|move(.75,-1.25,2)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0N00000000000000000003",
+#     "name": "Synthetic indexed outline floor"
+#   },
+#   "objects": [
+#     {
+#       "id": "0N00000000000000000002",
+#       "name": "Existing nearby wall",
+#       "ifc_class": "IfcWall",
+#       "select": {
+#         "kind": "part",
+#         "name": "wall"
+#       }
+#     },
+#     {
+#       "id": "0N00000000000000000001",
+#       "name": "Existing floor slab",
+#       "ifc_class": "IfcSlab",
+#       "predefined_type": "FLOOR",
+#       "select": {
+#         "kind": "part",
+#         "name": "slab"
+#       },
+#       "placement": {
+#         "origin": [
+#           0.75,
+#           -1.25,
+#           2
+#         ],
+#         "rotation_deg": 90
+#       },
+#       "reference_swept_solid": {
+#         "ref": "sweep"
+#       }
+#     }
+#   ],
+#   "curve_representations": [
+#     {
+#       "element_id": "0N00000000000000000001",
+#       "identifier": "Axis",
+#       "curves": [
+#         {
+#           "kind": "IfcPolyline",
+#           "points": [
+#             [
+#               -1,
+#               0,
+#               0
+#             ],
+#             [
+#               2,
+#               0,
+#               0
+#             ]
+#           ]
+#         }
+#       ]
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "entity": "IfcCartesianPointList2D",
+#       "fields": {
+#         "CoordList": [
+#           [
+#             0.125,
+#             -0.25
+#           ],
+#           [
+#             4.125,
+#             -0.25
+#           ],
+#           [
+#             4.125,
+#             1.75
+#           ],
+#           [
+#             1.625,
+#             1.75
+#           ],
+#           [
+#             1.625,
+#             3.75
+#           ],
+#           [
+#             0.125,
+#             3.75
+#           ],
+#           [
+#             0.125,
+#             -0.25
+#           ]
+#         ]
+#       },
+#       "key": "outline-points"
+#     },
+#     {
+#       "entity": "IfcIndexedPolyCurve",
+#       "fields": {
+#         "Points": {
+#           "ref": "outline-points"
+#         },
+#         "SelfIntersect": false
+#       },
+#       "key": "outline"
+#     },
+#     {
+#       "entity": "IfcArbitraryClosedProfileDef",
+#       "fields": {
+#         "ProfileName": "Authored L slab",
+#         "ProfileType": "AREA",
+#         "OuterCurve": {
+#           "ref": "outline"
+#         }
+#       },
+#       "key": "profile"
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       },
+#       "key": "up"
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "profile"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "up"
+#         },
+#         "Depth": 0.25
+#       },
+#       "key": "sweep"
+#     }
+#   ]
+# }
+# sculta-ifc:end

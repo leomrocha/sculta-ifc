@@ -1,0 +1,476 @@
+# Synthetic two-room envelope fixture. Lengths are metres.
+# Full wall length 6, height 2.75 and thickness 0.25.
+# Window rough opening width 1.25, height 1.125 and sill z=0.875.
+units("m")
+south=box(6,3,2.75,z0=0)|move(3,-1.5,0)
+north=box(6,3,2.75,z0=0)|move(3,1.75,0)
+partition=box(6,0.25,2.75,z0=0)|move(3,0.125,0)
+aperture=box(1.25,0.5,1.125,z0=0)|move(3,0.125,0.875)
+window_fill=box(1.25,0.25,1.125,z0=0)|move(3,0.125,0.875)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0e00000000000000000001",
+#     "name": "Two-room layered envelope export fixture"
+#   },
+#   "objects": [
+#     {
+#       "id": "0e00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Test building",
+#       "placement": {
+#         "origin": [
+#           10,
+#           5,
+#           0
+#         ],
+#         "rotation_deg": 90
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Storey",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": -90
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "South room",
+#       "placement": {
+#         "origin": [
+#           0,
+#           -3,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "south"
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000005",
+#       "ifc_class": "IfcSpace",
+#       "name": "North room",
+#       "placement": {
+#         "origin": [
+#           6,
+#           3.25,
+#           0
+#         ],
+#         "rotation_deg": 180
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "north"
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000006",
+#       "ifc_class": "IfcWall",
+#       "name": "Layered partition",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "predefined_type": "PARTITIONING",
+#       "select": {
+#         "kind": "part",
+#         "name": "partition"
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000007",
+#       "ifc_class": "IfcOpeningElement",
+#       "name": "Window aperture",
+#       "predefined_type": "OPENING",
+#       "select": {
+#         "kind": "part",
+#         "name": "aperture"
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000008",
+#       "ifc_class": "IfcWindow",
+#       "name": "Partition window",
+#       "predefined_type": "WINDOW",
+#       "placement": {
+#         "origin": [
+#           2.375,
+#           0,
+#           0.875
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "overall_height": 1.125,
+#       "overall_width": 1.25,
+#       "select": {
+#         "kind": "part",
+#         "name": "window_fill"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0e00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0e00000000000000000001",
+#       "related_ids": [
+#         "0e00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0e00000000000000000022",
+#       "kind": "aggregates",
+#       "relating_id": "0e00000000000000000002",
+#       "related_ids": [
+#         "0e00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0e00000000000000000023",
+#       "kind": "aggregates",
+#       "relating_id": "0e00000000000000000003",
+#       "related_ids": [
+#         "0e00000000000000000004",
+#         "0e00000000000000000005"
+#       ]
+#     },
+#     {
+#       "id": "0e00000000000000000024",
+#       "kind": "contains",
+#       "relating_id": "0e00000000000000000003",
+#       "related_ids": [
+#         "0e00000000000000000006",
+#         "0e00000000000000000008"
+#       ]
+#     }
+#   ],
+#   "openings": [
+#     {
+#       "id": "0e00000000000000000007",
+#       "host_id": "0e00000000000000000006",
+#       "mode": "BODY",
+#       "voids_id": "0e00000000000000000025",
+#       "filling": {
+#         "id": "0e00000000000000000008",
+#         "fills_id": "0e00000000000000000026"
+#       }
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "layer-south",
+#       "name": "Synthetic Layer South"
+#     },
+#     {
+#       "key": "layer-north",
+#       "name": "Synthetic Layer North"
+#     }
+#   ],
+#   "layer_assignments": [
+#     {
+#       "element_id": "0e00000000000000000006",
+#       "name": "Author-specified partition stack",
+#       "axis": "AXIS2",
+#       "sense": "POSITIVE",
+#       "offset": 0,
+#       "wall_axis": [
+#         0,
+#         6
+#       ],
+#       "layers": [
+#         {
+#           "thickness": 0.0625,
+#           "material_key": "layer-south"
+#         },
+#         {
+#           "thickness": 0.1875,
+#           "material_key": "layer-north"
+#         }
+#       ]
+#     }
+#   ],
+#   "space_boundaries": [
+#     {
+#       "id": "0e00000000000000000031",
+#       "space_id": "0e00000000000000000004",
+#       "element_id": "0e00000000000000000006",
+#       "corresponding_id": "0e00000000000000000032",
+#       "kind": "PHYSICAL",
+#       "exposure": "INTERNAL",
+#       "level": "second",
+#       "level_type": "2a",
+#       "normal": [
+#         0,
+#         1,
+#         0
+#       ],
+#       "polygon": [
+#         [
+#           0,
+#           3,
+#           0
+#         ],
+#         [
+#           0,
+#           3,
+#           2.75
+#         ],
+#         [
+#           6,
+#           3,
+#           2.75
+#         ],
+#         [
+#           6,
+#           3,
+#           0
+#         ]
+#       ],
+#       "surface_on_related_element": {
+#         "polygon": [
+#           [
+#             0,
+#             0,
+#             0
+#           ],
+#           [
+#             0,
+#             0,
+#             2.75
+#           ],
+#           [
+#             6,
+#             0,
+#             2.75
+#           ],
+#           [
+#             6,
+#             0,
+#             0
+#           ]
+#         ],
+#         "normal": [
+#           0,
+#           1,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000032",
+#       "space_id": "0e00000000000000000005",
+#       "element_id": "0e00000000000000000006",
+#       "corresponding_id": "0e00000000000000000031",
+#       "kind": "PHYSICAL",
+#       "exposure": "INTERNAL",
+#       "level": "second",
+#       "level_type": "2a",
+#       "normal": [
+#         0,
+#         1,
+#         0
+#       ],
+#       "polygon": [
+#         [
+#           0,
+#           3.0,
+#           0
+#         ],
+#         [
+#           0,
+#           3.0,
+#           2.75
+#         ],
+#         [
+#           6,
+#           3.0,
+#           2.75
+#         ],
+#         [
+#           6,
+#           3.0,
+#           0
+#         ]
+#       ],
+#       "surface_on_related_element": {
+#         "polygon": [
+#           [
+#             6,
+#             0.25,
+#             0
+#           ],
+#           [
+#             6,
+#             0.25,
+#             2.75
+#           ],
+#           [
+#             0,
+#             0.25,
+#             2.75
+#           ],
+#           [
+#             0,
+#             0.25,
+#             0
+#           ]
+#         ],
+#         "normal": [
+#           0,
+#           -1,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "id": "0e00000000000000000033",
+#       "space_id": "0e00000000000000000004",
+#       "element_id": "0e00000000000000000008",
+#       "corresponding_id": "0e00000000000000000034",
+#       "kind": "PHYSICAL",
+#       "exposure": "INTERNAL",
+#       "level": "second",
+#       "level_type": "2a",
+#       "normal": [
+#         0,
+#         1,
+#         0
+#       ],
+#       "polygon": [
+#         [
+#           2.375,
+#           3,
+#           0.875
+#         ],
+#         [
+#           2.375,
+#           3,
+#           2
+#         ],
+#         [
+#           3.625,
+#           3,
+#           2
+#         ],
+#         [
+#           3.625,
+#           3,
+#           0.875
+#         ]
+#       ],
+#       "surface_on_related_element": {
+#         "polygon": [
+#           [
+#             0.0,
+#             0,
+#             0.0
+#           ],
+#           [
+#             0.0,
+#             0,
+#             1.125
+#           ],
+#           [
+#             1.25,
+#             0,
+#             1.125
+#           ],
+#           [
+#             1.25,
+#             0,
+#             0.0
+#           ]
+#         ],
+#         "normal": [
+#           0,
+#           1,
+#           0
+#         ]
+#       },
+#       "parent_boundary_id": "0e00000000000000000031"
+#     },
+#     {
+#       "id": "0e00000000000000000034",
+#       "space_id": "0e00000000000000000005",
+#       "element_id": "0e00000000000000000008",
+#       "corresponding_id": "0e00000000000000000033",
+#       "kind": "PHYSICAL",
+#       "exposure": "INTERNAL",
+#       "level": "second",
+#       "level_type": "2a",
+#       "normal": [
+#         0,
+#         1,
+#         0
+#       ],
+#       "polygon": [
+#         [
+#           2.375,
+#           3.0,
+#           0.875
+#         ],
+#         [
+#           2.375,
+#           3.0,
+#           2
+#         ],
+#         [
+#           3.625,
+#           3.0,
+#           2
+#         ],
+#         [
+#           3.625,
+#           3.0,
+#           0.875
+#         ]
+#       ],
+#       "surface_on_related_element": {
+#         "polygon": [
+#           [
+#             1.25,
+#             0.25,
+#             0.0
+#           ],
+#           [
+#             1.25,
+#             0.25,
+#             1.125
+#           ],
+#           [
+#             0.0,
+#             0.25,
+#             1.125
+#           ],
+#           [
+#             0.0,
+#             0.25,
+#             0.0
+#           ]
+#         ],
+#         "normal": [
+#           0,
+#           -1,
+#           0
+#         ]
+#       },
+#       "parent_boundary_id": "0e00000000000000000032"
+#     }
+#   ]
+# }
+# sculta-ifc:end

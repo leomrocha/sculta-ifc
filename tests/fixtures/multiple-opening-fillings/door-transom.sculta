@@ -1,0 +1,188 @@
+units("m")
+room = box(4,4,3,z0=0) | move(2,2,0)
+wall = box(4,.25,3,z0=0) | move(2,0,0)
+aperture = box(1.25,.5,2.25,z0=0) | move(2,0,.25)
+door = box(1.25,.125,1.75,z0=0) | move(2,0,.25)
+transom = box(1.25,.125,.5,z0=0) | move(2,0,2)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0Y00000000000000000001",
+#     "name": "Synthetic doorway and separate transom"
+#   },
+#   "objects": [
+#     {
+#       "id": "0Y00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Fixture house",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Y00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground floor",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Y00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "Entry room",
+#       "select": {
+#         "kind": "part",
+#         "name": "room"
+#       },
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Y00000000000000000005",
+#       "ifc_class": "IfcWall",
+#       "name": "Fixture entry wall",
+#       "select": {
+#         "kind": "part",
+#         "name": "wall"
+#       },
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Y00000000000000000006",
+#       "ifc_class": "IfcOpeningElement",
+#       "name": "One authored opening",
+#       "select": {
+#         "kind": "part",
+#         "name": "aperture"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           0,
+#           0.25
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "predefined_type": "OPENING"
+#     },
+#     {
+#       "id": "0Y00000000000000000007",
+#       "ifc_class": "IfcDoor",
+#       "name": "Separate door leaf",
+#       "select": {
+#         "kind": "part",
+#         "name": "door"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           0,
+#           0.25
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "overall_height": 1.75,
+#       "overall_width": 1.25,
+#       "tag": "Door"
+#     },
+#     {
+#       "id": "0Y00000000000000000008",
+#       "ifc_class": "IfcWindow",
+#       "name": "Separate transom",
+#       "select": {
+#         "kind": "part",
+#         "name": "transom"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           0,
+#           2
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "overall_height": 0.5,
+#       "overall_width": 1.25,
+#       "tag": "Transom"
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0Y00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0Y00000000000000000001",
+#       "related_ids": [
+#         "0Y00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0Y00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0Y00000000000000000002",
+#       "related_ids": [
+#         "0Y00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0Y00000000000000000017",
+#       "kind": "aggregates",
+#       "relating_id": "0Y00000000000000000003",
+#       "related_ids": [
+#         "0Y00000000000000000004"
+#       ]
+#     },
+#     {
+#       "id": "0Y00000000000000000018",
+#       "kind": "contains",
+#       "relating_id": "0Y00000000000000000003",
+#       "related_ids": [
+#         "0Y00000000000000000005",
+#         "0Y00000000000000000007",
+#         "0Y00000000000000000008"
+#       ]
+#     }
+#   ],
+#   "openings": [
+#     {
+#       "id": "0Y00000000000000000006",
+#       "host_id": "0Y00000000000000000005",
+#       "mode": "BODY",
+#       "voids_id": "0Y00000000000000000020",
+#       "fillings": [
+#         {
+#           "id": "0Y00000000000000000007",
+#           "fills_id": "0Y00000000000000000021"
+#         },
+#         {
+#           "id": "0Y00000000000000000008",
+#           "fills_id": "0Y00000000000000000022"
+#         }
+#       ]
+#     }
+#   ]
+# }
+# sculta-ifc:end

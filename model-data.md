@@ -1,0 +1,581 @@
+# Optional IFC model data
+
+`sculta-ifc` exports the evaluated Sculta-Pipe scene to buildingSMART IFC 4.3.2.0 (`IFC4X3_ADD2`). The scene is the geometry input. Use a single `.sculta` file; the whole-model command does not need a sidecar manifest. A plain script needs no IFC annotations.
+
+```sh
+target/release/sculta-ifc export --script model.sculta --out model.ifc
+target/release/sculta-ifc schema > sculta-ifc-model-data-v1.json
+target/release/sculta-ifc schema --wire > ifc4x3-add2-wire.json
+target/release/sculta-ifc schema --annex > ifc4x3-add2-annex-a.json
+```
+
+The schema command is read-only. It prints [JSON Schema Draft 2020-12](schema/model-data-v1.json) for the annotation JSON, with marker and target schema information in `x-sculta-ifc`. Validate this JSON without connecting to an IFC service. The default Sculta CLI, MCP, HTTP and WASM builds do not change. Rust clients can call `sculta_ifc::model_data::model_data_schema()` directly. JSON structural validation is not a geometry or IFC conformance test; it cannot establish that a scene contains a selected occurrence.
+
+### Discovery from tools and agents
+
+Read the schema files or invoke the add-on's schema commands from the tool or agent. The model-data schema describes the comment block. The EXPRESS wire dictionary describes IFC entities, fields and types for `ifc_records`. The [Annex A dictionary](annex-a.md) lists standard property and quantity templates. These commands do not evaluate the model. The add-on does not modify the Sculta MCP server. See the [standalone build instructions](README.md#export-a-model).
+
+## Edit metadata in place
+
+```text
+units("m")
+north_wall = box(4, 0.20, 3)
+beam = box(2, 0.16, 0.22)
+# sculta-ifc:begin v1
+# {
+#   "objects": [
+#     {
+#       "select": {"kind":"part","name":"north_wall"},
+#       "ifc_class": "IfcWall",
+#       "id": "0000000000000000000001",
+#       "name": "North wall"
+#     }
+#   ]
+# }
+# sculta-ifc:end
+```
+
+One optional block is allowed. Both markers must be standalone `#` comments; prefix each JSON line with `#`. Indentation and CRLF files are accepted. Markers in Sculta strings or trailing comments are not directives; `//` is not Sculta-Pipe comment syntax. Unknown keys, unknown versions and malformed blocks are errors for the IFC exporter. Regular Sculta execution treats the block as comments and does not change.
+
+The wall is enriched. The unannotated beam stays in the inventory and is exported. An annotation cannot exclude an occurrence or change a source transform. Optional authored placement is an IFC reference frame in scene-world coordinates with positive Z rotation in degrees, not a second geometry transformation. The writer expresses that frame relative to the actual authored IFC association when needed.
+
+### Choose exactly one occurrence
+
+| Field | Rule |
+|---|---|
+| `kind` | `part` for a named baked part or `instance` for a lightweight placement. |
+| `name` | Exact and case-sensitive displayed occurrence name. An instance set with multiple members normally uses names such as `pin_0`. |
+| `group` | Optional exact normalized Sculta group path; matching only, not a new group. |
+| `ordinal` | Optional zero-based index among same kind/name candidates after group filtering, in Sculta placed-node order. |
+
+Without an ordinal the selector must match exactly one occurrence. A stale selector, ambiguous selector or two annotations for the same occurrence is an error. When two instance sets display the same name, group first if it makes them distinct. The ordinal may change if colliding placements are added, deleted or reordered. Keep an authored IFC GlobalId for persistent identity across edits; the selector is a binding, not that identity. [Synthetic selector example](tests/fixtures/whole_model_data/model.sculta).
+
+Without `select`, an object record declares an authored entity with an explicit `ifc_class` (for example a storey or distribution port with no scene geometry). An ID is needed only for a persistent identity or to name a relationship endpoint. An author may omit unused technical IDs. Authored IDs are the exact case-sensitive 22 IFC characters, not numeric row IDs or material keys.
+
+## Authoring record families
+
+| Key | Purpose |
+|---|---|
+| `project`, `objects` | Optional project labels and occurrence semantics. Authored details such as Tag and PredefinedType are distinct from source display names and mesh tags. No required wall, site, building or storey. |
+| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`. A relationship targets authored GlobalIds. |
+| `element_connections` | Authored [direct element connections](#direct-element-connections), for example a wall bearing on an authored slab surface or a point where an eave meets a roof panel. |
+| `path_connections` | Authored [IFC path connections](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPathElements.htm), for example wall corners and T-junctions. See the fields below. The geometry of the joined elements does not change. |
+| `realizing_element_connections` | Authored element connections realized by existing objects, for example two plates joined by specified bolts. Can include authored points or a planar interface. |
+| `element_interferences` | Authored [interference links](#element-interferences) between two physical elements or two spatial elements. No overlap is computed. |
+| `zones` | Authored `IfcSpatialZone` type and explicit member spaces. Membership does not reparent rooms. See [room group versus spatial zone](#room-group-versus-spatial-zone). |
+| `presentation_layers` | Named presentation membership referencing authored occurrence IDs. In IFC this binds shape representations, not construction layers or thermal properties. |
+| `space_boundaries` | Authored endpoints, optional space-local polygon, classifications, parent and corresponding boundary. A polygon can supply its normal through its point order. A relationship may omit geometry or a corresponding boundary; the exporter does not infer a partner or enforce boundary coverage. An explicit first-level row may instead reference one authored extruded space-side connection resource. |
+| `openings` | Explicit opening or voiding feature occurrence, its host ID, and `BODY` or `REFERENCE` mode. Fillings are available for `IfcOpeningElement` only. See [opening fillings](#opening-fillings) and [voiding features](#voiding-features). |
+| `projections` | Authored [projection elements and host links](#architectural-projections), for example a separate solid pilaster attached to a wall. |
+| `materials`, `material_assignments`, `layer_assignments` | Authored physical materials, optional direct assignment, or ordered layer membership. Source styles and author physics are separate. No catalog, guessed properties, or name matching. See [material layer metadata](#material-layer-metadata) and [material layer edge offsets](#material-layer-edge-offsets). |
+| `element_thermal` | Authored assembly U-value and optional glazing optical ratios. SHGC, visible light transmittance and direct solar transmittance are separate. |
+| `types`, `classifications`, `quantities` | Authored type definitions and assignments, external classification identifiers, and explicit typed quantities. No inferred class or quantity. |
+| `true_north`, `georeferencing` | Optional nonzero model-space 2D direction; authored projected CRS and map conversion are separate and optional. Coordinates are map coordinates; scale maps one source scene unit to map units. |
+| `systems`, `port_connections` | Authored distribution systems, explicit spatial service references and distribution-port connections. Omit `systems[].member_ids` or use `[]` for a system without assignment. Supply `assignment_id` only with at least one member. The exporter infers no members, containment or port ownership. |
+| `flow_control_connections` | Authored [sensing and control links](#flow-control-connections) between existing distribution occurrences. |
+| `ifc_records` | Additional IFC records with exact EXPRESS field names, typed values and references. See [schema-driven records](schema-records.md). |
+
+### Voiding features
+
+- In `objects`, use [`IfcVoidingFeature`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcVoidingFeature.htm) for an explicitly modelled subtraction feature, such as a notch. Supply its authored GlobalId, optional predefined type, and its own geometry or placement when present.
+
+- In `openings`, identify that feature once and supply the existing host element's GlobalId and the desired mode. The add-on writes one [`IfcRelVoidsElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelVoidsElement.htm). Use `BODY` for the supplied cutter Body and a host whose authored geometry does not include that cut. Use `REFERENCE` for the existing reference-only export of a supplied cutter alongside a host that already contains the cut. The add-on does not cut or resize the original host.
+
+- The IFC [subtraction feature rules](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFeatureElementSubtraction.htm) require one host and exclude using the feature as a host for another cut or as a filling. The feature cannot have direct spatial containment. `IfcRelFillsElement` supports an `IfcOpeningElement` as its opening; it does not support an `IfcVoidingFeature`.
+
+- Omit both filling fields for an authored voiding feature. Legacy opening and raw IFC paths remain available. The feature does not imply a design, member capacity, or receiver-specific result.
+
+### Opening fillings
+
+- Declare the actual host, opening, and filling occurrences in `objects`. The host and each filling must resolve to an authored `IfcElement` occurrence; the opening must be an `IfcOpeningElement`.
+- Use `openings[].filling` for one authored filling, or `openings[].fillings` for a list. A list item has `id` and optional `fills_id`, as in the singular field. For example, use the authored door and its separate transom window as two list items.
+- If both fields are supplied, the exporter writes the singular entry first, then the list in its authored order. Omit the list or use `null` or `[]` to preserve the singular behavior.
+- The exporter writes one [IfcRelFillsElement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelFillsElement.htm) per pair. An [IfcOpeningElement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcOpeningElement.htm) can have multiple fillings; any one [IfcElement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcElement.htm) can fill at most one opening. Do not assign a listed filling again through `ifc_records`.
+- The authored opening still has exactly one native host relationship. Adding a filling does not add another cut, move world geometry, or infer a door, window, or containment relationship. This describes IFC4X3_ADD2, not a model view or receiver that imposes a smaller subset.
+
+`systems[].long_name` writes the optional [IfcDistributionSystem.LongName](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionSystem.htm) label independently of `name`. Omit it or use `null` to leave it unset. An authored string, including an empty string or surrounding spaces, is preserved. Limit: 255 Unicode characters.
+
+The JSON schema describes how to encode authoring data. The exporter checks the applicable IFC classes, enum members, references and geometry. If it cannot encode an authored field in a supported IFC entity, it should fail with a diagnostic, not silently lose that field. Canonical model concepts are defined in the [buildingSMART IFC 4.3.2.0 documentation](https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/).
+
+Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach a separately authored solid or hollow swept disk to an existing Body. It does not derive a sweep from an Axis, a Body, or a port.
+
+### Equipment clearance surfaces
+
+- `objects[].clearance_surfaces` is optional. Its distinct aliases refer to authored IfcRectangularTrimmedSurface records with IfcPlane bases. Values, trim senses, placement, and axes stay as authored. Use the equipment occurrence's local IFC project units, not world coordinates.
+- The equipment must already have an IFC placement from a selected occurrence or authored placement. A Body is optional. When supplied, the exporter adds one separate Clearance/Surface3D representation without replacing Body or Reference.
+- Omit the field or use null to leave Clearance absent. An explicit empty list cannot form an IFC representation. No surface, envelope, spacing, relationship, or clash result is generated.
+- Reference: [IFC Clearance Geometry §4.1.7.1.6](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/concepts/Product_Shape/Product_Geometric_Representation/Clearance_Geometry/content.html), [IfcShapeRepresentation](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentation.htm), [IfcRectangularTrimmedSurface](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRectangularTrimmedSurface.htm).
+
+### Authored product shape aspects
+
+- Use `objects[].shape_aspects` to attach existing authored [`IfcShapeAspect`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeAspect.htm) records. Each entry is `{"ref":"record-key"}`, using the exact key from `ifc_records`.
+- The occurrence must already have an [`IfcProductDefinitionShape`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcProductDefinitionShape.htm). Leave the aspect's `PartOfProductDefinitionShape` unset. The exporter writes this one owner reference. It rejects a second attachment or replacement of an existing owner.
+- Supply each aspect's shape representations, name, optional description, and IFC logical value in the authored record. Keep the shape representation models owned by the aspect, separate from models owned directly by a product definition or a representation map. See [`IfcShapeModel.WR11`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeModel.htm).
+- To identify parts for [`IfcMaterialConstituent`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialConstituent.htm), supply the same authored name on the constituent and corresponding shape aspect, for example `Glazing`. The exporter adds no label, material, shape, instance or placement, and does not change the existing Body. Omit the list or supply null or an empty list for the previous behavior.
+
+### Host-relative distribution port frame
+
+- Use `port_frame` on an authored IfcDistributionPort with an explicit GlobalId and no selected Body. `host_id` is the existing placed IfcDistributionElement occurrence linked by the exact authored nests relationship. `origin` is in that host's local coordinates using the scene length unit.
+- Supply `axis` (local Z) and `ref_direction` (local X reference) as two finite, nonzero, nonparallel unitless vectors, or omit both. Direction ratios may be rescaled by a positive factor without changing direction. If omitted, IFC leaves both fields unset.
+- Use `port_frame` or the existing world-space `placement`, not both. This native route supports ports with no placement children or native curve representations. It does not create a host placement, shape, nest, system, or connection. The raw IFC record path is unchanged.
+- See [IfcDistributionPort placement use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionPort.htm), [IfcLocalPlacement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcLocalPlacement.htm), and [IfcAxis2Placement3D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAxis2Placement3D.htm).
+
+### Authored product view assignment
+
+- Use `relationships[].kind: "assigns_to_product"` for an explicit [IfcRelAssignsToProduct](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToProduct.htm) between existing authored construction views. Supply an `IfcProduct` or `IfcTypeProduct` GlobalId as `relating_id` and existing `IfcProduct` occurrence GlobalIds in `related_ids`. For example, assign a separate precast assembly to its architectural slab view. This does not aggregate, contain, place, type, or add geometry to a product. The separate systems-to-port authoring kind is unchanged.
+
+### Distribution system origin at a port
+
+- Use `relationships[].kind: "assigns_systems_to_port"` to write an authored [IfcRelAssignsToProduct](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToProduct.htm). Put the existing `IfcDistributionPort` GlobalId in `relating_id`. This is IFC `RelatingProduct`.
+- Put one or more distinct GlobalIds for existing `IfcDistributionSystem` or `IfcDistributionCircuit` records in `related_ids`. These are IFC `RelatedObjects`. Use exact case for all IDs. An empty set or a repeated ID in the set is an error. Each authored relationship remains separate.
+- A port can originate more than one authored group. The assignment adds no port, port ownership, connection, member, system, or inferred operating state. It is separate from group membership and `port_connections`.
+- See [IfcDistributionSystem assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionSystem.htm) and [IfcDistributionCircuit assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionCircuit.htm). The broader IFC entity remains available via schema-driven `ifc_records`; this native relationship kind handles only system or circuit origins at a distribution port.
+
+### Authored grid positioning dependency
+
+- Use `relationships[].kind: "positions_products_by_grid"` to write [`IfcRelPositions`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelPositions.htm). Put the existing authored [`IfcGrid`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcGrid.htm) GlobalId in `relating_id`. This is IFC `RelatingPositioningElement`.
+- Put one or more distinct GlobalIds for existing authored [`IfcProduct`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcProduct.htm) occurrences in `related_ids`. These are IFC `RelatedProducts`. A grid cannot refer to itself in this relationship. Separate authored relationships may refer to the same product.
+- This relationship records the supplied dependency only. It does not choose an axis, compute a grid intersection, generate `IfcGridPlacement`, reparent a product, or change its placement, Body, or containment. The raw `ifc_records` route remains available for other IFC positioning elements.
+
+### Authored equipment history assignment
+
+- Use `relationships[].kind: "assigns_history_to_equipment"` to emit
+  [IfcRelAssignsToControl](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToControl.htm).
+  Supply the exact `fields.GlobalId` of an already authored
+  [IfcPerformanceHistory](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPerformanceHistory.htm)
+  in `ifc_records` as `relating_id`. That history is IFC `RelatingControl`.
+- Put one or more distinct GlobalIds for existing native
+  `IfcDistributionElement` occurrences in `related_ids`. These are IFC
+  `RelatedObjects`. A pump or pipe segment can be a target; a reusable type,
+  port, room or system is outside this native route. IDs are case-sensitive.
+- Keep the history, its lifecycle phase, and any observations authored
+  separately. Omit the relationship to leave the history unassigned. The
+  exporter adds no history record, observation, control behavior, placement,
+  equipment, port or system. The generic `ifc_records` route is unchanged.
+- See [IfcPerformanceHistory §5.2.3.1](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPerformanceHistory.htm)
+  and [IfcRelAssignsToControl §5.1.3.23](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToControl.htm).
+  Here the IFC word “Control” names the assignment entity; this use records a
+  history association.
+
+### Authored group factor
+
+- Set `relationships[].kind` to `groups_by_factor` to write
+  [`IfcRelAssignsToGroupByFactor`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToGroupByFactor.htm).
+- Set `relating_id` to the exact GlobalId of an existing `IfcGroup` or
+  subtype. Set `related_ids` to one or more distinct GlobalIds of existing
+  `IfcObjectDefinition` members. Do not list the group itself. The endpoints
+  may be native objects or authored IFC records with explicit GlobalIds.
+- Supply `factor` as one JSON number. It is an
+  [`IfcRatioMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRatioMeasure.htm)
+  on the assignment. Zero, signed values and values above one are retained.
+  Omission and null fail. No unit, total, balancing calculation or inferred
+  membership is added. The exporter leaves `RelatedObjectsType` unset.
+- An ordinary `groups` row written without a factor keeps its existing
+  behavior. This relationship is in the release; its presence does not
+  imply support in every IFC subset or receiver.
+
+### Room group versus spatial zone
+
+- Write an [IfcZone](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcZone.htm) with `objects[].ifc_class: "IfcZone"`. This IFC class has no shape or placement. Supply no occurrence selector, placement, or predefined type. Use optional `name`, `object_type`, and `long_name` as authored. `long_name` is an optional IFC label of at most 255 characters; a supplied empty label is distinct from an omitted label.
+
+- Use `relationships[].kind: "groups"` to write [IfcRelAssignsToGroup](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToGroup.htm). The `relating_id` is the group zone. The `related_ids` identify authored `IfcSpace`, `IfcZone`, or `IfcSpatialZone` records allowed by `IfcZone.WR1`. Omit the relationship for a zone without members.
+
+- A room can belong to more than one group. An authored group's members can include another group zone. A group cannot contain itself, and the published application rule excludes indirect cycles. This does not move, contain, or reparent rooms.
+
+- [IfcSpatialZone](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpatialZone.htm) is a separate spatial class with optional placement and geometry. Existing spatial-zone and generic group routes do not change. No zone name implies a thermal model, hierarchy, or membership.
+
+### Material layer metadata
+
+- Use `element_id` for an occurrence, or set `type_id` to the GlobalId of an existing authored `IfcElementType` for an unpositioned layer set. Supply exactly one target. The type gets one authored [`IfcRelAssociatesMaterial`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssociatesMaterial.htm). This does not add occurrence associations, and an existing authored occurrence material remains the override.
+- With `type_id`, omit `axis`, `sense`, `offset`, `wall_axis`, `reference_extent`, and `layers[].offsets`. Positioning and edge offsets remain on the existing occurrence route.
+
+- Use `layer_assignments[].description` to supply [`IfcMaterialLayerSet.Description`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerSet.htm) for the whole layer set, including a set referenced by `IfcMaterialLayerSetUsage`. It is IFC text, separate from the set name and any `layers[].description`. An empty string stays empty. Omit the field or use `null` to leave it unset.
+
+- Use `layer_assignments[].layers[].description` for the layer's IFC `Description` and `category` for its IFC `Category`. The add-on keeps the supplied text. The category limit is 255 characters.
+
+- Use `layer_assignments[].layers[].priority` to write the layer's IFC `Priority`. [IfcMaterialLayer.NormalizedPriority](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayer.htm) requires an integer from 0 through 100. An explicit 0 is a value; it differs from omission.
+
+- Omit a field or use `null` to leave it unset. An authored empty description or category stays empty. This applies to both an ordinary layer and a layer with edge offsets.
+
+- The exporter writes the supplied layer data. It does not choose priorities, calculate layer intersections, or change Body, Axis, placement, layer order, materials, thickness, ventilation or offsets.
+
+### Material layer edge offsets
+
+- Use `layer_assignments[].layers[].offsets` to write [IfcMaterialLayerWithOffsets](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerWithOffsets.htm). The two entries in `values` are signed lengths in the scene unit. The first is relative to the lower edge; the second is relative to the upper edge.
+
+- Supply the offset `direction` as `AXIS1`, `AXIS2`, or `AXIS3` on the existing local frame. This axis must differ from the stacking `axis`. For example, an explicitly modelled wall can have stacking axis `AXIS2` and cladding edge offsets along `AXIS3`.
+
+- Supply `layer_assignments[].reference_extent` for the positioned [IfcMaterialLayerSetUsage](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerSetUsage.htm). The value is an authored positive length. The released IFC application rules require it when a layer has edge offsets. The IFC schema leaves it optional for ordinary layer usage.
+
+- Use the existing `axis`, `sense`, and `offset` fields for the stack placement. Edge offsets do not change layer order, material, thickness or ventilation. The add-on does not infer a reference extent, move or cut a Body or Axis, or add a layer.
+
+- Omit `offsets` or use `null` to keep the ordinary layer. Omit `reference_extent` or use `null` to keep the ordinary usage slot unset when there is no offset layer.
+
+### Space boundary coordinates
+
+- A supplied polygon on either scope must bound one planar region. The writer
+  refuses a self-crossing or collapsed outline and retains the authored order,
+  winding, and coordinates of valid outlines. Concave loops and straight
+  sequences with intermediate vertices are supported. Omitted geometry stays unset.
+
+- `polygon` and its optional `normal` describe the interface in the relating space's local frame.
+- `surface_on_related_element` optionally describes that same interface in the related element's local frame. It has a required `polygon` and an optional `normal`. It requires the space-local polygon.
+- Both polygons use scene length units. The exporter writes them as the two surfaces of one [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Author both descriptions of the same interface. The exporter does not infer, move, or reconcile them.
+- Omit the field for a space-only surface. Omit both polygons for a relationship without geometry.
+
+### Direct element connections
+
+- Supply distinct `relating_id` and `related_id` of existing IFC elements. Optional `id`, `name`, and `description` belong to the [`IfcRelConnectsElements`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsElements.htm) relationship.
+- Omit `connection_geometry`, `connection_curve_geometry`, and `connection_point_geometry` for a relationship without geometry. Supply at most one non-null form. For a planar surface use `connection_geometry` with `surface_on_relating_element` and optionally `surface_on_related_element`. When both surfaces are supplied, author both descriptions of the same interface.
+- A surface is one simple planar outer `polygon` with at least three distinct 3D vertices, in the corresponding element's local frame and scene length units. An optional nonzero `normal` defines its orientation; omission uses the authored vertex order. The polygon may repeat its first vertex at the end.
+- The exporter writes the supplied outlines as [`IfcCurveBoundedPlane`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCurveBoundedPlane.htm) in [`IfcConnectionSurfaceGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). It does not infer a second surface or move, trim, or combine either Body.
+- Each endpoint surface may supply `inner_boundaries`: an array of closed planar loops in the same element-local frame and scene length units as its outer polygon. Each loop has at least three distinct points and may repeat the first point at the end. An omitted, null, or empty array adds no inner boundary.
+- With inner boundaries, the IFC region lies on the `N × T` side of each directed boundary. In the plane's right-handed two-dimensional coordinates, list the outer loop counterclockwise and each inner loop clockwise. The exporter keeps authored loop and point order. Inner loops must lie strictly inside the outer loop and must not intersect, touch, or nest.
+- This field describes the contact surface. It does not require or generate an opening or change an existing `IfcRelVoidsElement`. Author interior boundaries separately for both endpoint frames when both surfaces are supplied.
+
+- For a roof ridge, valley, or another linear interface, use `connection_curve_geometry` with `curve_on_relating_element` and optionally `curve_on_related_element`. Each is an ordered polyline of at least two 3D points in its own element's local frame and scene length units. Consecutive points must be distinct. A closed polyline may repeat its first point at the end.
+- This form writes [`IfcConnectionCurveGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionCurveGeometry.htm) with authored `IfcPolyline` records. The exporter leaves an omitted related curve unset. It does not derive points from the bodies, reconcile the endpoint curves, change a placement, or edit the bodies.
+
+- For an explicitly modelled point contact, supply `connection_point_geometry.point_on_relating_element` as Cartesian `[x, y, z]`. Supply `point_on_related_element` only if it exists in the authored data. Each point is in its own element-local frame and in scene length units. The exporter writes plain [`IfcConnectionPointGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionPointGeometry.htm); the optional related point remains unset when omitted. This form does not select a point, match the two points, move either Body, or add a fastener.
+
+### Path connections
+
+- `relating_id` and `related_id` are distinct authored element GlobalIds. An optional `id` identifies the relationship itself. Omitting `id` lets the exporter allocate it.
+- Supply `relating_connection_type` and `related_connection_type` separately. The IFC values are `ATSTART`, `ATEND`, `ATPATH`, and `NOTDEFINED`.
+- `relating_priorities` and `related_priorities` are ordered lists of integers from 0 to 100. Omission writes an empty list. No layer priority is inferred.
+- Optional `connection_geometry` supplies `curve_on_relating_element` and, optionally, `curve_on_related_element`. Each is a 2D polyline in its element's local XY frame and scene length units. Neither curve is reconstructed from the wall mesh.
+- The connection does not trim, merge, or move a wall. Supply the actual wall geometry separately.
+
+### Existing curved first-level boundary surface
+
+- Set `space_boundaries[].level: "first"` and `connection_geometry_ref: {"ref":"<authored key>"}` to retain one authored [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Its relating space-side resource must be [IfcSurfaceOfLinearExtrusion](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSurfaceOfLinearExtrusion.htm), using a CURVE profile and positive depth. Leave the related-element side of the connection resource unset.
+- Use this alias instead of `polygon`, `normal` and `surface_on_related_element`. The raw resource coordinates already use IFC project length units and the relating space local frame. The exporter does not generate, copy or alter geometry, move a product, pair boundaries, cut a host, or add an opening.
+- The [IfcRelSpaceBoundary geometry use definitions](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelSpaceBoundary.htm) allow this surface at first level. This route does not extend the planar second-level path. Omit the alias or use null for existing logical or polygon behavior. The raw schema-record route is unchanged.
+- The released schema and semantic readback verify the authored curved surface parameters. The pinned IfcOpenShell 0.9.0.post1 test reader did not triangulate the sample surface. This is not a receiver-rendering or thermal simulation test.
+
+### Connections using other elements
+
+- Each [IfcRelConnectsWithRealizingElements](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsWithRealizingElements.htm) refers to two distinct existing `IfcElement` occurrences by `relating_id` and `related_id`.
+- `realizing_element_ids` is a nonempty set of case-sensitive authored element GlobalIds. For a bolted joint, refer to the specific `IfcMechanicalFastener` occurrences supplied in the model. Order is not part of the IFC relationship.
+- An optional `connection_type` is an IFC label, not a predefined type. Omission leaves it unset.
+- Omit both `connection_geometry` and `connection_surface_geometry` to export the relationship without geometry. Only one non-null form is allowed because IFC has one `ConnectionGeometry` slot. The relationship does not create, fit, resize, or merge plates, holes, fasteners, or other objects.
+- In `connection_geometry`, supply `point_on_relating_element` as a Cartesian `[x, y, z]` in the relating element's local frame. Optional `point_on_related_element` is in the related element's local frame. Both use scene length units. [IfcConnectionPointGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionPointGeometry.htm) describes one physical point. When both points are supplied, author matching world positions. When the related point is omitted, IFC uses that element's origin; the exporter leaves the attribute unset.
+- For an offset connection, supply `eccentricity` to select [IfcConnectionPointEccentricity](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionPointEccentricity.htm). Use `eccentricity: {}` with two displaced points, or supply `eccentricity.offsets` as `[x, y, z]` in scene length units. The signed vector runs **from the related point to the relating point, in the relating element's axes**. If the related point is omitted, the three offsets are required. If both representations are supplied, author consistent values; IFC gives the two points precedence. The exporter converts units, preserves the supplied fields, and does not infer a point, reconcile values, or move any geometry.
+- For a planar interface, supply `connection_surface_geometry` with `surface_on_relating_element` and optionally `surface_on_related_element`. Use the same `polygon`, optional `normal`, and optional `inner_boundaries` fields as for [direct element connections](#direct-element-connections), including the loop winding rules. Each outline and interior loop uses scene length units and its own endpoint frame. Omission, null, or an empty list adds no interior boundary. The exporter leaves an omitted related surface unset. The exporter writes [`IfcConnectionSurfaceGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm) and preserves the same authored realizing element IDs. The relation geometry does not create, trim, or edit the connected products, fasteners, or their Bodies. No contact patch or hole is derived from those products.
+
+### Published door lining properties
+
+- Use the top-level `property_sets` route with the exact set name [`Pset_DoorLiningProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DoorLiningProperties.htm). Set `object_ids` to authored `IfcDoor`, `IfcDoorType`, `IfcMember`, or `IfcMemberType` targets. A type receives the set through `HasPropertySets`. A separate set on an occurrence can provide authored overrides without changing its type.
+- Published members use `kind: "single"`. Use `positive_length` for `LiningDepth`, `ThresholdDepth`, `CasingThickness`, and `CasingDepth`; `non_negative_length` for lining, threshold, and transom thicknesses; and `length` for transom, lining, threshold, and panel offsets. Match the names in the [Annex A catalog](annex-a.md).
+- Nominal values stay optional. Values without explicit units use the IFC project length unit; use `unit: "ft"` where a value was authored in feet and the IFC project unit differs. The deprecated entity's pairing rules do not apply to the current property set.
+- Existing custom properties and the separate legacy compatibility route retain their behavior. The exporter does not infer a lining or change a door, opening, or placement.
+
+### Door type lining properties (legacy compatibility)
+
+- IFC 4.3.2.0 deprecates the entity. Use [`Pset_DoorLiningProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DoorLiningProperties.htm) in the normal type property-set route for new files. Select this compatibility route only when the receiving workflow requires the deprecated entity.
+- Optional `types[].door_lining` attaches [`IfcDoorLiningProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDoorLiningProperties.htm) to the authored `IfcDoorType.HasPropertySets`. It does not create an occurrence-level property relationship or replace other type property sets. Optional `id`, `name`, and `description` identify the lining property set itself.
+- Lining, threshold and transom thicknesses accept zero. Lining and threshold depths and casing dimensions must be positive. Offsets can be signed. All supplied lengths use scene units.
+- `lining_depth` requires `lining_thickness` (WR31); `threshold_depth` requires `threshold_thickness` (WR32). Supply both `transom_offset` and `transom_thickness` or neither (WR33), and both `casing_depth` and `casing_thickness` or neither (WR34).
+- `lining_offset`, `threshold_offset`, `lining_to_panel_offset_x`, and `lining_to_panel_offset_y` are independent optional lengths. Omitted values remain unset. The deprecated `ShapeAspectStyle` field remains unset.
+- This route writes data only. It does not change doors, wall openings, body geometry, or placement, and does not infer a lining from an opening or wall depth.
+
+### Published window lining properties
+
+- Use the top-level `property_sets` route with the exact set name [`Pset_WindowLiningProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_WindowLiningProperties.htm). Set `object_ids` to authored `IfcWindow`, `IfcWindowType`, `IfcMember`, or `IfcMemberType` targets. A type receives the set through `HasPropertySets`; an occurrence receives its authored property relationship.
+- Published members use `kind: "single"`. Use `positive_length` for `LiningDepth`; `non_negative_length` for lining, transom and mullion thicknesses; `normalised_ratio` for the four numbered transom/mullion offsets; and `length` for the three signed length offsets. Match the names in the [Annex A catalog](annex-a.md).
+- Nominal values stay optional. Ratios are dimensionless and take no explicit unit. Generic length properties without an explicit unit use the project IFC length unit. For a length authored in feet, explicitly use `unit: "ft"` where the IFC project unit differs.
+- Existing custom member names, unannotated geometry, and other property sets keep their behavior. The exporter does not infer a member, enforce dependency rules from the deprecated entity, or regenerate a window body.
+
+### Published door panel properties
+
+- Use the top-level `property_sets` route with the exact set name [`Pset_DoorPanelProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DoorPanelProperties.htm). Target an authored `IfcDoor`, `IfcPlate`, `IfcDoorType`, or `IfcPlateType`. An occurrence uses its property relationship. A type uses `HasPropertySets`.
+- Use `kind: "single"` and value type `positive_length` for `PanelDepth`. Without an explicit unit, use the IFC project length unit. Use `unit` when the authored depth uses a different length unit.
+- Use `kind: "single"` and value type `normalised_ratio` for `PanelWidth`. Use a ratio from 0 to 1 without an explicit unit.
+- Use `kind: "enumerated"` for `PanelOperation` and `PanelPosition`. Give the enumeration its exact published name, [`PEnum_DoorPanelOperationEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_DoorPanelOperationEnum.htm) or [`PEnum_DoorPanelPositionEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_DoorPanelPositionEnum.htm). Provide the full list of exact IFC labels from the [Annex A catalog](annex-a.md) without a unit. Put only the authored selections in the property-level `values` field. The exporter leaves their order unchanged.
+- Omit a member or its nominal value or selection when the model does not provide it. Custom member names keep the generic property behavior. This route does not create door panels, change geometry, choose an operation or position, or write the deprecated `IfcDoorPanelProperties` entity.
+
+### Published window panel properties
+
+- Use the top-level `property_sets` route with the exact set name [`Pset_WindowPanelProperties`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_WindowPanelProperties.htm). Target an authored `IfcPlate`, `IfcWindow`, `IfcPlateType`, or `IfcWindowType`. An occurrence uses its property relationship. A type uses `HasPropertySets`.
+- Use `kind: "single"` and value type `positive_length` for `FrameDepth` and `FrameThickness`. Values without an explicit unit use the IFC project length unit. Use `unit` when the authored value uses a different length unit.
+- Use `kind: "enumerated"` for `OperationType` and `PanelPosition`. Give the enumeration its exact published name, [`PEnum_WindowPanelOperationEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_WindowPanelOperationEnum.htm) or [`PEnum_WindowPanelPositionEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_WindowPanelPositionEnum.htm). Provide the full list of exact IFC labels from the [Annex A catalog](annex-a.md) without a unit. Put only the authored selections in the property-level `values` field. Both orders are preserved.
+- Omit a member or its nominal value or selection when the model does not provide it. Custom member names keep the generic property behavior. This route does not create window panels, change geometry, choose an operation or position, or write the deprecated `IfcWindowPanelProperties` entity.
+
+### Reuse an existing type Body map
+
+- For an authored [`IfcDoorType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDoorType.htm), [`IfcWindowType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWindowType.htm), [`IfcBeamType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBeamType.htm), [`IfcColumnType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcColumnType.htm), [`IfcSlabType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSlabType.htm), [`IfcSanitaryTerminalType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSanitaryTerminalType.htm), [`IfcShadingDeviceType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShadingDeviceType.htm), or [`IfcTankType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTankType.htm), set `types[].body_map_from_occurrence` to an authored GlobalId already present in that type's `occurrence_ids`.
+- Use evaluated Sculta instances that already export the same IFC Body map. This field attaches that exact [`IfcRepresentationMap`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRepresentationMap.htm) in `IfcTypeProduct.RepresentationMaps`. Every assigned occurrence must already use the same IFC map in its Body. Equivalent looking meshes with different existing IFC maps do not count as the same authored map.
+- Occurrence placements, map transforms, opening/fill relationships, property sets, and underlying Body geometry keep their authored values. This field does not convert an ordinary Body into a mapped Body, pick a stock shape, or infer a type. Omit the field for the existing behavior.
+- For repeated sanitary terminals, this field binds the Body map already used by the selected instances to the existing authored terminal type. The attachment leaves the source part, instance placements, port ownership, port connections and system membership unchanged. It does not choose a fixture type or replace an instance shape. See [Mapped Geometry §4.1.7.1.10](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/concepts/Product_Shape/Product_Geometric_Representation/Mapped_Geometry/content.html).
+- For repeated facade shutters or awnings, explicitly bind the existing shared Body map to their authored [`IfcShadingDeviceType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShadingDeviceType.htm). The enclosing facade, any windows or openings, and the shading devices keep their existing placements and relationships. This field adds no host, optical value, or simulation result.
+- For repeated storage tanks, bind only the Body map already used by the authored tank instances. The type, placements, distinct port references, and system assignment stay as authored. This field neither creates nor checks storage capacity, nor adds any connection.
+- For repeated floor or deck panels, an authored [`IfcSlabType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSlabType.htm) can reference the mapped Body already shared by its assigned [`IfcSlab`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSlab.htm) occurrences. Their classifications, placements, storey containment, and world geometry remain separate and unchanged. This route does not create slabs, calculate capacity, or supply material layers.
+- For other explicitly authored IFC product-definition or representation-map records, use the separate [schema-record route](schema-records.md). Its behavior is unchanged.
+
+### Architectural projections
+
+- Model the solid separately and identify that occurrence as [`IfcProjectionElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcProjectionElement.htm). Give it an authored GlobalId.
+- Add a `projections` record with `projection_id` and the existing `host_id` (an `IfcElement`). Optional `id`, `name`, and `description` belong to the [`IfcRelProjectsElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelProjectsElement.htm) relationship. One host can have several separate projection records. Each projection has one host and no direct spatial containment.
+- The relationship describes an addition. The exporter writes the two authored solids separately and leaves their world geometry unchanged. It does not create, trim, or union solids.
+
+### Element interferences
+
+- Supply two distinct existing IDs as `relating_id` and `related_id`.
+  Use two `IfcElement` occurrences for a physical link or two
+  `IfcSpatialElement` occurrences for a spatial link. The exporter
+  preserves the two assigned roles.
+- Supply one `implied_order` string: `"true"` sets the relating element as
+  primary, `"false"` gives neither element priority, and `"unknown"` leaves
+  the priority unknown. The STEP values are `.T.`, `.F.`, and `.U.`.
+- Optionally supply `interference_type` as an authored IFC identifier.
+- For a physical link, `interference_geometry` can reference authored
+  [direct-link surface geometry](#direct-element-connections). The first
+  surface is required if the geometry object is supplied. The exporter
+  uses the supplied geometry in each element's local frame.
+- For a spatial link, optionally supply `interference_space_id`. It
+  references an existing native [IfcSpatialZone](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpatialZone.htm)
+  with its authored `INTERFERENCE` classification. A native zone in
+  `objects[]` or `zones[]` can be referenced. Omission or null leaves the
+  relation's `InterferenceSpace` unset. This native spatial form does not
+  use `interference_geometry`.
+- The exporter writes [IfcRelInterferesElements](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelInterferesElements.htm)
+  without computing an intersection, creating a zone, or changing either
+  Body, placement or material. Other released combinations still use
+  [schema-driven records](schema-records.md).
+
+### Distribution port connections
+
+- Add `port_connections[]` only for an authored connection between two existing `IfcDistributionPort` occurrences. Supply the distinct, case-sensitive GlobalIds in `relating_port_id` and `related_port_id`. Export writes [`IfcRelConnectsPorts`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPorts.htm) in that order. It does not derive the roles from `port_flow_direction`.
+- If an authored `IfcElement` realizes that connection, supply its GlobalId as `realizing_element_id`. Optional `id`, `name`, and `description` refer to the connection. OwnerHistory is unset on this route. An omitted or null field does not add a value.
+- A port has at most one connection in each role: `ConnectedTo` for the first endpoint and `ConnectedFrom` for the second. One of each is allowed. A schema-driven row and a native row cannot occupy the same role for the same port. The exporter reports a conflict and leaves both authored records unchanged.
+- Express authored port ownership separately with `relationships[].kind: "nests"` and the existing owner and ordered port IDs. No ports, ownership, placements, connectivity, or geometry are inferred from this connection.
+
+### Flow control connections
+
+- Supply the exact authored `objects[].id` of one [`IfcDistributionFlowElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionFlowElement.htm) occurrence as `flow_element_id`. Examples: an authored duct, damper, or valve.
+- Supply one or more distinct `objects[].id` values of [`IfcDistributionControlElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionControlElement.htm) occurrences as `control_element_ids`. Example: an authored sensor. A type definition, port, or inline flow meter does not meet this control role.
+- Export writes [`IfcRelFlowControlElements`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelFlowControlElements.htm). A flow occurrence can have zero or one such relationship. List all of its authored controls in that one relationship. A control occurrence can appear in at most one such relationship. The exporter rejects overlap with the same occurrence in an authored `ifc_records` relationship. It does not merge or replace those relationships.
+- Optional `id`, `name`, and `description` refer to the relationship. An omitted `id` receives only the required IFC technical identifier. IFC `OwnerHistory` is unset on this route. The control list is an IFC SET; it does not define operation order.
+- Export adds no product, port, system, or control logic. The relationship does not change geometry, material, placements, or physical port connections. With no authored relationship, no such link is created.
+
+### Actuator occurrences and types
+
+- Use [`IfcActuator`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcActuator.htm) in `objects[].ifc_class` for an authored actuator. Bind existing geometry with `select`, or omit the selector for an authored occurrence without geometry. Omit `predefined_type` or set it to null to leave the occurrence attribute unset. `USERDEFINED` requires `object_type` on that occurrence.
+- Use [`IfcActuatorType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcActuatorType.htm) in `types[].ifc_class` to define a reusable type. Supply a `name` and an explicit `predefined_type`, even when the value is `NOTDEFINED`. `USERDEFINED` requires `element_type` on the type. The exporter never copies an enum from a type to an occurrence or from an occurrence to its type.
+- Use `types[].occurrence_ids` to bind a type to one or more exact actuator GlobalIds. A type may be unassigned. An actuator may be untyped or assigned to one actuator type. A typed actuator must omit its occurrence-level `predefined_type` or set it to null. The exporter reports a conflict rather than dropping either value. These rules also apply to a schema-driven type binding targeting a native actuator.
+- Use the actuator's occurrence ID, not its type ID, in `flow_control_connections[].control_element_ids` to describe an authored actuator–valve or actuator–damper association. No extension of the valve or damper geometry and no behavior, sensor, or port is added.
+
+### Flow instrument occurrences and types
+
+- Use [`IfcFlowInstrument`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowInstrument.htm) for an authored pressure gauge, thermometer, or another instrument defined by [`IfcFlowInstrumentTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowInstrumentTypeEnum.htm). Select an existing body or leave the selector unset for an occurrence without a body. This class describes a display instrument, not an inline flow meter.
+- For an untyped instrument, `predefined_type` is optional and `USERDEFINED` requires `object_type`. For [`IfcFlowInstrumentType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowInstrumentType.htm), supply an explicit `predefined_type`, including `NOTDEFINED` if intended. `USERDEFINED` on a type requires `element_type` on the type.
+- Bind a reusable type to exact instrument occurrence IDs through `types[].occurrence_ids`, or leave it unassigned. A typed instrument uses the type's enum; its own `predefined_type` must be unset or null. The exporter reports a conflict rather than copying or dropping a supplied value. The same rules apply to a schema-driven type binding targeting a native instrument.
+- If an instrument senses an authored duct, pipe, or another flow element, name the instrument's occurrence ID in `flow_control_connections[].control_element_ids`. An instrument does not need this relationship to export. The exporter adds no reading, units for a reading, calibration value, control behavior, port, or geometry.
+
+### Condenser occurrences and types
+
+- Use [`IfcCondenser`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCondenser.htm) for an authored condenser. Select an existing body or omit the selector for an occurrence without a body. An untyped occurrence may have an explicit value from [`IfcCondenserTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCondenserTypeEnum.htm), or leave `predefined_type` unset or null. `USERDEFINED` requires `object_type`.
+- For an authored [`IfcCondenserType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCondenserType.htm), supply an explicit `predefined_type`, including `NOTDEFINED` if intended. `USERDEFINED` requires `element_type`. Keep the type unassigned or bind it to exact condenser occurrence IDs through `types[].occurrence_ids`. When explicitly typed, the occurrence's own enum must stay unset, including for a schema-driven assignment to a native condenser. A supplied conflict is an error; no value is dropped or copied.
+- A condenser may be the `flow_element_id` in an authored flow-control relationship, not a control endpoint. Supply any port and relationship explicitly. No model body, type, port, value, connection, or system is inferred.
+
+### Cooled beam occurrences and types
+
+- Use [`IfcCooledBeam`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCooledBeam.htm) for an authored cooled beam. Select its existing body or omit the selector for an occurrence without a body. An occurrence without a type may omit `predefined_type` or use an explicit value from [`IfcCooledBeamTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCooledBeamTypeEnum.htm). `USERDEFINED` requires `object_type`.
+- For an authored [`IfcCooledBeamType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCooledBeamType.htm), supply `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
+- Leave the type unassigned or bind it to exact occurrence IDs with `types[].occurrence_ids`. For a cooled beam with a type, leave its occurrence `predefined_type` unset or null. This includes a schema-driven `IfcRelDefinesByType` targeting a native cooled beam. An invalid type assignment or a supplied occurrence enum is reported as an error; no value is dropped.
+- Author any port, flow owner association, or system membership separately. The exporter infers no body, placement, type, port, connection, system, or equipment value.
+
+### Solar device occurrences and types
+
+- Use [`IfcSolarDevice`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSolarDevice.htm) for an authored solar collector or panel. Select the existing body when supplied. Without a type, the occurrence can omit `predefined_type` or use an explicit value from [`IfcSolarDeviceTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSolarDeviceTypeEnum.htm). `USERDEFINED` requires `object_type`.
+- For an authored [`IfcSolarDeviceType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSolarDeviceType.htm), supply `predefined_type`, including `NOTDEFINED` when intended. `USERDEFINED` requires `element_type`.
+- Leave the type unassigned or bind it to exact solar device occurrence IDs with `types[].occurrence_ids`. For an assigned occurrence, leave its own `predefined_type` unset or null. This includes a schema-driven `IfcRelDefinesByType` targeting a native solar device. An invalid assignment or supplied occurrence enum is reported as an error; no value is dropped.
+- Output contains only supplied geometry, placement, ports, associations and system memberships. The exporter infers no energy performance data or system configuration.
+
+### Pipe fitting type assignment
+
+- An untyped [`IfcPipeFitting`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPipeFitting.htm) may supply its [`IfcPipeFittingTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPipeFittingTypeEnum.htm) value or leave it unset. `USERDEFINED` requires `object_type`.
+- An authored [`IfcPipeFittingType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPipeFittingType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
+- When a native pipe fitting has a type assignment, the type must be `IfcPipeFittingType` and the occurrence's own `predefined_type` must be unset or null. This includes a schema-driven assignment to a native fitting. The exporter reports a conflicting occurrence value or wrong type. It infers no fitting shape, ports, systems, or flow values.
+
+### Duct fitting type assignment
+
+- An untyped [`IfcDuctFitting`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctFitting.htm) may supply its [`IfcDuctFittingTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctFittingTypeEnum.htm) value or leave it unset. `USERDEFINED` requires `object_type`.
+- An authored [`IfcDuctFittingType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctFittingType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
+- When a native duct fitting has a type assignment, the type must be `IfcDuctFittingType` and the occurrence's own `predefined_type` must be unset or null. This includes a schema-driven assignment to a native fitting. The exporter reports a supplied occurrence enum or wrong type. It infers no fitting shape, ports, systems, or flow values.
+
+### Furniture type assignment
+
+- Select an existing body as `IfcFurniture`, or leave the selector unset for an occurrence without a body. Supply its authored placement and spatial containment separately.
+- To define a reusable [`IfcFurnitureType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFurnitureType.htm), set `types[].ifc_class` and supply `types[].attributes.AssemblyPlace`: `FACTORY`, `SITE`, or `NOTDEFINED`. This [IFC attribute](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAssemblyPlaceEnum.htm) is required on a furniture type. Standalone occurrences require no type or assembly location.
+- Leave `types[].predefined_type` unset or null to leave its IFC field unset, or explicitly supply a value from [`IfcFurnitureTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFurnitureTypeEnum.htm). `USERDEFINED` requires `types[].element_type` on the type. The exporter does not choose `NOTDEFINED`.
+- Leave the type unassigned or bind it to exact `IfcFurniture` occurrence IDs with `types[].occurrence_ids`. An occurrence may have one type. If that type defines `PredefinedType`, leave the occurrence's own `predefined_type` unset. If the type leaves its field unset, the occurrence may supply its own value; occurrence `USERDEFINED` requires `object_type`. The same ownership rule applies to a schema-driven assignment targeting native furniture. See [`IfcFurniture`, Table 6.4.3.2.D and CorrectTypeAssigned](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFurniture.htm).
+- This route creates no furnishing body, geometry, material, spatial container, or representation map. An explicit type leaves authored occurrence geometry and placement as supplied.
+
+### Burner occurrence and type
+
+- Use [IfcBurner](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBurner.htm) for an authored installed component. Select its existing Body if supplied, and supply placement and any boiler aggregation separately.
+- An occurrence without a type may omit `predefined_type`, or supply USERDEFINED with `object_type` or explicitly supply NOTDEFINED. These are the two labels in [IfcBurnerTypeEnum](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBurnerTypeEnum.htm).
+- An authored [IfcBurnerType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBurnerType.htm) requires an explicit `predefined_type`. Type USERDEFINED requires `element_type`. Use NOTDEFINED only when authored.
+- A native burner can bind an IfcBurnerType by its exact occurrence ID. If a type is assigned, leave the occurrence `predefined_type` unset; a supplied value in both records is an error. This includes a schema-driven assignment targeting a native burner. See [Table 7.5.3.9.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBurner.htm#Table-7.5.3.9.D).
+- A burner does not require a type, boiler, relationship, geometry, placement, ports or material. No dimensions, fuel data, operating properties or connections are inferred.
+
+### Air-to-air heat recovery type assignment
+
+- An authored [IfcAirToAirHeatRecovery](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirToAirHeatRecovery.htm)
+  can leave its occurrence enum unset when untyped. An explicit occurrence enum
+  is one of the [11 IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirToAirHeatRecoveryTypeEnum.htm).
+  An occurrence with `USERDEFINED` needs its authored `object_type`.
+- An authored [IfcAirToAirHeatRecoveryType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirToAirHeatRecoveryType.htm)
+  requires `predefined_type`; supply `NOTDEFINED` only when intended.
+  `USERDEFINED` on the type needs its authored `element_type`.
+- For an explicitly typed native occurrence, use its matching recovery type
+  and leave the occurrence enum unset or null. A second supplied enum is an
+  error even when it agrees. This includes raw association records targeting a
+  native recovery occurrence. See [Table 7.5.3.5.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirToAirHeatRecovery.htm#Table-7.5.3.5.D).
+- A type or attachment is optional for an occurrence. Author both ventilation
+  paths, ports, their roles and connections separately if needed. This change
+  does not add ports, shape, geometry, type, topology, or performance values.
+
+### Unitary equipment type assignment
+
+- An authored [IfcUnitaryEquipment](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcUnitaryEquipment.htm)
+  can leave its occurrence enum unset when untyped. An explicit occurrence enum
+  is one of the [7 IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcUnitaryEquipmentTypeEnum.htm).
+  An occurrence with `USERDEFINED` needs its authored `object_type`.
+- An authored [IfcUnitaryEquipmentType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcUnitaryEquipmentType.htm)
+  requires `predefined_type`. Supply `NOTDEFINED` only when intended.
+  `USERDEFINED` on the type needs its authored `element_type`.
+- Use the matching type for an explicitly typed native occurrence. Leave the
+  occurrence enum unset or null. A second supplied enum fails even when it
+  agrees. This includes raw assignments to a native occurrence. See
+  [Table 7.5.3.61.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcUnitaryEquipment.htm#Table-7.5.3.61.D).
+- A type or attachment stays optional. Author components, Body, placement,
+  port roles, connections and served spaces separately. This route adds no
+  equipment, ports, topology, service, pressure, or performance values.
+
+### Duct silencer type assignment
+
+- An authored [IfcDuctSilencer](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencer.htm)
+  may omit its occurrence enum when untyped. An explicit occurrence enum is
+  one of the [five IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencerTypeEnum.htm).
+  An occurrence with `USERDEFINED` requires its authored `object_type`.
+- An authored [IfcDuctSilencerType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencerType.htm)
+  requires `predefined_type`. Supply `NOTDEFINED` only when intended.
+  `USERDEFINED` on the type requires its authored `element_type`.
+- If a type is assigned to a native duct silencer, use the matching type and
+  leave the occurrence enum unset or null. A second supplied enum fails even
+  when it agrees. This includes raw assignments to a native occurrence. See
+  [Table 7.5.3.29.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencer.htm#Table-7.5.3.29.D).
+- Type assignment, Body, placement, ports, duct connections and system
+  membership are separately authored. This rule inserts no type, device,
+  links, geometry or acoustic data.
+
+### Flow meter type assignment
+
+- An authored [IfcFlowMeter](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowMeter.htm)
+  may omit its occurrence enum when untyped. An explicit occurrence enum is
+  one of the [six IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowMeterTypeEnum.htm).
+  An occurrence with `USERDEFINED` requires its authored `object_type`.
+- An authored [IfcFlowMeterType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowMeterType.htm)
+  requires `predefined_type`. Supply `NOTDEFINED` only when intended.
+  `USERDEFINED` on the type requires its authored `element_type`.
+- An explicit assignment to a native flow meter needs the matching type.
+  Leave the occurrence enum unset or null. A second supplied enum fails even
+  when it agrees. This includes raw assignments to a native occurrence. See
+  [Table 7.5.3.41.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFlowMeter.htm#Table-7.5.3.41.D).
+- To attach an authored water-meter property to a `WATERMETER` type, use an
+  existing `property_sets[]` row with its type GlobalId in `object_ids`.
+  [Pset_FlowMeterTypeWaterMeter](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_FlowMeterTypeWaterMeter.htm)
+  defines the enumerated `Type` property. Use its published
+  [PEnum_WaterMeterType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_WaterMeterType.htm)
+  domain and only the authored selection in the property's `values`.
+  The exporter does not assign that set or a water-meter subtype by default.
+- Type assignment, Body, placement, ports, pipe links and system service are
+  separately authored. This rule inserts no components, links, or measurements.
+
+### Tube bundle occurrences and types
+
+- Use [IfcTubeBundle](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTubeBundle.htm)
+  for an authored thermal-component occurrence. Select its existing Body or
+  leave the selector unset. Supply any placement and aggregation under an
+  authored coil or other equipment separately.
+- An untyped occurrence may omit `predefined_type`. If supplying
+  [IfcTubeBundleTypeEnum](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTubeBundleTypeEnum.htm),
+  use `FINNED`, `USERDEFINED`, or `NOTDEFINED`. An occurrence with
+  `USERDEFINED` needs its authored `object_type`.
+- An authored [IfcTubeBundleType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTubeBundleType.htm)
+  requires an explicit `predefined_type`. Use `NOTDEFINED` only when
+  supplied. `USERDEFINED` on a type needs `element_type`. Types may be
+  unassigned.
+- If a type is assigned to a native bundle, it must be `IfcTubeBundleType`.
+  Leave the occurrence enum unset or null. A supplied conflict is an error
+  even if both enums agree. The rule also applies to an authored raw type
+  association targeting a native bundle. See
+  [Table 7.5.3.59.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTubeBundle.htm#Table-7.5.3.59.D).
+- The exporter adds no equipment, tube geometry, material, fluid values,
+  controls, ports, inferred host or performance data. Existing explicit
+  assemblies and the raw record route remain unchanged.
+
+### Waste terminal type assignment
+
+- Use [`IfcWasteTerminal`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWasteTerminal.htm) for authored drainage terminals, including roof drains and floor waste in [`IfcWasteTerminalTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWasteTerminalTypeEnum.htm). An occurrence without a type can leave its `predefined_type` unset. Occurrence `USERDEFINED` requires `object_type`.
+- An authored [`IfcWasteTerminalType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWasteTerminalType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. Type `USERDEFINED` requires `element_type`.
+- If a native waste terminal binds a type, that type must be `IfcWasteTerminalType`; leave the occurrence's own `predefined_type` unset or null. This includes a schema-driven assignment to a native waste terminal. The exporter reports a supplied occurrence enum or wrong type. See [Table 7.6.3.9.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWasteTerminal.htm#Table-7.6.3.9.D).
+- Author any body, roof relation, placement, ports and links separately. Label only the authored system. The exporter infers no pipe layout, connectivity, dimensions, flow or performance.
+
+### Pump type assignment
+
+- An untyped [`IfcPump`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPump.htm) may supply its [`IfcPumpTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPumpTypeEnum.htm) value or leave it unset. `USERDEFINED` requires `object_type`.
+- An authored [`IfcPumpType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPumpType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
+- When a native pump has a type assignment, the type must be `IfcPumpType` and the occurrence's own `predefined_type` must be unset or null. This includes a schema-driven assignment to a native pump. A supplied occurrence enum or wrong type is reported as an error. See [Table 7.5.3.53.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPump.htm#Table-7.5.3.53.D).
+- Author bodies, placements, ports, their links and system membership separately. The exporter infers no pump shape, piping or equipment performance.
+
+### Valve type assignment
+
+- An untyped [`IfcValve`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcValve.htm) may supply its [`IfcValveTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcValveTypeEnum.htm) value or leave it unset. `USERDEFINED` requires `object_type`.
+- An authored [`IfcValveType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcValveType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
+- When a native valve has a type assignment, the type must be `IfcValveType` and the occurrence's own `predefined_type` must be unset or null. This includes a schema-driven assignment to a native valve. The exporter reports a supplied occurrence enum or wrong type. Ports, flow-control relationships and system membership remain authored separately.
+
+### House coverings and finishes
+
+- Use [`IfcCovering`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCovering.htm) for authored ceiling panels, flooring, cladding, insulation, or other released covering kinds. Select an existing body if the source contains one. For an occurrence with no assigned type, `predefined_type` is optional and `USERDEFINED` requires `object_type`.
+- Use [`IfcCoveringType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCoveringType.htm) for an authored reusable type. Supply a `predefined_type` from [`IfcCoveringTypeEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCoveringTypeEnum.htm), including `NOTDEFINED` only if intended. `USERDEFINED` requires `element_type`. The type may exist without assigned occurrences.
+- Assign an occurrence to one covering type with `types[].occurrence_ids`, or leave it untyped. A typed occurrence leaves its enum unset because the type already supplies it. The exporter reports a wrong or duplicate type assignment or a second authored enum. The same rules apply to schema-record assignments targeting native coverings.
+- Express spatial containment separately with `relationships[].kind: "contains"` and the authored room ID. Express element decomposition separately with `kind: "aggregates"` and the authored host ID. A covering that only references a room uses `kind: "references"`. These choices use the existing relationships. The exporter adds no host, containment, cut, or deprecated covering relationship.
+- Author material associations and layer order separately. A type assignment neither changes a covering's body or placement nor adds a material or layer.
+
+### Architectural design grids
+
+- Use [IfcGrid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcGrid.htm) in objects[].ifc_class. Supply placement.origin as the authored world-frame origin. placement.rotation_deg uses the existing placement syntax; its omitted value means zero rotation. [IfcPositioningElement.HasPlacement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPositioningElement.htm) requires a grid placement.
+- Supply nonempty grid_axes.u and grid_axes.v lists. Supply grid_axes.w only for an authored third axis list. Omitted or null w stays unset. Keep the authored order within each list.
+- Each [IfcGridAxis](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcGridAxis.htm) takes at least two points in the grid's local XY plane and scene length units. Supply same_sense as an explicit Boolean. An optional axis_tag is written literally. Sharing positions or tags between records does not merge them. The native axis route writes polylines; other authored curve types use the schema-record route.
+- The [predefined_type](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcGridTypeEnum.htm) and spatial containment are optional and explicit. This route adds no Body or display label, does not calculate grid intersections, and does not make other objects use grid placement.
+
+### Surface features
+
+- Use [`IfcSurfaceFeature`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSurfaceFeature.htm) as an authored `objects[].ifc_class` for a surface mark, tag, treatment, or another type listed in the schema. `predefined_type` is optional. `USERDEFINED` requires `object_type`.
+- Give the feature an authored `id`. Add one `relationships` entry with `kind: "adheres_to"`, the host `IfcElement` ID in `relating_id`, and one or more feature IDs in `related_ids`. The exporter writes [`IfcRelAdheresToElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAdheresToElement.htm). Each feature uses exactly one such link and has no direct spatial containment. The host can keep its own spatial containment.
+- Supply the feature's geometry through its occurrence selector, or omit `select` for a feature record without source geometry. When both elements have placements, the exporter expresses the feature's existing world frame relative to the host. It does not derive a contact surface, modify either body, or add a material or treatment value.
+
+## Units and material semantics
+
+- Geometry coordinates, opening/occurrence dimensions, material-layer thickness and offset, and authored placement origins use the scene's declared length unit. Coordinate data is converted once as needed for output.
+- Material mass density is kg/m³; conductivity is W/(m·K); specific heat capacity is J/(kg·K); assembly thermal transmittance is W/(m²·K). Each optical ratio is in `[0, 1]`.
+- Layer thickness is nonnegative. An authored zero-thickness `SOLID` can represent a membrane. `AIR_GAP` and `VENTILATED` are explicit cavity semantics and do not have a material key. A missing material key alone only means unspecified. Omitted usage (`axis`, `sense`, `offset`) leaves a plain ordered layer set; if any usage field is supplied, all three are required.
+- Quantities keep their supplied unit symbol. Without an explicit unit, input lengths, areas and volumes use the scene length unit and its powers. The IFC output uses the declared project length unit, m² for areas and m³ for volumes. Mass and time default to kg and s. Counts are integers. No values are inferred from geometry.
+- A quantity set may include `method_of_measurement`. A simple quantity may include `formula`. The exporter keeps both as authored labels and writes the supplied `value`; it does not evaluate formulas or measure geometry.
+
+### Grouped quantities for finishes
+
+- Add an optional `complex_quantities` array to a quantity set. Each [`IfcPhysicalComplexQuantity`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPhysicalComplexQuantity.htm) group has an authored `name`, `discrimination`, and nonempty `quantities` list. Example: one group for each named material layer, with recorded area and volume entries. The layer names and values are supplied by the source, not read from geometry or material associations.
+- A group may include `description`, `quality`, and `usage`. Its simple members use the existing quantity kinds, value, unit, and formula fields. There is one group level on this metadata route. The set may contain simple entries, groups, or both.
+- Names are unique within each IFC parent set. The same simple quantity name may appear in different groups. Both typed values and their case are preserved as supplied.
+- An occurrence still uses its authored `IfcRelDefinesByProperties` relationship; a type receives the existing direct `HasPropertySets` attachment. A group does not add a quantity, convert a layer to geometry, or infer values.
+- Geographic axis components or `true_north` are dimensionless. Authoring either does not silently rotate or geolocate the scene.
+
+### Scaled map conversion
+
+- Supply `georeferencing.map_conversion.axis_factors: [x, y, z]` to write [`IfcMapConversionScaled`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMapConversionScaled.htm). Each value is the dimensionless factor for that source axis. All three are required when you use this field. Omit it or use `null` to retain [`IfcMapConversion`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMapConversion.htm).
+- The IFC operation applies the existing common `scale` for units and the supplied per-axis factors before map rotation and translation. Changing the export's length units changes the unit scale as before; it does not change the supplied axis factors.
+- This field writes conversion data only. It does not move, rotate or scale local geometry, alter occurrence placement or true north, or choose a CRS. The values do not establish that the map operation is suitable for a survey or has an inverse.

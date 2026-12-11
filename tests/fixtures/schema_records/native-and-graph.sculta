@@ -1,0 +1,39 @@
+plate = box(2, 1, 0.1)
+# sculta-ifc:begin v1
+# {
+#   "objects": [
+#     {"select":{"kind":"part","name":"plate"},"id":"0000000000000000000010","ifc_class":"IfcSlab"}
+#   ],
+#   "project": {"id":"0000000000000000000011","name":"Native and records interoperability"},
+#   "types": [{"id":"0000000000000000000012","ifc_class":"IfcSlabType","predefined_type":"FLOOR","name":"Native floor type"}],
+#   "ifc_records": [
+#     {"key":"property-assignment","entity":"IfcRelDefinesByProperties","fields":{
+#       "RelatedObjects":[{"ref":"0000000000000000000010"}],"RelatingPropertyDefinition":{"ref":"author-set"}
+#     }},
+#     {"key":"point","entity":"IfcCartesianPoint","fields":{"Coordinates":[3,2,1]}},
+#     {"key":"author-set","entity":"IfcPropertySet","fields":{
+#       "HasProperties":[{"ref":"report-label"}],"Description":null,
+#       "Name":"AuthorRecordProbe","GlobalId":"0000000000000000000020"
+#     }},
+#     {"key":"report-label","entity":"IfcPropertySingleValue","fields":{
+#       "Name":"Authored label","NominalValue":{"as":"IfcLabel","value":"L’élément d'essai"}
+#     }},
+#     {"entity":"IfcRelAssignsToGroup","fields":{
+#       "RelatingGroup":{"ref":"0000000000000000000040"},"RelatedObjects":[{"ref":"0000000000000000000010"}]
+#     }},
+#     {"key":"0000000000000000000040","entity":"IfcGroup","fields":{
+#       "GlobalId":"0000000000000000000040","Name":"Disclosed group"
+#     }},
+#     {"key":"native-context-declaration","entity":"IfcRelDeclares","fields":{
+#       "RelatingContext":{"ref":"0000000000000000000011"},"RelatedDefinitions":[{"ref":"0000000000000000000040"}]
+#     }},
+#     {"entity":"IfcRelDefinesByType","fields":{
+#       "RelatedObjects":[{"ref":"0000000000000000000010"}],"RelatingType":{"ref":"0000000000000000000012"}
+#     }},
+#     {"key":"metre-unit","entity":"IfcSIUnit","fields":{"Name":"METRE","UnitType":"LENGTHUNIT"}},
+#     {"key":null,"entity":"IfcMeasureWithUnit","fields":{
+#       "UnitComponent":{"ref":"metre-unit"},"ValueComponent":{"as":"IfcLengthMeasure","value":12.5}
+#     }}
+#   ]
+# }
+# sculta-ifc:end

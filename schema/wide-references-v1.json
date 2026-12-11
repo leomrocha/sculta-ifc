@@ -1,0 +1,131 @@
+{
+  "properties": {
+    "references": {
+      "description": "Optional authored IFC4X3_ADD2 document/library provenance. Location values are emitted without reading or fetching resources. Associations target authored IFC GlobalIds.",
+      "type": "array",
+      "items": {"oneOf": [{"$ref": "#/$defs/wideReferenceDocument"}, {"$ref": "#/$defs/wideReferenceLibrary"}]}
+    }
+  },
+  "$defs": {
+    "wideReferenceShortText": {"type": "string", "maxLength": 255},
+    "wideReferenceGlobalId": {"type": "string", "minLength": 22, "maxLength": 22, "pattern": "^[0-3][0-9A-Za-z_$]{21}$"},
+    "wideReferenceDate": {
+      "type": "string",
+      "pattern": "^-?(?:[0-9]{4}|[1-9][0-9]{4,})-[0-9]{2}-[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})?$",
+      "description": "IfcDate lexical form. Runtime checks Gregorian calendar and time zone."
+    },
+    "wideReferenceDateTime": {
+      "type": "string",
+      "pattern": "^-?(?:[0-9]{4}|[1-9][0-9]{4,})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})?$",
+      "description": "IfcDateTime lexical form. Optional fractional seconds and time zone; no normalization."
+    },
+    "wideReferenceAssociation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {"anyOf": [{"$ref": "#/$defs/wideReferenceGlobalId"}, {"type": "null"}]},
+        "name": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "description": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "related_ids": {"type": "array", "items": {"$ref": "#/$defs/wideReferenceGlobalId"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["related_ids"]
+    },
+    "wideReferenceDocumentInformation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identification": {"$ref": "#/$defs/wideReferenceShortText"},
+        "name": {"$ref": "#/$defs/wideReferenceShortText"},
+        "description": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "location": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "purpose": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "intended_use": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "scope": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "revision": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "creation_time": {"anyOf": [{"$ref": "#/$defs/wideReferenceDateTime"}, {"type": "null"}]},
+        "last_revision_time": {"anyOf": [{"$ref": "#/$defs/wideReferenceDateTime"}, {"type": "null"}]},
+        "electronic_format": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "valid_from": {"anyOf": [{"$ref": "#/$defs/wideReferenceDate"}, {"type": "null"}]},
+        "valid_until": {"anyOf": [{"$ref": "#/$defs/wideReferenceDate"}, {"type": "null"}]},
+        "confidentiality": {
+          "anyOf": [{"enum": ["CONFIDENTIAL", "PERSONAL", "PUBLIC", "RESTRICTED", "USERDEFINED", "NOTDEFINED"]}, {"type": "null"}]
+        },
+        "status": {"anyOf": [{"enum": ["DRAFT", "FINAL", "FINALDRAFT", "REVISION", "NOTDEFINED"]}, {"type": "null"}]}
+      },
+      "required": ["identification", "name"]
+    },
+    "wideReferenceDocumentItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "identification": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "name": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "description": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]}
+      },
+      "anyOf": [{"required": ["identification"], "properties": {"identification": {"type": "string"}}}, {"required": ["location"], "properties": {"location": {"type": "string"}}}, {"required": ["name"], "properties": {"name": {"type": "string"}}}]
+    },
+    "wideReferenceLibraryInformation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/wideReferenceShortText"},
+        "version": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "version_date": {"anyOf": [{"$ref": "#/$defs/wideReferenceDateTime"}, {"type": "null"}]},
+        "location": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "description": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": ["name"]
+    },
+    "wideReferenceLibraryItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "identification": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "name": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]},
+        "description": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]},
+        "language": {"anyOf": [{"$ref": "#/$defs/wideReferenceShortText"}, {"type": "null"}]}
+      },
+      "anyOf": [{"required": ["identification"], "properties": {"identification": {"type": "string"}}}, {"required": ["location"], "properties": {"location": {"type": "string"}}}, {"required": ["name"], "properties": {"name": {"type": "string"}}}]
+    },
+    "wideReferenceDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "document"},
+        "information": {"anyOf": [{"$ref": "#/$defs/wideReferenceDocumentInformation"}, {"type": "null"}]},
+        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]},
+        "references": {"type": "array", "items": {"$ref": "#/$defs/wideReferenceDocumentItem"}}
+      },
+      "required": ["kind"],
+      "if": {"required": ["information"], "properties": {"information": {"type": "object"}}},
+      "then": {"properties": {"references": {"items": {"properties": {"name": {"type": "null"}}}}}},
+      "else": {
+        "required": ["references"],
+        "properties": {
+          "references": {
+            "minItems": 1,
+            "items": {"required": ["name"], "properties": {"name": {"$ref": "#/$defs/wideReferenceShortText"}}}
+          },
+          "association": {"type": "null"}
+        }
+      }
+    },
+    "wideReferenceLibrary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "library"},
+        "information": {"anyOf": [{"$ref": "#/$defs/wideReferenceLibraryInformation"}, {"type": "null"}]},
+        "association": {"anyOf": [{"$ref": "#/$defs/wideReferenceAssociation"}, {"type": "null"}]},
+        "references": {"type": "array", "items": {"$ref": "#/$defs/wideReferenceLibraryItem"}}
+      },
+      "required": ["kind"],
+      "if": {"required": ["information"], "properties": {"information": {"type": "object"}}},
+      "else": {"required": ["references"], "properties": {"references": {"minItems": 1}, "association": {"type": "null"}}}
+    }
+  }
+}

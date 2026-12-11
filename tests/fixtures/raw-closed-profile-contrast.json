@@ -1,0 +1,19 @@
+[
+  {
+    "key": "section",
+    "entity": "IfcArbitraryClosedProfileDef",
+    "fields": {"ProfileType": "AREA", "OuterCurve": {"ref": "contrast-outline"}}
+  },
+  {"key": "contrast-p1", "entity": "IfcCartesianPoint", "fields": {"Coordinates": [0, 0]}},
+  {"key": "contrast-p2", "entity": "IfcCartesianPoint", "fields": {"Coordinates": [0.375, 0]}},
+  {"key": "contrast-p3", "entity": "IfcCartesianPoint", "fields": {"Coordinates": [0.375, 0.25]}},
+  {"key": "contrast-p4", "entity": "IfcCartesianPoint", "fields": {"Coordinates": [0, 0.25]}},
+  {
+    "key": "contrast-outline",
+    "entity": "IfcPolyline",
+    "fields": {"Points": [
+      {"ref": "contrast-p1"}, {"ref": "contrast-p2"}, {"ref": "contrast-p3"},
+      {"ref": "contrast-p4"}, {"ref": "contrast-p1"}
+    ]}
+  }
+]

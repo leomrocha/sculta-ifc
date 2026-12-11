@@ -1,0 +1,201 @@
+units("m")
+living=box(2,2,2.5,z0=0) | move(1,1,0)
+kitchen=box(2,2,2.5,z0=0) | move(3,1,0)
+studio=box(2,2,2.5,z0=0) | move(5,1,0)
+wall=box(6,.125,2.5,z0=0) | move(3,0,0)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0Z00000000000000000001",
+#     "name": "Synthetic house room groups"
+#   },
+#   "objects": [
+#     {
+#       "id": "0Z00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "Living",
+#       "select": {
+#         "kind": "part",
+#         "name": "living"
+#       },
+#       "placement": {
+#         "origin": [
+#           1,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000005",
+#       "ifc_class": "IfcSpace",
+#       "name": "Kitchen",
+#       "select": {
+#         "kind": "part",
+#         "name": "kitchen"
+#       },
+#       "placement": {
+#         "origin": [
+#           3,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000006",
+#       "ifc_class": "IfcSpace",
+#       "name": "Studio",
+#       "select": {
+#         "kind": "part",
+#         "name": "studio"
+#       },
+#       "placement": {
+#         "origin": [
+#           5,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000007",
+#       "ifc_class": "IfcWall",
+#       "name": "Existing frontage",
+#       "select": {
+#         "kind": "part",
+#         "name": "wall"
+#       },
+#       "placement": {
+#         "origin": [
+#           3,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0Z00000000000000000010",
+#       "ifc_class": "IfcGroup",
+#       "name": "Independent review group"
+#     },
+#     {
+#       "id": "0Z00000000000000000008",
+#       "ifc_class": "IfcZone",
+#       "name": "Dwelling",
+#       "long_name": "Dwelling room allocation",
+#       "object_type": "Apartment"
+#     },
+#     {
+#       "id": "0Z00000000000000000009",
+#       "ifc_class": "IfcZone",
+#       "name": "Activity",
+#       "long_name": null,
+#       "object_type": "Use group"
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0Z00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0Z00000000000000000001",
+#       "related_ids": [
+#         "0Z00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0Z00000000000000000002",
+#       "related_ids": [
+#         "0Z00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000017",
+#       "kind": "aggregates",
+#       "relating_id": "0Z00000000000000000003",
+#       "related_ids": [
+#         "0Z00000000000000000004",
+#         "0Z00000000000000000005",
+#         "0Z00000000000000000006"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000018",
+#       "kind": "contains",
+#       "relating_id": "0Z00000000000000000003",
+#       "related_ids": [
+#         "0Z00000000000000000007"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000019",
+#       "kind": "groups",
+#       "relating_id": "0Z00000000000000000010",
+#       "related_ids": [
+#         "0Z00000000000000000007"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000020",
+#       "kind": "groups",
+#       "relating_id": "0Z00000000000000000008",
+#       "related_ids": [
+#         "0Z00000000000000000004",
+#         "0Z00000000000000000005"
+#       ]
+#     },
+#     {
+#       "id": "0Z00000000000000000021",
+#       "kind": "groups",
+#       "relating_id": "0Z00000000000000000009",
+#       "related_ids": [
+#         "0Z00000000000000000005",
+#         "0Z00000000000000000006"
+#       ]
+#     }
+#   ],
+#   "zones": [
+#     {
+#       "id": "0Z00000000000000000011",
+#       "name": "Independent spatial zone",
+#       "predefined_type": "LIGHTING",
+#       "space_ids": [
+#         "0Z00000000000000000004"
+#       ],
+#       "reference_id": "0Z00000000000000000022"
+#     }
+#   ]
+# }
+# sculta-ifc:end

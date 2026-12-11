@@ -1,0 +1,376 @@
+units("m")
+room = box(4,4,2.5,z0=0) | move(2,2,0)
+wall = box(4,.25,2.5,z0=0) | move(2,-.125,0)
+cladding = box(4,.125,2.5,z0=0) | move(2,-.3125,0)
+ceiling = box(4,4,.125,z0=0) | move(2,2,2.5)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0F00000000000000000001",
+#     "name": "Synthetic house finishes"
+#   },
+#   "objects": [
+#     {
+#       "id": "0F00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           8,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0F00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground floor",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0F00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "Room",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "room"
+#       }
+#     },
+#     {
+#       "id": "0F00000000000000000005",
+#       "ifc_class": "IfcWall",
+#       "name": "Exterior wall",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "wall"
+#       }
+#     },
+#     {
+#       "id": "0F00000000000000000006",
+#       "ifc_class": "IfcCovering",
+#       "name": "Wall cladding",
+#       "placement": {
+#         "origin": [
+#           2,
+#           -0.25,
+#           0
+#         ],
+#         "rotation_deg": 90
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "cladding"
+#       },
+#       "tag": "CL-1"
+#     },
+#     {
+#       "id": "0F00000000000000000007",
+#       "ifc_class": "IfcCovering",
+#       "name": "Ceiling panel",
+#       "placement": {
+#         "origin": [
+#           2,
+#           2,
+#           2.5
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "ceiling"
+#       },
+#       "tag": "CE-1",
+#       "predefined_type": "CEILING"
+#     },
+#     {
+#       "id": "0F00000000000000000008",
+#       "ifc_class": "IfcCovering",
+#       "name": "Standalone trim"
+#     },
+#     {
+#       "id": "0F00000000000000000050",
+#       "ifc_class": "IfcGrid",
+#       "name": "Authored plan grid",
+#       "predefined_type": "RECTANGULAR",
+#       "placement": {
+#         "origin": [
+#           2,
+#           1,
+#           1.25
+#         ],
+#         "rotation_deg": 90
+#       },
+#       "grid_axes": {
+#         "u": [
+#           {
+#             "axis_tag": "A",
+#             "same_sense": true,
+#             "points": [
+#               [
+#                 0,
+#                 0
+#               ],
+#               [
+#                 4,
+#                 0
+#               ]
+#             ]
+#           },
+#           {
+#             "axis_tag": "B",
+#             "same_sense": false,
+#             "points": [
+#               [
+#                 0,
+#                 2
+#               ],
+#               [
+#                 4,
+#                 2
+#               ]
+#             ]
+#           }
+#         ],
+#         "v": [
+#           {
+#             "axis_tag": "1",
+#             "same_sense": true,
+#             "points": [
+#               [
+#                 0,
+#                 0
+#               ],
+#               [
+#                 0,
+#                 2
+#               ]
+#             ]
+#           },
+#           {
+#             "axis_tag": "2",
+#             "same_sense": false,
+#             "points": [
+#               [
+#                 4,
+#                 0
+#               ],
+#               [
+#                 4,
+#                 2
+#               ]
+#             ]
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "id": "0F00000000000000000052",
+#       "ifc_class": "IfcGrid",
+#       "name": "Authored standalone three-family grid",
+#       "predefined_type": "TRIANGULAR",
+#       "placement": {
+#         "origin": [
+#           7,
+#           5,
+#           2.5
+#         ],
+#         "rotation_deg": -90
+#       },
+#       "grid_axes": {
+#         "u": [
+#           {
+#             "axis_tag": "T",
+#             "same_sense": true,
+#             "points": [
+#               [
+#                 -2,
+#                 0
+#               ],
+#               [
+#                 2,
+#                 0
+#               ]
+#             ]
+#           }
+#         ],
+#         "v": [
+#           {
+#             "axis_tag": null,
+#             "same_sense": false,
+#             "points": [
+#               [
+#                 -1,
+#                 -1.7320508075688772
+#               ],
+#               [
+#                 1,
+#                 1.7320508075688772
+#               ]
+#             ]
+#           }
+#         ],
+#         "w": [
+#           {
+#             "axis_tag": "",
+#             "same_sense": true,
+#             "points": [
+#               [
+#                 1,
+#                 -1.7320508075688772
+#               ],
+#               [
+#                 -1,
+#                 1.7320508075688772
+#               ]
+#             ]
+#           }
+#         ]
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0F00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0F00000000000000000001",
+#       "related_ids": [
+#         "0F00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0F00000000000000000002",
+#       "related_ids": [
+#         "0F00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000017",
+#       "kind": "aggregates",
+#       "relating_id": "0F00000000000000000003",
+#       "related_ids": [
+#         "0F00000000000000000004"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000018",
+#       "kind": "contains",
+#       "relating_id": "0F00000000000000000004",
+#       "related_ids": [
+#         "0F00000000000000000007"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000019",
+#       "kind": "contains",
+#       "relating_id": "0F00000000000000000003",
+#       "related_ids": [
+#         "0F00000000000000000005"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000020",
+#       "kind": "aggregates",
+#       "relating_id": "0F00000000000000000005",
+#       "related_ids": [
+#         "0F00000000000000000006"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000021",
+#       "kind": "references",
+#       "relating_id": "0F00000000000000000004",
+#       "related_ids": [
+#         "0F00000000000000000006"
+#       ]
+#     },
+#     {
+#       "id": "0F00000000000000000051",
+#       "kind": "contains",
+#       "relating_id": "0F00000000000000000003",
+#       "related_ids": [
+#         "0F00000000000000000050"
+#       ]
+#     }
+#   ],
+#   "types": [
+#     {
+#       "id": "0F00000000000000000025",
+#       "ifc_class": "IfcCoveringType",
+#       "name": "Panel type",
+#       "predefined_type": "CLADDING",
+#       "occurrence_ids": [
+#         "0F00000000000000000006"
+#       ],
+#       "relationship_id": "0F00000000000000000026"
+#     },
+#     {
+#       "id": "0F00000000000000000029",
+#       "ifc_class": "IfcCoveringType",
+#       "name": "Unassigned example finish",
+#       "predefined_type": "USERDEFINED",
+#       "element_type": "Sample wall finish"
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "sample-face",
+#       "name": "Recorded face material"
+#     },
+#     {
+#       "key": "sample-back",
+#       "name": "Recorded backing material"
+#     }
+#   ],
+#   "layer_assignments": [
+#     {
+#       "element_id": "0F00000000000000000006",
+#       "association_id": "0F00000000000000000032",
+#       "name": "Cladding stack",
+#       "layers": [
+#         {
+#           "material_key": "sample-face",
+#           "thickness": 0.0625
+#         },
+#         {
+#           "material_key": "sample-back",
+#           "thickness": 0.0625
+#         }
+#       ]
+#     }
+#   ],
+#   "material_assignments": [
+#     {
+#       "element_id": "0F00000000000000000007",
+#       "material_key": "sample-face",
+#       "association_id": "0F00000000000000000033"
+#     }
+#   ]
+# }
+# sculta-ifc:end

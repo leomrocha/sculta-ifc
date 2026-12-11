@@ -1,0 +1,53 @@
+units("ft")
+partition = box(8, 0.5, 9)
+blower = box(1, 1, 1) | move(2, 0, 0)
+trunk = box(4, 1, 1) | move(4, 0, 0)
+room = box(10, 10, 9)
+# sculta-ifc:begin v1
+# {
+#   "true_north": [0.6, 0.8],
+#   "objects": [
+#     {"select":{"kind":"part","name":"partition"},"id":"0000000000000000000010","ifc_class":"IfcWall"},
+#     {"select":{"kind":"part","name":"blower"},"id":"0000000000000000000020","ifc_class":"IfcFan","predefined_type":"VANEAXIAL"},
+#     {"select":{"kind":"part","name":"trunk"},"id":"0000000000000000000030","ifc_class":"IfcDuctSegment","predefined_type":"RIGIDSEGMENT"},
+#     {"select":{"kind":"part","name":"room"},"id":"0000000000000000000040","ifc_class":"IfcSpace"},
+#     {"id":"0000000000000000000050","ifc_class":"IfcDistributionPort","name":"Supply outlet","port_flow_direction":"SOURCE"},
+#     {"id":"0000000000000000000060","ifc_class":"IfcDistributionPort","name":"Supply inlet","port_flow_direction":"SINK"}
+#   ],
+#   "relationships": [
+#     {"kind":"nests","relating_id":"0000000000000000000020","related_ids":["0000000000000000000050"]},
+#     {"kind":"nests","relating_id":"0000000000000000000030","related_ids":["0000000000000000000060"]}
+#   ],
+#   "types":[{
+#     "id":"0000000000000000000100","name":"Partition type","ifc_class":"IfcWallType",
+#     "predefined_type":"PARTITIONING","occurrence_ids":["0000000000000000000010"]
+#   }],
+#   "classifications":[{
+#     "system":"Test classification","identification":"P-1","name":"Office partition",
+#     "object_ids":["0000000000000000000010","0000000000000000000100"]
+#   }],
+#   "quantities":[
+#     {"name":"Qto_WallBaseQuantities","object_ids":["0000000000000000000010","0000000000000000000100"],"quantities":[
+#       {"name":"Width","kind":"length","value":0.5},
+#       {"name":"Height","kind":"length","value":9,"unit":"ft"},
+#       {"name":"NetSideArea","kind":"area","value":72},
+#       {"name":"NetVolume","kind":"volume","value":36}
+#     ]},
+#     {"name":"AuthoredDuctQuantities","object_ids":["0000000000000000000030"],"quantities":[
+#       {"name":"FastenerCount","kind":"count","value":7},
+#       {"name":"SetMass","kind":"weight","value":8},
+#       {"name":"PressureRatio","kind":"number","value":0.85}
+#     ]}
+#   ],
+#   "georeferencing":{
+#     "projected_crs":{"name":"EPSG:2154","map_unit":"m"},
+#     "map_conversion":{"eastings":550000,"northings":6820000,"orthogonal_height":110,"x_axis_abscissa":0.8,"x_axis_ordinate":0.6,"scale":0.3048}
+#   },
+#   "systems":[{
+#     "id":"0000000000000000000200","name":"Supply air","predefined_type":"VENTILATION",
+#     "member_ids":["0000000000000000000020","0000000000000000000030"],
+#     "services":[{"spatial_id":"0000000000000000000040"}]
+#   }],
+#   "port_connections":[{"relating_port_id":"0000000000000000000050","related_port_id":"0000000000000000000060"}]
+# }
+# sculta-ifc:end

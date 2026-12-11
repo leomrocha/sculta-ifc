@@ -1,0 +1,439 @@
+# Synthetic post-and-beam export fixture. Lengths are metres.
+# Stock bodies are authored separately outside the six-member assembly.
+units("m")
+beam_stock=box(4,0.25,0.375,z0=0)
+column_stock=box(0.25,0.25,3,z0=0)
+inst(column_stock,at=[(4,1,0),(8,1,0),(4,4,0),(8,4,0)],name="post",group="frame/posts")
+inst(beam_stock,at=[(6,1,3),(6,4,3)],name="beam",group="frame/beams")
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0f00000000000000000001",
+#     "name": "Synthetic post-and-beam frame"
+#   },
+#   "objects": [
+#     {
+#       "id": "0f00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Fixture building",
+#       "placement": {
+#         "origin": [
+#           18,
+#           12,
+#           0
+#         ],
+#         "rotation_deg": -90
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Frame storey",
+#       "placement": {
+#         "origin": [
+#           4,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 90
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000004",
+#       "ifc_class": "IfcElementAssembly",
+#       "name": "Authored six-member frame",
+#       "placement": {
+#         "origin": [
+#           4,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": -90
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000012",
+#       "ifc_class": "IfcBeam",
+#       "name": "Retained beam stock witness",
+#       "select": {
+#         "kind": "part",
+#         "name": "beam_stock"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000013",
+#       "ifc_class": "IfcColumn",
+#       "name": "Retained column stock witness",
+#       "select": {
+#         "kind": "part",
+#         "name": "column_stock"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000005",
+#       "ifc_class": "IfcColumn",
+#       "name": "Timber post 1",
+#       "placement": {
+#         "origin": [
+#           4,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "post-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "post_0",
+#         "group": "frame/posts"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000006",
+#       "ifc_class": "IfcColumn",
+#       "name": "Timber post 2",
+#       "placement": {
+#         "origin": [
+#           8,
+#           1,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "post-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "post_1",
+#         "group": "frame/posts"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000007",
+#       "ifc_class": "IfcColumn",
+#       "name": "Timber post 3",
+#       "placement": {
+#         "origin": [
+#           4,
+#           4,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "post-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "post_2",
+#         "group": "frame/posts"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000008",
+#       "ifc_class": "IfcColumn",
+#       "name": "Timber post 4",
+#       "placement": {
+#         "origin": [
+#           8,
+#           4,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "post-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "post_3",
+#         "group": "frame/posts"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000009",
+#       "ifc_class": "IfcBeam",
+#       "name": "Timber beam 1",
+#       "placement": {
+#         "origin": [
+#           6,
+#           1,
+#           3
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "beam-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "beam_0",
+#         "group": "frame/beams"
+#       }
+#     },
+#     {
+#       "id": "0f00000000000000000010",
+#       "ifc_class": "IfcBeam",
+#       "name": "Timber beam 2",
+#       "placement": {
+#         "origin": [
+#           6,
+#           4,
+#           3
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "reference_swept_solid": {
+#         "ref": "beam-reference"
+#       },
+#       "select": {
+#         "kind": "instance",
+#         "name": "beam_1",
+#         "group": "frame/beams"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0f00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0f00000000000000000001",
+#       "related_ids": [
+#         "0f00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0f00000000000000000022",
+#       "kind": "aggregates",
+#       "relating_id": "0f00000000000000000002",
+#       "related_ids": [
+#         "0f00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0f00000000000000000023",
+#       "kind": "contains",
+#       "relating_id": "0f00000000000000000003",
+#       "related_ids": [
+#         "0f00000000000000000004"
+#       ]
+#     },
+#     {
+#       "id": "0f00000000000000000024",
+#       "kind": "aggregates",
+#       "relating_id": "0f00000000000000000004",
+#       "related_ids": [
+#         "0f00000000000000000005",
+#         "0f00000000000000000006",
+#         "0f00000000000000000007",
+#         "0f00000000000000000008",
+#         "0f00000000000000000009",
+#         "0f00000000000000000010"
+#       ]
+#     }
+#   ],
+#   "types": [
+#     {
+#       "id": "0f00000000000000000031",
+#       "relationship_id": "0f00000000000000000032",
+#       "ifc_class": "IfcBeamType",
+#       "name": "Repeated beam type",
+#       "predefined_type": "BEAM",
+#       "occurrence_ids": [
+#         "0f00000000000000000009",
+#         "0f00000000000000000010"
+#       ],
+#       "body_map_from_occurrence": "0f00000000000000000010"
+#     },
+#     {
+#       "id": "0f00000000000000000033",
+#       "relationship_id": "0f00000000000000000034",
+#       "ifc_class": "IfcColumnType",
+#       "name": "Repeated post type",
+#       "predefined_type": "COLUMN",
+#       "occurrence_ids": [
+#         "0f00000000000000000005",
+#         "0f00000000000000000006",
+#         "0f00000000000000000007",
+#         "0f00000000000000000008"
+#       ],
+#       "body_map_from_occurrence": "0f00000000000000000006"
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "beam-start",
+#       "fields": {
+#         "Coordinates": [
+#           -2,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "key": "beam-section-center",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0.1875
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "axis-up",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "beam-longitudinal",
+#       "fields": {
+#         "DirectionRatios": [
+#           1,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "key": "beam-across",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           1,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "entity": "IfcAxis2Placement3D",
+#       "key": "beam-extrusion-frame",
+#       "fields": {
+#         "Location": {
+#           "ref": "beam-start"
+#         },
+#         "Axis": {
+#           "ref": "beam-longitudinal"
+#         },
+#         "RefDirection": {
+#           "ref": "beam-across"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcAxis2Placement2D",
+#       "key": "beam-profile-frame",
+#       "fields": {
+#         "Location": {
+#           "ref": "beam-section-center"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcRectangleProfileDef",
+#       "key": "beam-section",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "ProfileName": "Authored beam section",
+#         "XDim": 0.25,
+#         "YDim": 0.375,
+#         "Position": {
+#           "ref": "beam-profile-frame"
+#         }
+#       }
+#     },
+#     {
+#       "entity": "IfcRectangleProfileDef",
+#       "key": "post-section",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "ProfileName": "Authored post section",
+#         "XDim": 0.25,
+#         "YDim": 0.25
+#       }
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "key": "beam-reference",
+#       "fields": {
+#         "Position": {
+#           "ref": "beam-extrusion-frame"
+#         },
+#         "SweptArea": {
+#           "ref": "beam-section"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "axis-up"
+#         },
+#         "Depth": 4
+#       }
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "key": "post-reference",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "post-section"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "axis-up"
+#         },
+#         "Depth": 3
+#       }
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "frame-stock",
+#       "name": "Synthetic timber material"
+#     }
+#   ],
+#   "material_profile_sets": [
+#     {
+#       "name": "Beam material section",
+#       "relationship_id": "0f00000000000000000035",
+#       "object_ids": [
+#         "0f00000000000000000031"
+#       ],
+#       "profiles": [
+#         {
+#           "name": "Beam section",
+#           "material_key": "frame-stock",
+#           "profile": {
+#             "ref": "beam-section"
+#           }
+#         }
+#       ]
+#     },
+#     {
+#       "name": "Post material section",
+#       "relationship_id": "0f00000000000000000036",
+#       "object_ids": [
+#         "0f00000000000000000033"
+#       ],
+#       "profiles": [
+#         {
+#           "name": "Post section",
+#           "material_key": "frame-stock",
+#           "profile": {
+#             "ref": "post-section"
+#           }
+#         }
+#       ]
+#     }
+#   ]
+# }
+# sculta-ifc:end

@@ -1,0 +1,22 @@
+[package]
+name = "sculta-ifc"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "GPL-3.0-or-later"
+description = "IFC 4.3.2.0 export of a whole Sculta scene"
+
+[dependencies]
+sculta-core = { git = "https://github.com/leomrocha/sculta.git", rev = "00e82449f6bc806a746f0d839e329c84250fed1c" }
+sculta-lang = { git = "https://github.com/leomrocha/sculta.git", rev = "00e82449f6bc806a746f0d839e329c84250fed1c" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

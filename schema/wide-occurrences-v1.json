@@ -1,0 +1,2896 @@
+{
+  "description": "Expanded occurrence and reusable type capabilities. Field names are case-sensitive IFC attributes. Author occurrence attributes under objects[].attributes and type attributes under types[].attributes. Omit optional fields or set them to null to leave the corresponding IFC attribute unset. Common fields, including predefined_type, are not duplicated in the attributes map.",
+  "occurrences": {
+    "IfcActuator": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ELECTRICACTUATOR",
+          "HANDOPERATEDACTUATOR",
+          "HYDRAULICACTUATOR",
+          "PNEUMATICACTUATOR",
+          "THERMOSTATICACTUATOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcAnnotation": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CONTOURLINE",
+          "DIMENSION",
+          "ISOBAR",
+          "ISOLUX",
+          "ISOTHERM",
+          "LEADER",
+          "SURVEY",
+          "SYMBOL",
+          "TEXT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcAudioVisualAppliance": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AMPLIFIER",
+          "CAMERA",
+          "COMMUNICATIONTERMINAL",
+          "DISPLAY",
+          "MICROPHONE",
+          "PLAYER",
+          "PROJECTOR",
+          "RECEIVER",
+          "RECORDINGEQUIPMENT",
+          "SPEAKER",
+          "SWITCHER",
+          "TELEPHONE",
+          "TUNER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBearing": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CYLINDRICAL",
+          "DISK",
+          "ELASTOMERIC",
+          "GUIDE",
+          "POT",
+          "ROCKER",
+          "ROLLER",
+          "SPHERICAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBorehole": {
+      "attributes": {}
+    },
+    "IfcBridge": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ARCHED",
+          "CABLE_STAYED",
+          "CANTILEVER",
+          "CULVERT",
+          "FRAMEWORK",
+          "GIRDER",
+          "SUSPENSION",
+          "TRUSS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBridgePart": {
+      "attributes": {
+        "UsageType": {
+          "enum": [
+            "LATERAL",
+            "LONGITUDINAL",
+            "REGION",
+            "VERTICAL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcFacilityUsageEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ABUTMENT",
+          "DECK",
+          "DECK_SEGMENT",
+          "FOUNDATION",
+          "PIER",
+          "PIER_SEGMENT",
+          "PYLON",
+          "SUBSTRUCTURE",
+          "SUPERSTRUCTURE",
+          "SURFACESTRUCTURE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBuilding": {
+      "attributes": {
+        "ElevationOfRefHeight": {
+          "ifcType": "IfcLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "ElevationOfTerrain": {
+          "ifcType": "IfcLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      }
+    },
+    "IfcBuildingElementPart": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "APRON",
+          "ARMOURUNIT",
+          "INSULATION",
+          "PRECASTPANEL",
+          "SAFETYCAGE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBuildingSystem": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "FENESTRATION",
+          "FOUNDATION",
+          "LOADBEARING",
+          "OUTERSHELL",
+          "SHADING",
+          "TRANSPORT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcBuiltSystem": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "EROSIONPREVENTION",
+          "FENESTRATION",
+          "FOUNDATION",
+          "LOADBEARING",
+          "MOORING",
+          "OUTERSHELL",
+          "PRESTRESSING",
+          "RAILWAYLINE",
+          "RAILWAYTRACK",
+          "REINFORCING",
+          "SHADING",
+          "TRACKCIRCUIT",
+          "TRANSPORT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCableCarrierFitting": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BEND",
+          "CONNECTOR",
+          "CROSS",
+          "JUNCTION",
+          "REDUCER",
+          "TEE",
+          "TRANSITION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCableCarrierSegment": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CABLEBRACKET",
+          "CABLELADDERSEGMENT",
+          "CABLETRAYSEGMENT",
+          "CABLETRUNKINGSEGMENT",
+          "CATENARYWIRE",
+          "CONDUITSEGMENT",
+          "DROPPER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCableFitting": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CONNECTOR",
+          "ENTRY",
+          "EXIT",
+          "FANOUT",
+          "JUNCTION",
+          "TRANSITION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCableSegment": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BUSBARSEGMENT",
+          "CABLESEGMENT",
+          "CONDUCTORSEGMENT",
+          "CONTACTWIRESEGMENT",
+          "CORESEGMENT",
+          "FIBERSEGMENT",
+          "FIBERTUBE",
+          "OPTICALCABLESEGMENT",
+          "STITCHWIRE",
+          "WIREPAIRSEGMENT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCivilElement": {
+      "attributes": {}
+    },
+    "IfcCompressor": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BOOSTER",
+          "DYNAMIC",
+          "HERMETIC",
+          "OPENTYPE",
+          "RECIPROCATING",
+          "ROLLINGPISTON",
+          "ROTARY",
+          "ROTARYVANE",
+          "SCROLL",
+          "SEMIHERMETIC",
+          "SINGLESCREW",
+          "SINGLESTAGE",
+          "TROCHOIDAL",
+          "TWINSCREW",
+          "WELDEDSHELLHERMETIC",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCondenser": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AIRCOOLED",
+          "EVAPORATIVECOOLED",
+          "WATERCOOLED",
+          "WATERCOOLEDBRAZEDPLATE",
+          "WATERCOOLEDSHELLCOIL",
+          "WATERCOOLEDSHELLTUBE",
+          "WATERCOOLEDTUBEINTUBE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCooledBeam": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ACTIVE",
+          "PASSIVE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcCourse": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ARMOUR",
+          "BALLASTBED",
+          "CORE",
+          "FILTER",
+          "PAVEMENT",
+          "PROTECTION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcDeepFoundation": {
+      "attributes": {}
+    },
+    "IfcDistributionChamberElement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "FORMEDDUCT",
+          "INSPECTIONCHAMBER",
+          "INSPECTIONPIT",
+          "MANHOLE",
+          "METERCHAMBER",
+          "SUMP",
+          "TRENCH",
+          "VALVECHAMBER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcDuctSilencer": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "FLATOVAL",
+          "RECTANGULAR",
+          "ROUND",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricAppliance": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DISHWASHER",
+          "ELECTRICCOOKER",
+          "FREESTANDINGELECTRICHEATER",
+          "FREESTANDINGFAN",
+          "FREESTANDINGWATERCOOLER",
+          "FREESTANDINGWATERHEATER",
+          "FREEZER",
+          "FRIDGE_FREEZER",
+          "HANDDRYER",
+          "KITCHENMACHINE",
+          "MICROWAVE",
+          "PHOTOCOPIER",
+          "REFRIGERATOR",
+          "TUMBLEDRYER",
+          "VENDINGMACHINE",
+          "WASHINGMACHINE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricDistributionBoard": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CONSUMERUNIT",
+          "DISTRIBUTIONBOARD",
+          "MOTORCONTROLCENTRE",
+          "SWITCHBOARD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricFlowStorageDevice": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BATTERY",
+          "CAPACITOR",
+          "CAPACITORBANK",
+          "COMPENSATOR",
+          "HARMONICFILTER",
+          "INDUCTOR",
+          "INDUCTORBANK",
+          "RECHARGER",
+          "UPS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricGenerator": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CHP",
+          "ENGINEGENERATOR",
+          "STANDALONE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricMotor": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DC",
+          "INDUCTION",
+          "POLYPHASE",
+          "RELUCTANCESYNCHRONOUS",
+          "SYNCHRONOUS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcElectricTimeControl": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "RELAY",
+          "TIMECLOCK",
+          "TIMEDELAY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcEngine": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "EXTERNALCOMBUSTION",
+          "INTERNALCOMBUSTION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcEvaporativeCooler": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DIRECTEVAPORATIVEAIRWASHER",
+          "DIRECTEVAPORATIVEPACKAGEDROTARYAIRCOOLER",
+          "DIRECTEVAPORATIVERANDOMMEDIAAIRCOOLER",
+          "DIRECTEVAPORATIVERIGIDMEDIAAIRCOOLER",
+          "DIRECTEVAPORATIVESLINGERSPACKAGEDAIRCOOLER",
+          "INDIRECTDIRECTCOMBINATION",
+          "INDIRECTEVAPORATIVECOOLINGTOWERORCOILCOOLER",
+          "INDIRECTEVAPORATIVEPACKAGEAIRCOOLER",
+          "INDIRECTEVAPORATIVEWETCOIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcEvaporator": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DIRECTEXPANSION",
+          "DIRECTEXPANSIONBRAZEDPLATE",
+          "DIRECTEXPANSIONSHELLANDTUBE",
+          "DIRECTEXPANSIONTUBEINTUBE",
+          "FLOODEDSHELLANDTUBE",
+          "SHELLANDCOIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcFacilityPartCommon": {
+      "attributes": {
+        "UsageType": {
+          "enum": [
+            "LATERAL",
+            "LONGITUDINAL",
+            "REGION",
+            "VERTICAL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcFacilityUsageEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ABOVEGROUND",
+          "BELOWGROUND",
+          "JUNCTION",
+          "LEVELCROSSING",
+          "SEGMENT",
+          "SUBSTRUCTURE",
+          "SUPERSTRUCTURE",
+          "TERMINAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcFastener": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "GLUE",
+          "MORTAR",
+          "WELD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcFireSuppressionTerminal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BREECHINGINLET",
+          "FIREHYDRANT",
+          "FIREMONITOR",
+          "HOSEREEL",
+          "SPRINKLER",
+          "SPRINKLERDEFLECTOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcFlowInstrument": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AMMETER",
+          "COMBINED",
+          "FREQUENCYMETER",
+          "PHASEANGLEMETER",
+          "POWERFACTORMETER",
+          "PRESSUREGAUGE",
+          "THERMOMETER",
+          "VOLTMETER",
+          "VOLTMETER_PEAK",
+          "VOLTMETER_RMS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcGeographicElement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "SOIL_BORING_POINT",
+          "TERRAIN",
+          "VEGETATION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcGeotechnicalStratum": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "SOLID",
+          "VOID",
+          "WATER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcGrid": {
+      "attributes": {},
+      "grid_axes": {
+        "requiredInModelData": true,
+        "schema": "model-data-v1.json#/$defs/gridAxes"
+      },
+      "placement": {
+        "ifcRule": "IfcPositioningElement.HasPlacement",
+        "requiredInModelData": true
+      },
+      "predefined_type": {
+        "enum": [
+          "IRREGULAR",
+          "RADIAL",
+          "RECTANGULAR",
+          "TRIANGULAR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcImpactProtectionDevice": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BUMPER",
+          "CRASHCUSHION",
+          "DAMPINGSYSTEM",
+          "FENDER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcInterceptor": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CYCLONIC",
+          "GREASE",
+          "OIL",
+          "PETROL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcJunctionBox": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DATA",
+          "POWER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcKerb": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcLamp": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "COMPACTFLUORESCENT",
+          "FLUORESCENT",
+          "HALOGEN",
+          "HIGHPRESSUREMERCURY",
+          "HIGHPRESSURESODIUM",
+          "LED",
+          "METALHALIDE",
+          "OLED",
+          "TUNGSTENFILAMENT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcLightFixture": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "DIRECTIONSOURCE",
+          "POINTSOURCE",
+          "SECURITYLIGHTING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcLiquidTerminal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "HOSEREEL",
+          "LOADINGARM",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcMarineFacility": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BARRIERBEACH",
+          "BREAKWATER",
+          "CANAL",
+          "DRYDOCK",
+          "FLOATINGDOCK",
+          "HYDROLIFT",
+          "JETTY",
+          "LAUNCHRECOVERY",
+          "MARINEDEFENCE",
+          "NAVIGATIONALCHANNEL",
+          "PORT",
+          "QUAY",
+          "REVETMENT",
+          "SHIPLIFT",
+          "SHIPLOCK",
+          "SHIPYARD",
+          "SLIPWAY",
+          "WATERWAY",
+          "WATERWAYSHIPLIFT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcMarinePart": {
+      "attributes": {
+        "UsageType": {
+          "enum": [
+            "LATERAL",
+            "LONGITUDINAL",
+            "REGION",
+            "VERTICAL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcFacilityUsageEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ABOVEWATERLINE",
+          "ANCHORAGE",
+          "APPROACHCHANNEL",
+          "BELOWWATERLINE",
+          "BERTHINGSTRUCTURE",
+          "CHAMBER",
+          "CILL_LEVEL",
+          "COPELEVEL",
+          "CORE",
+          "CREST",
+          "GATEHEAD",
+          "GUDINGSTRUCTURE",
+          "HIGHWATERLINE",
+          "LANDFIELD",
+          "LEEWARDSIDE",
+          "LOWWATERLINE",
+          "MANUFACTURING",
+          "NAVIGATIONALAREA",
+          "PROTECTION",
+          "SHIPTRANSFER",
+          "STORAGEAREA",
+          "VEHICLESERVICING",
+          "WATERFIELD",
+          "WEATHERSIDE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcMechanicalFastener": {
+      "attributes": {
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "NominalLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ANCHORBOLT",
+          "BOLT",
+          "CHAIN",
+          "COUPLER",
+          "DOWEL",
+          "NAIL",
+          "NAILPLATE",
+          "RAILFASTENING",
+          "RAILJOINT",
+          "RIVET",
+          "ROPE",
+          "SCREW",
+          "SHEARCONNECTOR",
+          "STAPLE",
+          "STUDSHEARCONNECTOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcMotorConnection": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BELTDRIVE",
+          "COUPLING",
+          "DIRECTDRIVE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcNavigationElement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BEACON",
+          "BUOY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcOutlet": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AUDIOVISUALOUTLET",
+          "COMMUNICATIONSOUTLET",
+          "DATAOUTLET",
+          "POWEROUTLET",
+          "TELEPHONEOUTLET",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcPavement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "FLEXIBLE",
+          "RIGID",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcPile": {
+      "attributes": {
+        "ConstructionType": {
+          "enum": [
+            "CAST_IN_PLACE",
+            "COMPOSITE",
+            "PRECAST_CONCRETE",
+            "PREFAB_STEEL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcPileConstructionEnum",
+          "required": false,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "BORED",
+          "COHESION",
+          "DRIVEN",
+          "FRICTION",
+          "JETGROUTING",
+          "SUPPORT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcProtectiveDevice": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ANTI_ARCING_DEVICE",
+          "CIRCUITBREAKER",
+          "EARTHINGSWITCH",
+          "EARTHLEAKAGECIRCUITBREAKER",
+          "FUSEDISCONNECTOR",
+          "RESIDUALCURRENTCIRCUITBREAKER",
+          "RESIDUALCURRENTSWITCH",
+          "SPARKGAP",
+          "VARISTOR",
+          "VOLTAGELIMITER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcProtectiveDeviceTrippingUnit": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "ELECTROMAGNETIC",
+          "ELECTRONIC",
+          "RESIDUALCURRENT",
+          "THERMAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcRail": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BLADE",
+          "CHECKRAIL",
+          "GUARDRAIL",
+          "RACKRAIL",
+          "RAIL",
+          "STOCKRAIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcRailway": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcRailwayPart": {
+      "attributes": {
+        "UsageType": {
+          "enum": [
+            "LATERAL",
+            "LONGITUDINAL",
+            "REGION",
+            "VERTICAL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcFacilityUsageEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ABOVETRACK",
+          "DILATIONTRACK",
+          "LINESIDE",
+          "LINESIDEPART",
+          "PLAINTRACK",
+          "SUBSTRUCTURE",
+          "TRACK",
+          "TRACKPART",
+          "TURNOUTTRACK",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcReferent": {
+      "attributes": {},
+      "placement": {
+        "description": "A source geometry occurrence supplies its placement. An independently authored referent must provide a reference frame.",
+        "ifcRule": "IfcPositioningElement.HasPlacement",
+        "required": true
+      },
+      "predefined_type": {
+        "enum": [
+          "BOUNDARY",
+          "INTERSECTION",
+          "KILOPOINT",
+          "LANDMARK",
+          "MILEPOINT",
+          "POSITION",
+          "REFERENCEMARKER",
+          "STATION",
+          "SUPERELEVATIONEVENT",
+          "WIDTHEVENT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcReinforcingBar": {
+      "attributes": {
+        "BarLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "BarSurface": {
+          "enum": [
+            "PLAIN",
+            "TEXTURED"
+          ],
+          "ifcType": "IfcReinforcingBarSurfaceEnum",
+          "required": false,
+          "type": "string"
+        },
+        "CrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "SteelGrade": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "ANCHORING",
+          "EDGE",
+          "LIGATURE",
+          "MAIN",
+          "PUNCHING",
+          "RING",
+          "SHEAR",
+          "SPACEBAR",
+          "STUD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcReinforcingMesh": {
+      "attributes": {
+        "LongitudinalBarCrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "LongitudinalBarNominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "LongitudinalBarSpacing": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "MeshLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "MeshWidth": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "SteelGrade": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        },
+        "TransverseBarCrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "TransverseBarNominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "TransverseBarSpacing": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcRoad": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcRoadPart": {
+      "attributes": {
+        "UsageType": {
+          "enum": [
+            "LATERAL",
+            "LONGITUDINAL",
+            "REGION",
+            "VERTICAL",
+            "USERDEFINED",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcFacilityUsageEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "BICYCLECROSSING",
+          "BUS_STOP",
+          "CARRIAGEWAY",
+          "CENTRALISLAND",
+          "CENTRALRESERVE",
+          "HARDSHOULDER",
+          "INTERSECTION",
+          "LAYBY",
+          "PARKINGBAY",
+          "PASSINGBAY",
+          "PEDESTRIAN_CROSSING",
+          "RAILWAYCROSSING",
+          "REFUGEISLAND",
+          "ROADSEGMENT",
+          "ROADSIDE",
+          "ROADSIDEPART",
+          "ROADWAYPLATEAU",
+          "ROUNDABOUT",
+          "SHOULDER",
+          "SIDEWALK",
+          "SOFTSHOULDER",
+          "TOLLPLAZA",
+          "TRAFFICISLAND",
+          "TRAFFICLANE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSanitaryTerminal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BATH",
+          "BIDET",
+          "CISTERN",
+          "SANITARYFOUNTAIN",
+          "SHOWER",
+          "SINK",
+          "TOILETPAN",
+          "URINAL",
+          "WASHHANDBASIN",
+          "WCSEAT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSign": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "MARKER",
+          "MIRROR",
+          "PICTORAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSignal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AUDIO",
+          "MIXED",
+          "VISUAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSite": {
+      "attributes": {
+        "LandTitleNumber": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        }
+      }
+    },
+    "IfcSolarDevice": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "SOLARCOLLECTOR",
+          "SOLARPANEL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSpace": {
+      "attributes": {
+        "ElevationWithFlooring": {
+          "ifcType": "IfcLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      }
+    },
+    "IfcStackTerminal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BIRDCAGE",
+          "COWL",
+          "RAINWATERHOPPER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcStairFlight": {
+      "attributes": {
+        "NumberOfRisers": {
+          "ifcType": "IfcInteger",
+          "required": false,
+          "type": "integer"
+        },
+        "NumberOfTreads": {
+          "ifcType": "IfcInteger",
+          "required": false,
+          "type": "integer"
+        },
+        "RiserHeight": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "TreadLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "CURVED",
+          "FREEFORM",
+          "SPIRAL",
+          "STRAIGHT",
+          "WINDER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcSwitchingDevice": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CONTACTOR",
+          "DIMMERSWITCH",
+          "EMERGENCYSTOP",
+          "KEYPAD",
+          "MOMENTARYSWITCH",
+          "RELAY",
+          "SELECTORSWITCH",
+          "STARTER",
+          "START_AND_STOP_EQUIPMENT",
+          "SWITCHDISCONNECTOR",
+          "TOGGLESWITCH",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTank": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BASIN",
+          "BREAKPRESSURE",
+          "EXPANSION",
+          "FEEDANDEXPANSION",
+          "OILRETENTIONTRAY",
+          "PRESSUREVESSEL",
+          "STORAGE",
+          "VESSEL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTendon": {
+      "attributes": {
+        "AnchorageSlip": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "CrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "FrictionCoefficient": {
+          "ifcType": "IfcNormalisedRatioMeasure",
+          "maximum": 1,
+          "minimum": 0,
+          "required": false,
+          "type": "number",
+          "unit": "1"
+        },
+        "MinCurvatureRadius": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "PreStress": {
+          "ifcType": "IfcPressureMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "Pa"
+        },
+        "SteelGrade": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        },
+        "TensionForce": {
+          "ifcType": "IfcForceMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "N"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "BAR",
+          "COATED",
+          "STRAND",
+          "WIRE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTendonAnchor": {
+      "attributes": {
+        "SteelGrade": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "predefined_type": {
+        "enum": [
+          "COUPLER",
+          "FIXED_END",
+          "TENSIONING_END",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTrackElement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BLOCKINGDEVICE",
+          "DERAILER",
+          "FROG",
+          "HALF_SET_OF_BLADES",
+          "SLEEPER",
+          "SPEEDREGULATOR",
+          "TRACKENDOFALIGNMENT",
+          "VEHICLESTOP",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTransformer": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CHOPPER",
+          "COMBINED",
+          "CURRENT",
+          "FREQUENCY",
+          "INVERTER",
+          "RECTIFIER",
+          "VOLTAGE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcTransportElement": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "CRANEWAY",
+          "ELEVATOR",
+          "ESCALATOR",
+          "HAULINGGEAR",
+          "LIFTINGGEAR",
+          "MOVINGWALKWAY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcVibrationDamper": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AXIAL_YIELD",
+          "BENDING_YIELD",
+          "FRICTION",
+          "RUBBER",
+          "SHEAR_YIELD",
+          "VISCOUS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcVibrationIsolator": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "BASE",
+          "COMPRESSION",
+          "SPRING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
+    "IfcWasteTerminal": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "FLOORTRAP",
+          "FLOORWASTE",
+          "GULLYSUMP",
+          "GULLYTRAP",
+          "ROOFDRAIN",
+          "WASTEDISPOSALUNIT",
+          "WASTETRAP",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    }
+  },
+  "references": [
+    "https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/annex-a-express.html"
+  ],
+  "schema": "IFC4X3_ADD2",
+  "types": {
+    "IfcActuatorType": {
+      "attributes": {},
+      "occurrence": "IfcActuator",
+      "predefined_type": {
+        "enum": [
+          "ELECTRICACTUATOR",
+          "HANDOPERATEDACTUATOR",
+          "HYDRAULICACTUATOR",
+          "PNEUMATICACTUATOR",
+          "THERMOSTATICACTUATOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcAudioVisualApplianceType": {
+      "attributes": {},
+      "occurrence": "IfcAudioVisualAppliance",
+      "predefined_type": {
+        "enum": [
+          "AMPLIFIER",
+          "CAMERA",
+          "COMMUNICATIONTERMINAL",
+          "DISPLAY",
+          "MICROPHONE",
+          "PLAYER",
+          "PROJECTOR",
+          "RECEIVER",
+          "RECORDINGEQUIPMENT",
+          "SPEAKER",
+          "SWITCHER",
+          "TELEPHONE",
+          "TUNER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcBearingType": {
+      "attributes": {},
+      "occurrence": "IfcBearing",
+      "predefined_type": {
+        "enum": [
+          "CYLINDRICAL",
+          "DISK",
+          "ELASTOMERIC",
+          "GUIDE",
+          "POT",
+          "ROCKER",
+          "ROLLER",
+          "SPHERICAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcBuildingElementPartType": {
+      "attributes": {},
+      "occurrence": "IfcBuildingElementPart",
+      "predefined_type": {
+        "enum": [
+          "APRON",
+          "ARMOURUNIT",
+          "INSULATION",
+          "PRECASTPANEL",
+          "SAFETYCAGE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCableCarrierFittingType": {
+      "attributes": {},
+      "occurrence": "IfcCableCarrierFitting",
+      "predefined_type": {
+        "enum": [
+          "BEND",
+          "CONNECTOR",
+          "CROSS",
+          "JUNCTION",
+          "REDUCER",
+          "TEE",
+          "TRANSITION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCableCarrierSegmentType": {
+      "attributes": {},
+      "occurrence": "IfcCableCarrierSegment",
+      "predefined_type": {
+        "enum": [
+          "CABLEBRACKET",
+          "CABLELADDERSEGMENT",
+          "CABLETRAYSEGMENT",
+          "CABLETRUNKINGSEGMENT",
+          "CATENARYWIRE",
+          "CONDUITSEGMENT",
+          "DROPPER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCableFittingType": {
+      "attributes": {},
+      "occurrence": "IfcCableFitting",
+      "predefined_type": {
+        "enum": [
+          "CONNECTOR",
+          "ENTRY",
+          "EXIT",
+          "FANOUT",
+          "JUNCTION",
+          "TRANSITION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCableSegmentType": {
+      "attributes": {},
+      "occurrence": "IfcCableSegment",
+      "predefined_type": {
+        "enum": [
+          "BUSBARSEGMENT",
+          "CABLESEGMENT",
+          "CONDUCTORSEGMENT",
+          "CONTACTWIRESEGMENT",
+          "CORESEGMENT",
+          "FIBERSEGMENT",
+          "FIBERTUBE",
+          "OPTICALCABLESEGMENT",
+          "STITCHWIRE",
+          "WIREPAIRSEGMENT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCivilElementType": {
+      "attributes": {},
+      "occurrence": "IfcCivilElement"
+    },
+    "IfcCompressorType": {
+      "attributes": {},
+      "occurrence": "IfcCompressor",
+      "predefined_type": {
+        "enum": [
+          "BOOSTER",
+          "DYNAMIC",
+          "HERMETIC",
+          "OPENTYPE",
+          "RECIPROCATING",
+          "ROLLINGPISTON",
+          "ROTARY",
+          "ROTARYVANE",
+          "SCROLL",
+          "SEMIHERMETIC",
+          "SINGLESCREW",
+          "SINGLESTAGE",
+          "TROCHOIDAL",
+          "TWINSCREW",
+          "WELDEDSHELLHERMETIC",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCourseType": {
+      "attributes": {},
+      "occurrence": "IfcCourse",
+      "predefined_type": {
+        "enum": [
+          "ARMOUR",
+          "BALLASTBED",
+          "CORE",
+          "FILTER",
+          "PAVEMENT",
+          "PROTECTION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcCondenserType": {
+      "attributes": {},
+      "occurrence": "IfcCondenser",
+      "predefined_type": {
+        "enum": [
+          "AIRCOOLED",
+          "EVAPORATIVECOOLED",
+          "WATERCOOLED",
+          "WATERCOOLEDBRAZEDPLATE",
+          "WATERCOOLEDSHELLCOIL",
+          "WATERCOOLEDSHELLTUBE",
+          "WATERCOOLEDTUBEINTUBE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcCooledBeamType": {
+      "attributes": {},
+      "occurrence": "IfcCooledBeam",
+      "predefined_type": {
+        "enum": [
+          "ACTIVE",
+          "PASSIVE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcDeepFoundationType": {
+      "attributes": {},
+      "occurrence": "IfcDeepFoundation"
+    },
+    "IfcDistributionChamberElementType": {
+      "attributes": {},
+      "occurrence": "IfcDistributionChamberElement",
+      "predefined_type": {
+        "enum": [
+          "FORMEDDUCT",
+          "INSPECTIONCHAMBER",
+          "INSPECTIONPIT",
+          "MANHOLE",
+          "METERCHAMBER",
+          "SUMP",
+          "TRENCH",
+          "VALVECHAMBER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcDuctSilencerType": {
+      "attributes": {},
+      "occurrence": "IfcDuctSilencer",
+      "predefined_type": {
+        "enum": [
+          "FLATOVAL",
+          "RECTANGULAR",
+          "ROUND",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcElectricApplianceType": {
+      "attributes": {},
+      "occurrence": "IfcElectricAppliance",
+      "predefined_type": {
+        "enum": [
+          "DISHWASHER",
+          "ELECTRICCOOKER",
+          "FREESTANDINGELECTRICHEATER",
+          "FREESTANDINGFAN",
+          "FREESTANDINGWATERCOOLER",
+          "FREESTANDINGWATERHEATER",
+          "FREEZER",
+          "FRIDGE_FREEZER",
+          "HANDDRYER",
+          "KITCHENMACHINE",
+          "MICROWAVE",
+          "PHOTOCOPIER",
+          "REFRIGERATOR",
+          "TUMBLEDRYER",
+          "VENDINGMACHINE",
+          "WASHINGMACHINE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcElectricDistributionBoardType": {
+      "attributes": {},
+      "occurrence": "IfcElectricDistributionBoard",
+      "predefined_type": {
+        "enum": [
+          "CONSUMERUNIT",
+          "DISTRIBUTIONBOARD",
+          "MOTORCONTROLCENTRE",
+          "SWITCHBOARD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcElectricFlowStorageDeviceType": {
+      "attributes": {},
+      "occurrence": "IfcElectricFlowStorageDevice",
+      "predefined_type": {
+        "enum": [
+          "BATTERY",
+          "CAPACITOR",
+          "CAPACITORBANK",
+          "COMPENSATOR",
+          "HARMONICFILTER",
+          "INDUCTOR",
+          "INDUCTORBANK",
+          "RECHARGER",
+          "UPS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcElectricGeneratorType": {
+      "attributes": {},
+      "occurrence": "IfcElectricGenerator",
+      "predefined_type": {
+        "enum": [
+          "CHP",
+          "ENGINEGENERATOR",
+          "STANDALONE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcElectricMotorType": {
+      "attributes": {},
+      "occurrence": "IfcElectricMotor",
+      "predefined_type": {
+        "enum": [
+          "DC",
+          "INDUCTION",
+          "POLYPHASE",
+          "RELUCTANCESYNCHRONOUS",
+          "SYNCHRONOUS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcElectricTimeControlType": {
+      "attributes": {},
+      "occurrence": "IfcElectricTimeControl",
+      "predefined_type": {
+        "enum": [
+          "RELAY",
+          "TIMECLOCK",
+          "TIMEDELAY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcEngineType": {
+      "attributes": {},
+      "occurrence": "IfcEngine",
+      "predefined_type": {
+        "enum": [
+          "EXTERNALCOMBUSTION",
+          "INTERNALCOMBUSTION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcEvaporativeCoolerType": {
+      "attributes": {},
+      "occurrence": "IfcEvaporativeCooler",
+      "predefined_type": {
+        "enum": [
+          "DIRECTEVAPORATIVEAIRWASHER",
+          "DIRECTEVAPORATIVEPACKAGEDROTARYAIRCOOLER",
+          "DIRECTEVAPORATIVERANDOMMEDIAAIRCOOLER",
+          "DIRECTEVAPORATIVERIGIDMEDIAAIRCOOLER",
+          "DIRECTEVAPORATIVESLINGERSPACKAGEDAIRCOOLER",
+          "INDIRECTDIRECTCOMBINATION",
+          "INDIRECTEVAPORATIVECOOLINGTOWERORCOILCOOLER",
+          "INDIRECTEVAPORATIVEPACKAGEAIRCOOLER",
+          "INDIRECTEVAPORATIVEWETCOIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcEvaporatorType": {
+      "attributes": {},
+      "occurrence": "IfcEvaporator",
+      "predefined_type": {
+        "enum": [
+          "DIRECTEXPANSION",
+          "DIRECTEXPANSIONBRAZEDPLATE",
+          "DIRECTEXPANSIONSHELLANDTUBE",
+          "DIRECTEXPANSIONTUBEINTUBE",
+          "FLOODEDSHELLANDTUBE",
+          "SHELLANDCOIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcFastenerType": {
+      "attributes": {},
+      "occurrence": "IfcFastener",
+      "predefined_type": {
+        "enum": [
+          "GLUE",
+          "MORTAR",
+          "WELD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcFireSuppressionTerminalType": {
+      "attributes": {},
+      "occurrence": "IfcFireSuppressionTerminal",
+      "predefined_type": {
+        "enum": [
+          "BREECHINGINLET",
+          "FIREHYDRANT",
+          "FIREMONITOR",
+          "HOSEREEL",
+          "SPRINKLER",
+          "SPRINKLERDEFLECTOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcFlowInstrumentType": {
+      "attributes": {},
+      "occurrence": "IfcFlowInstrument",
+      "predefined_type": {
+        "enum": [
+          "AMMETER",
+          "COMBINED",
+          "FREQUENCYMETER",
+          "PHASEANGLEMETER",
+          "POWERFACTORMETER",
+          "PRESSUREGAUGE",
+          "THERMOMETER",
+          "VOLTMETER",
+          "VOLTMETER_PEAK",
+          "VOLTMETER_RMS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcFurnitureType": {
+      "attributes": {
+        "AssemblyPlace": {
+          "enum": [
+            "FACTORY",
+            "SITE",
+            "NOTDEFINED"
+          ],
+          "ifcType": "IfcAssemblyPlaceEnum",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "occurrence": "IfcFurniture",
+      "predefined_type": {
+        "enum": [
+          "BED",
+          "CHAIR",
+          "DESK",
+          "FILECABINET",
+          "SHELF",
+          "SOFA",
+          "TABLE",
+          "TECHNICALCABINET",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": false,
+        "requiredInModelData": false
+      }
+    },
+    "IfcGeographicElementType": {
+      "attributes": {},
+      "occurrence": "IfcGeographicElement",
+      "predefined_type": {
+        "enum": [
+          "SOIL_BORING_POINT",
+          "TERRAIN",
+          "VEGETATION",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcImpactProtectionDeviceType": {
+      "attributes": {},
+      "occurrence": "IfcImpactProtectionDevice",
+      "predefined_type": {
+        "enum": [
+          "BUMPER",
+          "CRASHCUSHION",
+          "DAMPINGSYSTEM",
+          "FENDER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcInterceptorType": {
+      "attributes": {},
+      "occurrence": "IfcInterceptor",
+      "predefined_type": {
+        "enum": [
+          "CYCLONIC",
+          "GREASE",
+          "OIL",
+          "PETROL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcJunctionBoxType": {
+      "attributes": {},
+      "occurrence": "IfcJunctionBox",
+      "predefined_type": {
+        "enum": [
+          "DATA",
+          "POWER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcKerbType": {
+      "attributes": {},
+      "occurrence": "IfcKerb",
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcLampType": {
+      "attributes": {},
+      "occurrence": "IfcLamp",
+      "predefined_type": {
+        "enum": [
+          "COMPACTFLUORESCENT",
+          "FLUORESCENT",
+          "HALOGEN",
+          "HIGHPRESSUREMERCURY",
+          "HIGHPRESSURESODIUM",
+          "LED",
+          "METALHALIDE",
+          "OLED",
+          "TUNGSTENFILAMENT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcLightFixtureType": {
+      "attributes": {},
+      "occurrence": "IfcLightFixture",
+      "predefined_type": {
+        "enum": [
+          "DIRECTIONSOURCE",
+          "POINTSOURCE",
+          "SECURITYLIGHTING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcLiquidTerminalType": {
+      "attributes": {},
+      "occurrence": "IfcLiquidTerminal",
+      "predefined_type": {
+        "enum": [
+          "HOSEREEL",
+          "LOADINGARM",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcMechanicalFastenerType": {
+      "attributes": {
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "NominalLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "occurrence": "IfcMechanicalFastener",
+      "predefined_type": {
+        "enum": [
+          "ANCHORBOLT",
+          "BOLT",
+          "CHAIN",
+          "COUPLER",
+          "DOWEL",
+          "NAIL",
+          "NAILPLATE",
+          "RAILFASTENING",
+          "RAILJOINT",
+          "RIVET",
+          "ROPE",
+          "SCREW",
+          "SHEARCONNECTOR",
+          "STAPLE",
+          "STUDSHEARCONNECTOR",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcMotorConnectionType": {
+      "attributes": {},
+      "occurrence": "IfcMotorConnection",
+      "predefined_type": {
+        "enum": [
+          "BELTDRIVE",
+          "COUPLING",
+          "DIRECTDRIVE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcNavigationElementType": {
+      "attributes": {},
+      "occurrence": "IfcNavigationElement",
+      "predefined_type": {
+        "enum": [
+          "BEACON",
+          "BUOY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcOutletType": {
+      "attributes": {},
+      "occurrence": "IfcOutlet",
+      "predefined_type": {
+        "enum": [
+          "AUDIOVISUALOUTLET",
+          "COMMUNICATIONSOUTLET",
+          "DATAOUTLET",
+          "POWEROUTLET",
+          "TELEPHONEOUTLET",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcPavementType": {
+      "attributes": {},
+      "occurrence": "IfcPavement",
+      "predefined_type": {
+        "enum": [
+          "FLEXIBLE",
+          "RIGID",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcPileType": {
+      "attributes": {},
+      "occurrence": "IfcPile",
+      "predefined_type": {
+        "enum": [
+          "BORED",
+          "COHESION",
+          "DRIVEN",
+          "FRICTION",
+          "JETGROUTING",
+          "SUPPORT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcProtectiveDeviceTrippingUnitType": {
+      "attributes": {},
+      "occurrence": "IfcProtectiveDeviceTrippingUnit",
+      "predefined_type": {
+        "enum": [
+          "ELECTROMAGNETIC",
+          "ELECTRONIC",
+          "RESIDUALCURRENT",
+          "THERMAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcProtectiveDeviceType": {
+      "attributes": {},
+      "occurrence": "IfcProtectiveDevice",
+      "predefined_type": {
+        "enum": [
+          "ANTI_ARCING_DEVICE",
+          "CIRCUITBREAKER",
+          "EARTHINGSWITCH",
+          "EARTHLEAKAGECIRCUITBREAKER",
+          "FUSEDISCONNECTOR",
+          "RESIDUALCURRENTCIRCUITBREAKER",
+          "RESIDUALCURRENTSWITCH",
+          "SPARKGAP",
+          "VARISTOR",
+          "VOLTAGELIMITER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcRailType": {
+      "attributes": {},
+      "occurrence": "IfcRail",
+      "predefined_type": {
+        "enum": [
+          "BLADE",
+          "CHECKRAIL",
+          "GUARDRAIL",
+          "RACKRAIL",
+          "RAIL",
+          "STOCKRAIL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcReinforcingBarType": {
+      "attributes": {
+        "BarLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "BarSurface": {
+          "enum": [
+            "PLAIN",
+            "TEXTURED"
+          ],
+          "ifcType": "IfcReinforcingBarSurfaceEnum",
+          "required": false,
+          "type": "string"
+        },
+        "BendingParameters": {
+          "ifcType": "LIST [1:?] OF IfcBendingParameterSelect",
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "length": {
+                    "ifcType": "IfcLengthMeasure",
+                    "type": "number",
+                    "unit": "scene_length"
+                  }
+                },
+                "required": [
+                  "length"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "angle": {
+                    "ifcType": "IfcPlaneAngleMeasure",
+                    "type": "number",
+                    "unit": "rad"
+                  }
+                },
+                "required": [
+                  "angle"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "minItems": 1,
+          "required": false,
+          "type": "array"
+        },
+        "BendingShapeCode": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        },
+        "CrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "occurrence": "IfcReinforcingBar",
+      "predefined_type": {
+        "enum": [
+          "ANCHORING",
+          "EDGE",
+          "LIGATURE",
+          "MAIN",
+          "PUNCHING",
+          "RING",
+          "SHEAR",
+          "SPACEBAR",
+          "STUD",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcReinforcingMeshType": {
+      "attributes": {
+        "BendingParameters": {
+          "ifcType": "LIST [1:?] OF IfcBendingParameterSelect",
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "length": {
+                    "ifcType": "IfcLengthMeasure",
+                    "type": "number",
+                    "unit": "scene_length"
+                  }
+                },
+                "required": [
+                  "length"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "angle": {
+                    "ifcType": "IfcPlaneAngleMeasure",
+                    "type": "number",
+                    "unit": "rad"
+                  }
+                },
+                "required": [
+                  "angle"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "minItems": 1,
+          "required": false,
+          "type": "array"
+        },
+        "BendingShapeCode": {
+          "ifcType": "IfcLabel",
+          "maxLength": 255,
+          "required": false,
+          "type": "string"
+        },
+        "LongitudinalBarCrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "LongitudinalBarNominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "LongitudinalBarSpacing": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "MeshLength": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "MeshWidth": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "TransverseBarCrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "TransverseBarNominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "TransverseBarSpacing": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "occurrence": "IfcReinforcingMesh",
+      "predefined_type": {
+        "enum": [
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcSanitaryTerminalType": {
+      "attributes": {},
+      "occurrence": "IfcSanitaryTerminal",
+      "predefined_type": {
+        "enum": [
+          "BATH",
+          "BIDET",
+          "CISTERN",
+          "SANITARYFOUNTAIN",
+          "SHOWER",
+          "SINK",
+          "TOILETPAN",
+          "URINAL",
+          "WASHHANDBASIN",
+          "WCSEAT",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcSignType": {
+      "attributes": {},
+      "occurrence": "IfcSign",
+      "predefined_type": {
+        "enum": [
+          "MARKER",
+          "MIRROR",
+          "PICTORAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcSignalType": {
+      "attributes": {},
+      "occurrence": "IfcSignal",
+      "predefined_type": {
+        "enum": [
+          "AUDIO",
+          "MIXED",
+          "VISUAL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcSolarDeviceType": {
+      "attributes": {},
+      "occurrence": "IfcSolarDevice",
+      "predefined_type": {
+        "enum": [
+          "SOLARCOLLECTOR",
+          "SOLARPANEL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    },
+    "IfcStackTerminalType": {
+      "attributes": {},
+      "occurrence": "IfcStackTerminal",
+      "predefined_type": {
+        "enum": [
+          "BIRDCAGE",
+          "COWL",
+          "RAINWATERHOPPER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcStairFlightType": {
+      "attributes": {},
+      "occurrence": "IfcStairFlight",
+      "predefined_type": {
+        "enum": [
+          "CURVED",
+          "FREEFORM",
+          "SPIRAL",
+          "STRAIGHT",
+          "WINDER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcSwitchingDeviceType": {
+      "attributes": {},
+      "occurrence": "IfcSwitchingDevice",
+      "predefined_type": {
+        "enum": [
+          "CONTACTOR",
+          "DIMMERSWITCH",
+          "EMERGENCYSTOP",
+          "KEYPAD",
+          "MOMENTARYSWITCH",
+          "RELAY",
+          "SELECTORSWITCH",
+          "STARTER",
+          "START_AND_STOP_EQUIPMENT",
+          "SWITCHDISCONNECTOR",
+          "TOGGLESWITCH",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTankType": {
+      "attributes": {},
+      "occurrence": "IfcTank",
+      "predefined_type": {
+        "enum": [
+          "BASIN",
+          "BREAKPRESSURE",
+          "EXPANSION",
+          "FEEDANDEXPANSION",
+          "OILRETENTIONTRAY",
+          "PRESSUREVESSEL",
+          "STORAGE",
+          "VESSEL",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTendonAnchorType": {
+      "attributes": {},
+      "occurrence": "IfcTendonAnchor",
+      "predefined_type": {
+        "enum": [
+          "COUPLER",
+          "FIXED_END",
+          "TENSIONING_END",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTendonType": {
+      "attributes": {
+        "CrossSectionArea": {
+          "ifcType": "IfcAreaMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "m²"
+        },
+        "NominalDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        },
+        "SheathDiameter": {
+          "exclusiveMinimum": 0,
+          "ifcType": "IfcPositiveLengthMeasure",
+          "required": false,
+          "type": "number",
+          "unit": "scene_length"
+        }
+      },
+      "occurrence": "IfcTendon",
+      "predefined_type": {
+        "enum": [
+          "BAR",
+          "COATED",
+          "STRAND",
+          "WIRE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTrackElementType": {
+      "attributes": {},
+      "occurrence": "IfcTrackElement",
+      "predefined_type": {
+        "enum": [
+          "BLOCKINGDEVICE",
+          "DERAILER",
+          "FROG",
+          "HALF_SET_OF_BLADES",
+          "SLEEPER",
+          "SPEEDREGULATOR",
+          "TRACKENDOFALIGNMENT",
+          "VEHICLESTOP",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTransformerType": {
+      "attributes": {},
+      "occurrence": "IfcTransformer",
+      "predefined_type": {
+        "enum": [
+          "CHOPPER",
+          "COMBINED",
+          "CURRENT",
+          "FREQUENCY",
+          "INVERTER",
+          "RECTIFIER",
+          "VOLTAGE",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcTransportElementType": {
+      "attributes": {},
+      "occurrence": "IfcTransportElement",
+      "predefined_type": {
+        "enum": [
+          "CRANEWAY",
+          "ELEVATOR",
+          "ESCALATOR",
+          "HAULINGGEAR",
+          "LIFTINGGEAR",
+          "MOVINGWALKWAY",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcVibrationDamperType": {
+      "attributes": {},
+      "occurrence": "IfcVibrationDamper",
+      "predefined_type": {
+        "enum": [
+          "AXIAL_YIELD",
+          "BENDING_YIELD",
+          "FRICTION",
+          "RUBBER",
+          "SHEAR_YIELD",
+          "VISCOUS",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcVibrationIsolatorType": {
+      "attributes": {},
+      "occurrence": "IfcVibrationIsolator",
+      "predefined_type": {
+        "enum": [
+          "BASE",
+          "COMPRESSION",
+          "SPRING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true
+      }
+    },
+    "IfcWasteTerminalType": {
+      "attributes": {},
+      "occurrence": "IfcWasteTerminal",
+      "predefined_type": {
+        "enum": [
+          "FLOORTRAP",
+          "FLOORWASTE",
+          "GULLYSUMP",
+          "GULLYTRAP",
+          "ROOFDRAIN",
+          "WASTEDISPOSALUNIT",
+          "WASTETRAP",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
+      }
+    }
+  }
+}

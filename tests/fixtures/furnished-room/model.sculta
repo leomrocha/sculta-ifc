@@ -1,0 +1,305 @@
+units("m")
+room = box(4,4,2.5,z0=0) | move(2,2,0)
+chair_a = box(.5,.375,.75,z0=0) | move(.875,1.25,0)
+chair_b = box(.5,.375,.75,z0=0) | move(1.75,1.25,0)
+table = box(.75,.625,.375,z0=0) | move(2.25,2.25,0)
+rack = box(.375,.75,.875,z0=0) | move(.75,2.75,0)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0G00000000000000000001",
+#     "name": "Synthetic house interiors"
+#   },
+#   "objects": [
+#     {
+#       "id": "0G00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           8,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0G00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground floor",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       }
+#     },
+#     {
+#       "id": "0G00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "Reading room",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "room"
+#       }
+#     },
+#     {
+#       "id": "0G00000000000000000005",
+#       "ifc_class": "IfcFurniture",
+#       "name": "Chair A",
+#       "placement": {
+#         "origin": [
+#           0.875,
+#           1.25,
+#           0
+#         ],
+#         "rotation_deg": 90
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "chair_a"
+#       },
+#       "tag": "A-1"
+#     },
+#     {
+#       "id": "0g00000000000000000005",
+#       "ifc_class": "IfcFurniture",
+#       "name": "Chair B",
+#       "placement": {
+#         "origin": [
+#           1.75,
+#           1.25,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "chair_b"
+#       },
+#       "tag": "A-2"
+#     },
+#     {
+#       "id": "0G00000000000000000007",
+#       "ifc_class": "IfcFurniture",
+#       "name": "Table",
+#       "placement": {
+#         "origin": [
+#           2.25,
+#           2.25,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "table"
+#       },
+#       "tag": "T-1",
+#       "predefined_type": "TABLE",
+#       "reference_swept_solid": {
+#         "ref": "table-reference"
+#       }
+#     },
+#     {
+#       "id": "0G00000000000000000008",
+#       "ifc_class": "IfcFurniture",
+#       "name": "Standalone rack",
+#       "placement": {
+#         "origin": [
+#           0.75,
+#           2.75,
+#           0
+#         ],
+#         "rotation_deg": 0
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "rack"
+#       },
+#       "tag": "S-1",
+#       "predefined_type": "SHELF"
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0G00000000000000000015",
+#       "kind": "aggregates",
+#       "relating_id": "0G00000000000000000001",
+#       "related_ids": [
+#         "0G00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0G00000000000000000016",
+#       "kind": "aggregates",
+#       "relating_id": "0G00000000000000000002",
+#       "related_ids": [
+#         "0G00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0G00000000000000000017",
+#       "kind": "aggregates",
+#       "relating_id": "0G00000000000000000003",
+#       "related_ids": [
+#         "0G00000000000000000004"
+#       ]
+#     },
+#     {
+#       "id": "0G00000000000000000018",
+#       "kind": "contains",
+#       "relating_id": "0G00000000000000000004",
+#       "related_ids": [
+#         "0G00000000000000000005",
+#         "0g00000000000000000005",
+#         "0G00000000000000000007",
+#         "0G00000000000000000008"
+#       ]
+#     }
+#   ],
+#   "types": [
+#     {
+#       "id": "0G00000000000000000025",
+#       "ifc_class": "IfcFurnitureType",
+#       "name": "Reading chair type",
+#       "attributes": {
+#         "AssemblyPlace": "FACTORY"
+#       },
+#       "predefined_type": "CHAIR",
+#       "occurrence_ids": [
+#         "0G00000000000000000005",
+#         "0g00000000000000000005"
+#       ],
+#       "relationship_id": "0G00000000000000000026"
+#     },
+#     {
+#       "id": "0G00000000000000000027",
+#       "ifc_class": "IfcFurnitureType",
+#       "name": "Table construction type",
+#       "attributes": {
+#         "AssemblyPlace": "SITE"
+#       },
+#       "occurrence_ids": [
+#         "0G00000000000000000007"
+#       ],
+#       "relationship_id": "0G00000000000000000028"
+#     },
+#     {
+#       "id": "0G00000000000000000029",
+#       "ifc_class": "IfcFurnitureType",
+#       "name": "Unassigned example type",
+#       "attributes": {
+#         "AssemblyPlace": "NOTDEFINED"
+#       },
+#       "predefined_type": "USERDEFINED",
+#       "element_type": "Example fixture subtype"
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "sample-resource",
+#       "name": "Recorded sample material"
+#     }
+#   ],
+#   "material_assignments": [
+#     {
+#       "element_id": "0G00000000000000000008",
+#       "material_key": "sample-resource",
+#       "association_id": "0G00000000000000000032"
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "key": "profile-center",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "table-profile-frame",
+#       "entity": "IfcAxis2Placement2D",
+#       "fields": {
+#         "Location": {
+#           "ref": "profile-center"
+#         }
+#       }
+#     },
+#     {
+#       "key": "table-profile",
+#       "entity": "IfcRectangleProfileDef",
+#       "fields": {
+#         "Position": {
+#           "ref": "table-profile-frame"
+#         },
+#         "ProfileType": "AREA",
+#         "ProfileName": "Table section",
+#         "XDim": 0.75,
+#         "YDim": 0.625
+#       }
+#     },
+#     {
+#       "key": "extrusion-start",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "extrusion-frame",
+#       "entity": "IfcAxis2Placement3D",
+#       "fields": {
+#         "Location": {
+#           "ref": "extrusion-start"
+#         }
+#       }
+#     },
+#     {
+#       "key": "extrusion-direction",
+#       "entity": "IfcDirection",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       }
+#     },
+#     {
+#       "key": "table-reference",
+#       "entity": "IfcExtrudedAreaSolid",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "table-profile"
+#         },
+#         "Position": {
+#           "ref": "extrusion-frame"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "extrusion-direction"
+#         },
+#         "Depth": 0.375
+#       }
+#     }
+#   ]
+# }
+# sculta-ifc:end

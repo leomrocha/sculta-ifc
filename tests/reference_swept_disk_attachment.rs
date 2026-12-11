@@ -1,0 +1,460 @@
+use sculta_core::Scene;
+use sculta_ifc::{export_scene_ifc_with_data, model_data::parse_model_data};
+use sculta_lang::{eval_script_typed, Dialect};
+use serde_json::{json, Value};
+
+const PIPE: &str = "0T00000000000000000001";
+const PORT: &str = "0T00000000000000000002";
+const NEST: &str = "0T00000000000000000003";
+
+fn metadata() -> Value {
+    json!({
+        "objects": [
+            {"select":{"kind":"part","name":"pipe"},"id":PIPE,"ifc_class":"IfcPipeSegment",
+             "predefined_type":"RIGIDSEGMENT","placement":{"origin":[70,30,-5],"rotation_deg":90},
+             "reference_swept_disk_solid":{"ref":"disk"}},
+            {"id":PORT,"ifc_class":"IfcDistributionPort","predefined_type":"PIPE"}
+        ],
+        "relationships": [
+            {"kind":"nests","id":NEST,"relating_id":PIPE,"related_ids":[PORT]}
+        ],
+        "curve_representations": [
+            {"element_id":PIPE,"identifier":"Axis","curves":[{"kind":"IfcPolyline","points":[[-1,0,0],[2,0,0]]}]}
+        ],
+        "ifc_records": [
+            {"entity":"IfcSweptDiskSolid","key":"disk","fields":{
+                "Directrix":{"ref":"path"},"Radius":8.0,"InnerRadius":4.25}},
+            {"entity":"IfcPolyline","key":"path","fields":{
+                "Points":[{"ref":"start"},{"ref":"end"}]}},
+            {"entity":"IfcCartesianPoint","key":"start","fields":{"Coordinates":[2,0,4]}},
+            {"entity":"IfcCartesianPoint","key":"end","fields":{"Coordinates":[32,4,50]}}
+        ]
+    })
+}
+
+fn source(metadata: &Value) -> String {
+    format!(
+        "units(\"mm\")\npipe=box(56,15,12,at=(95,34,8))\n# sculta-ifc:begin v1\n# {metadata}\n# sculta-ifc:end\n"
+    )
+}
+
+fn export(source: &str) -> Result<String, String> {
+    let model = parse_model_data(source).map_err(|why| why.to_string())?;
+    let mut scene = Scene::new();
+    eval_script_typed(&mut scene, Dialect::Pipe, source).map_err(|why| why.to_string())?;
+    let bytes =
+        export_scene_ifc_with_data(&scene, &model, "disk.ifc").map_err(|why| why.to_string())?;
+    String::from_utf8(bytes).map_err(|why| why.to_string())
+}
+
+#[test]
+fn attaches_the_exact_sweep_as_a_separate_reference_representation() {
+    let spf = export(&source(&metadata())).unwrap();
+    let row = spf
+        .lines()
+        .find(|line| line.contains("=IFCSWEPTDISKSOLID("))
+        .unwrap();
+    let (disk, arguments) = row.split_once('=').unwrap();
+    let (path, rest) = arguments
+        .trim_start_matches("IFCSWEPTDISKSOLID(")
+        .split_once(',')
+        .unwrap();
+    assert_eq!(rest, "8.0,4.25,$,$);");
+    assert!(spf
+        .lines()
+        .any(|line| line.ends_with(&format!(",'Reference','AdvancedSweptSolid',({disk}));"))));
+    assert!(spf
+        .lines()
+        .any(|line| line.starts_with(&format!("{path}=IFCPOLYLINE("))));
+    assert_eq!(spf.matches("=IFCSWEPTDISKSOLID(").count(), 1);
+    assert_eq!(
+        spf.matches("'Body','Brep'").count() + spf.matches("'Body','Tessellation'").count(),
+        1
+    );
+    assert_eq!(spf.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(spf.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+    assert_eq!(spf.matches("=IFCRELNESTS(").count(), 1);
+}
+
+#[test]
+fn null_optionals_and_omission_keep_unset_wire_slots() {
+    let mut m = metadata();
+    m["ifc_records"][0]["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("InnerRadius");
+    assert!(export(&source(&m))
+        .unwrap()
+        .lines()
+        .any(|row| row.contains("=IFCSWEPTDISKSOLID(") && row.ends_with(",8.0,$,$,$);")));
+    let fields = &mut m["ifc_records"][0]["fields"];
+    fields["InnerRadius"] = Value::Null;
+    fields["StartParam"] = Value::Null;
+    fields["EndParam"] = Value::Null;
+    assert!(export(&source(&m))
+        .unwrap()
+        .lines()
+        .any(|row| row.contains("=IFCSWEPTDISKSOLID(") && row.ends_with(",8.0,$,$,$);")));
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let raw = export(&source(&m)).unwrap();
+    assert_eq!(raw.matches("=IFCSWEPTDISKSOLID(").count(), 1);
+    assert!(!raw.contains("'AdvancedSweptSolid'"));
+}
+
+#[test]
+fn checks_exact_path_class_three_dimensions_endpoint_count_and_length() {
+    for (field, replacement, hint) in [
+        (
+            "/ifc_records/0/fields/Directrix",
+            json!({"ref":"start"}),
+            "IfcPolyline",
+        ),
+        (
+            "/ifc_records/1/fields/Points",
+            json!([{"ref":"start"}]),
+            "exactly two points",
+        ),
+        (
+            "/ifc_records/3/fields/Coordinates",
+            json!([2, 0]),
+            "three finite coordinates",
+        ),
+        (
+            "/ifc_records/3/fields/Coordinates",
+            json!([2, -0.0, 4.0]),
+            "noncoincident",
+        ),
+        (
+            "/ifc_records/3/fields/Coordinates",
+            json!([20.25, 4, 50]),
+            "accept",
+        ),
+        (
+            "/ifc_records/0/entity",
+            json!("IfcSweptDiskSolidPolygonal"),
+            "polygonal Directrix requires exactly three points",
+        ),
+    ] {
+        let mut m = metadata();
+        *m.pointer_mut(field).unwrap() = replacement;
+        let result = export(&source(&m));
+        if hint == "accept" {
+            assert!(result.is_ok(), "{result:?}");
+        } else {
+            let error = result.unwrap_err();
+            assert!(error.contains(hint), "{field}: {error}");
+        }
+    }
+}
+
+#[test]
+fn checks_positive_radii_strict_inequality_and_no_explicit_trim() {
+    for (key, value, hint) in [
+        ("Radius", json!(0), "finite value greater than zero"),
+        ("Radius", json!(-5), "finite value greater than zero"),
+        ("InnerRadius", json!(0), "finite value greater than zero"),
+        ("InnerRadius", json!(8), "requires InnerRadius < Radius"),
+        ("InnerRadius", json!(8.01), "requires InnerRadius < Radius"),
+        ("StartParam", json!(0), "explicit trims are outside"),
+        ("EndParam", json!(1), "explicit trims are outside"),
+    ] {
+        let mut m = metadata();
+        m["ifc_records"][0]["fields"][key] = value;
+        let error = export(&source(&m)).unwrap_err();
+        assert!(error.contains(key) && error.contains(hint), "{error}");
+    }
+}
+
+#[test]
+fn bounds_compare_the_emitted_decimal_not_the_f64_projection() {
+    let mut m = metadata();
+    m["ifc_records"][0]["fields"]["Radius"] = json!(9_007_199_254_740_993_u64);
+    m["ifc_records"][0]["fields"]["InnerRadius"] = json!(9_007_199_254_740_992_u64);
+    let spf = export(&source(&m)).unwrap();
+    assert!(spf.contains(",9007199254740993.0,9007199254740992.0,$,$);"));
+    let text = source(&metadata()).replace("\"Radius\":8.0", "\"Radius\":8.0000000000000000001");
+    assert!(export(&text)
+        .unwrap_err()
+        .contains("fields.Radius: authored decimal"));
+    let text = source(&metadata()).replace("[32,4,50]", "[32.0000000000000000001,4,50]");
+    assert!(export(&text)
+        .unwrap_err()
+        .contains("fields.Coordinates[0]: authored decimal"));
+}
+
+#[test]
+fn requires_a_selected_body_and_preserves_case_sensitive_sweep_keys() {
+    let mut m = metadata();
+    m["objects"][0]["reference_swept_disk_solid"]["ref"] = json!("Disk");
+    assert!(export(&source(&m)).unwrap_err().contains("Disk"));
+    m["objects"][0]["reference_swept_disk_solid"]["ref"] = json!("disk");
+    m["objects"][0].as_object_mut().unwrap().remove("select");
+    assert!(export(&source(&m))
+        .unwrap_err()
+        .contains("reference_swept_disk_solid requires an occurrence selector"));
+}
+
+fn elbow() -> Value {
+    let mut m = metadata();
+    m["objects"][0]["ifc_class"] = json!("IfcPipeFitting");
+    m["objects"][0]["predefined_type"] = json!("BEND");
+    let rows = m["ifc_records"].as_array_mut().unwrap();
+    rows.truncate(1);
+    rows.extend([
+        json!({"entity":"IfcIndexedPolyCurve","key":"path","fields":{
+            "Points":{"ref":"vertices"},"Segments":[{"as":"IfcArcIndex","value":[3,1,2]}],"SelfIntersect":false
+        }}),
+        json!({"entity":"IfcCartesianPointList3D","key":"vertices","fields":{
+            "CoordList":[[24,32,9],[0,40,9],[40,0,9],[500,0,-12]],
+            "TagList":["middle","end","start","unused"]
+        }}),
+    ]);
+    m
+}
+
+#[test]
+fn attaches_arc_without_recreating_coordinates_or_changing_the_body_axis_or_port() {
+    let spf = export(&source(&elbow())).unwrap();
+    let (disk, arguments) = spf
+        .lines()
+        .find(|row| row.contains("=IFCSWEPTDISKSOLID("))
+        .unwrap()
+        .split_once('=')
+        .unwrap();
+    let (path, rest) = arguments
+        .trim_start_matches("IFCSWEPTDISKSOLID(")
+        .split_once(',')
+        .unwrap();
+    assert_eq!(rest, "8.0,4.25,$,$);");
+    assert!(spf.contains(&format!(",'Reference','AdvancedSweptSolid',({disk}));")));
+    let arc = spf
+        .lines()
+        .find(|row| row.starts_with(&format!("{path}=IFCINDEXEDPOLYCURVE(")))
+        .unwrap();
+    assert!(arc.ends_with(",(IFCARCINDEX((3,1,2))),.F.);"));
+    let point_list = arc
+        .trim_start_matches(&format!("{path}=IFCINDEXEDPOLYCURVE("))
+        .split_once(',')
+        .unwrap()
+        .0;
+    assert!(spf.contains(&format!("{point_list}=IFCCARTESIANPOINTLIST3D(((24.0,32.0,9.0),(0.0,40.0,9.0),(40.0,0.0,9.0),(500.0,0.0,-12.0)),('middle','end','start','unused'));")));
+    assert_eq!(spf.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+    assert_eq!(spf.matches("('middle','end','start','unused')").count(), 1);
+    assert_eq!(
+        spf.matches("'Body','Brep'").count() + spf.matches("'Body','Tessellation'").count(),
+        1
+    );
+    assert_eq!(spf.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(spf.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+    assert_eq!(spf.matches("=IFCRELNESTS(").count(), 1);
+}
+
+#[test]
+fn arc_attachment_refuses_invalid_path_without_adding_fallback_geometry() {
+    for (field, replacement, hint) in [
+        (
+            "/ifc_records/1/fields/Segments",
+            json!(null),
+            "one IfcArcIndex",
+        ),
+        (
+            "/ifc_records/1/fields/Segments",
+            json!([{"as":"IfcLineIndex","value":[3,1,2]}]),
+            "one IfcArcIndex",
+        ),
+        (
+            "/ifc_records/1/fields/Segments",
+            json!([{"as":"IfcArcIndex","value":[3,1,2]},{"as":"IfcLineIndex","value":[2,4]}]),
+            "one IfcArcIndex",
+        ),
+        (
+            "/ifc_records/1/fields/Segments/0/value",
+            json!([3, 1]),
+            "three one-based indices",
+        ),
+        (
+            "/ifc_records/1/fields/Segments/0/value",
+            json!([3, 5, 2]),
+            "between 1 and 4",
+        ),
+        (
+            "/ifc_records/1/fields/Segments/0/value",
+            json!([3, 0, 2]),
+            "between 1 and 4",
+        ),
+        (
+            "/ifc_records/1/fields/Segments/0/value",
+            json!([3, 3, 2]),
+            "coincident or collinear",
+        ),
+        (
+            "/ifc_records/1/fields/SelfIntersect",
+            json!(true),
+            "must not self-intersect",
+        ),
+        (
+            "/ifc_records/2/entity",
+            json!("IfcCartesianPointList2D"),
+            "expected authored IfcCartesianPointList3D",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/0",
+            json!([20.0, 20.0, 9.0]),
+            "coincident or collinear",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/0",
+            json!([20.000001, 20.0, 9.0]),
+            "IFC context precision",
+        ),
+        (
+            "/ifc_records/0/fields/Radius",
+            json!(40),
+            "arc radius must be greater",
+        ),
+        (
+            "/ifc_records/0/fields/Radius",
+            json!(40.01),
+            "arc radius must be greater",
+        ),
+    ] {
+        let mut m = elbow();
+        *m.pointer_mut(field).unwrap() = replacement;
+        let error = export(&source(&m)).unwrap_err();
+        assert!(
+            error.contains("reference_swept_disk_solid") && error.contains(hint),
+            "{field}: {error}"
+        );
+    }
+}
+
+#[test]
+fn arc_exact_values_and_generic_route_stay_separate() {
+    let text = source(&elbow()).replace("[24,32,9]", "[24.00000000000000001,32,9]");
+    assert!(export(&text)
+        .unwrap_err()
+        .contains("fields.CoordList[0][0]: authored decimal"));
+
+    let mut m = elbow();
+    m["ifc_records"][1]["fields"]["SelfIntersect"] = Value::Null;
+    m["ifc_records"][0]["fields"]["InnerRadius"] = Value::Null;
+    m["ifc_records"][0]["fields"]["Radius"] = json!(39.99);
+    assert!(export(&source(&m)).unwrap().contains(",39.99,$,$,$);"));
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let spf = export(&source(&m)).unwrap();
+    assert!(spf.contains("IFCARCINDEX((3,1,2))"));
+    assert!(!spf.contains("'AdvancedSweptSolid'"));
+}
+
+fn polygonal_metadata() -> Value {
+    let mut m = metadata();
+    m["ifc_records"][0]["entity"] = json!("IfcSweptDiskSolidPolygonal");
+    m["ifc_records"][1]["fields"]["Points"] =
+        json!([{"ref":"start"},{"ref":"end"},{"ref":"corner-end"}]);
+    m["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcCartesianPoint","key":"corner-end","fields":{"Coordinates":[32,34,50]}
+    }));
+    m
+}
+
+#[test]
+fn attaches_the_authored_open_unfilleted_polygon_without_rewriting_items() {
+    for null in [false, true] {
+        let mut m = polygonal_metadata();
+        if null {
+            m["ifc_records"][0]["fields"]["FilletRadius"] = Value::Null;
+            m["ifc_records"][0]["fields"]["StartParam"] = Value::Null;
+            m["ifc_records"][0]["fields"]["EndParam"] = Value::Null;
+        }
+        let wire = export(&source(&m)).expect("authored unfilleted polygon");
+        let row = wire
+            .lines()
+            .find(|line| line.contains("=IFCSWEPTDISKSOLIDPOLYGONAL("))
+            .unwrap();
+        let (disk, _) = row.split_once('=').unwrap();
+        assert!(row.ends_with(",8.0,4.25,$,$,$);"));
+        assert!(wire.contains("=IFCCARTESIANPOINT((32.0,34.0,50.0));"));
+        assert!(wire.contains(&format!(",'Reference','AdvancedSweptSolid',({disk}));")));
+        assert!(wire.contains("'Axis','Curve3D'"));
+        assert_eq!(wire.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+    }
+}
+
+#[test]
+fn refuses_nonrepresentable_polygonal_native_attachments_without_changing_raw_support() {
+    for (field, value, hint) in [
+        (
+            "/ifc_records/0/fields/FilletRadius",
+            json!(10),
+            "unfilleted sweep",
+        ),
+        (
+            "/ifc_records/0/fields/StartParam",
+            json!(0.0),
+            "explicit trims",
+        ),
+        (
+            "/ifc_records/0/fields/Directrix",
+            json!({"ref":"start"}),
+            "IfcPolyline",
+        ),
+        (
+            "/ifc_records/1/fields/Points",
+            json!([{"ref":"start"},{"ref":"corner-end"}]),
+            "exactly three points",
+        ),
+        (
+            "/ifc_records/4/fields/Coordinates",
+            json!([2, 0, 4]),
+            "open and noncollinear",
+        ),
+        (
+            "/ifc_records/4/fields/Coordinates",
+            json!([32, 4, 50]),
+            "open and noncollinear",
+        ),
+        (
+            "/ifc_records/4/fields/Coordinates",
+            json!([62, 8, 96]),
+            "open and noncollinear",
+        ),
+        (
+            "/ifc_records/4/fields/Coordinates",
+            json!([32, 34]),
+            "three finite coordinates",
+        ),
+    ] {
+        let mut m = polygonal_metadata();
+        match field {
+            "/ifc_records/0/fields/FilletRadius" => {
+                m["ifc_records"][0]["fields"]["FilletRadius"] = value
+            }
+            "/ifc_records/0/fields/StartParam" => {
+                m["ifc_records"][0]["fields"]["StartParam"] = value
+            }
+            _ => *m.pointer_mut(field).unwrap() = value,
+        }
+        let error = export(&source(&m))
+            .expect_err("native scope refuses invalid or unsupported authored fields");
+        assert!(error.contains(hint), "{field}: {error}");
+    }
+    let mut m = polygonal_metadata();
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    m["ifc_records"][0]["fields"]["FilletRadius"] = json!(10);
+    let wire = export(&source(&m)).expect("unchanged existing raw fillet writer");
+    assert!(wire
+        .lines()
+        .any(|r| r.contains("=IFCSWEPTDISKSOLIDPOLYGONAL(") && r.ends_with(",10.0);")));
+    assert!(!wire.contains("'AdvancedSweptSolid'"));
+}
+
+#[test]
+fn schema_discovers_the_supported_unfilleted_polygonal_attachment() {
+    let v: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let d = v["$defs"]["object"]["properties"]["reference_swept_disk_solid"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(d.contains("IfcSweptDiskSolidPolygonal"));
+    assert!(d.contains("three-point IfcPolyline"));
+    assert!(d.contains("no supplied FilletRadius"));
+}

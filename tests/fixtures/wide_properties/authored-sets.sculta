@@ -1,0 +1,39 @@
+plate = box(2, 1, 0.1)
+spare = box(1, 1, 0.1) | move(3, 0, 0)
+# sculta-ifc:begin v1
+# {
+#   "objects": [
+#     {"select":{"kind":"part","name":"plate"},"id":"0000000000000000000010","ifc_class":"IfcSlab"},
+#     {"select":{"kind":"part","name":"spare"},"id":"0000000000000000000020","ifc_class":"IfcSlab"}
+#   ],
+#   "types":[{"id":"0000000000000000000030","name":"Plate type","ifc_class":"IfcSlabType","predefined_type":"FLOOR","occurrence_ids":["0000000000000000000010","0000000000000000000020"]}],
+#   "property_sets":[
+#     {"id":"0000000000000000000100","relationship_id":"0000000000000000000101","name":"Pset_SlabCommon","description":"An authored set",
+#      "object_ids":["0000000000000000000010","0000000000000000000020","0000000000000000000030"],"properties":[
+#         {"kind":"single","name":"IsExternal","value":{"type":"boolean","value":false}},
+#         {"kind":"single","name":"LoadBearing","value":{"type":"boolean","value":true}}
+#      ]},
+#     {"id":"0000000000000000000200","name":"AuthoredPlateTest","object_ids":["0000000000000000000010"],"properties":[
+#       {"kind":"single","name":"Drawing","value":{"type":"identifier","value":"S-451"}},
+#       {"kind":"single","name":"Description","specification":"Source text","value":{"type":"text","value":"L’élément d'essai"}},
+#       {"kind":"single","name":"Reviewed","value":{"type":"logical","value":"unknown"}},
+#       {"kind":"single","name":"Batch","value":{"type":"integer","value":-9}},
+#       {"kind":"single","name":"Ratio","value":{"type":"normalised_ratio","value":0.95}},
+#       {"kind":"single","name":"Energy","value":{"type":"energy","value":12.5},"unit":"kWh"},
+#       {"kind":"single","name":"Temperature","value":{"type":"thermodynamic_temperature","value":-15.0},"unit":"degC"},
+#       {"kind":"single","name":"Conductivity","value":{"type":"thermal_conductivity","value":0.18},"unit":"W/(m*K)"},
+#       {"kind":"single","name":"Unset","unit":"mm"},
+#       {"kind":"list","name":"NominalProfile","values":[{"type":"length","value":8},{"type":"length","value":24},{"type":"length","value":12}],"unit":"mm"},
+#       {"kind":"bounded","name":"PressureRange","upper":{"type":"pressure","value":30},"lower":{"type":"pressure","value":15},"set_point":{"type":"pressure","value":20},"unit":"kPa"},
+#       {"kind":"enumerated","name":"Condition","values":[{"type":"label","value":"REVIEW"}],"enumeration":{"name":"InspectionChoice","values":[{"type":"label","value":"PASS"},{"type":"label","value":"REVIEW"},{"type":"label","value":"N/A"}]}},
+#       {"kind":"complex","name":"Attachment","usage_name":"ReviewGroup","properties":[
+#         {"kind":"enumerated","name":"Result","values":[{"type":"label","value":"PASS"}],"enumeration":{"name":"InspectionChoice","values":[{"type":"label","value":"PASS"},{"type":"label","value":"REVIEW"},{"type":"label","value":"N/A"}]}},
+#         {"kind":"single","name":"Count","value":{"type":"count","value":7}}
+#       ]}
+#     ]},
+#     {"id":"0000000000000000000300","name":"TypeOnlyNotes","object_ids":["0000000000000000000030"],"properties":[
+#       {"kind":"single","name":"Source","value":{"type":"label","value":"Author supplied"}}
+#     ]}
+#   ]
+# }
+# sculta-ifc:end

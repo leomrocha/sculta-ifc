@@ -1,0 +1,54 @@
+# Attach an authored IFC Reference swept disk
+
+## Input and output
+
+- Set `objects[].reference_swept_disk_solid` to `{"ref":"pipe-sweep"}`. Use the exact key of an authored `IfcSweptDiskSolid` or supported `IfcSweptDiskSolidPolygonal` in `ifc_records`.
+- Select an evaluated occurrence with a Body and a placement. Omit the field or use null to leave the occurrence unchanged. The field is an export input, not a command that edits the model.
+- Export attaches the original IFC item as a separate `Reference` representation of type `AdvancedSweptSolid`. The existing Body, Axis, placement, ports, and other representations are retained. The exporter does not replace or cut the Body.
+
+## Geometry contract
+
+| IFC field | Input |
+|---|---|
+| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open three-point `IfcPolyline` for the unfilleted polygonal attachment. All use occurrence-local 3D coordinates. |
+| `Radius` | Required finite outer radius greater than zero. |
+| `InnerRadius` | Optional finite radius greater than zero and less than the outer radius. An omitted or null value leaves a solid disk. |
+| `StartParam`, `EndParam` | Omit or set to null. The start and end of the bounded Directrix supply the sweep bounds. |
+
+Coordinates and radii use the **IFC project length unit**, not the Sculta input unit where the two differ. If the project uses millimetres, a radius of 8 means 8 mm. Supply all dimensions directly; the exporter does not derive radii, hollowing, paths, or flow data. It refuses to attach a linked decimal that would change value in the output.
+
+### Straight Directrix
+
+Supply an `IfcPolyline` with two distinct authored `IfcCartesianPoint` endpoints. The exporter keeps both endpoints and their order.
+
+### Circular Directrix
+
+1. Supply an `IfcCartesianPointList3D` with the authored coordinates.
+
+2. Reference it as `IfcIndexedPolyCurve.Points` and set `Segments` to one typed arc, for example `[{"as":"IfcArcIndex","value":[3,1,2]}]`.
+
+3. The three one-based indices select the start, an intermediate point on the arc, and the end, in that order. Use noncollinear points within the IFC representation context precision (1e-8 m, expressed in project units). For numerical stability, place the intermediate point near the middle of the arc, as described in the IFC specification.
+
+4. Specify a disk `Radius` smaller than the radius of the circle defined by those points. Omit `SelfIntersect`, use null, or set it to false. The exporter keeps the supplied indices, coordinates, and optional point tags; it does not construct an arc or change any geometry.
+
+### Unfilleted polygonal Directrix
+
+- Supply an authored [IfcSweptDiskSolidPolygonal](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolidPolygonal.htm)
+  with one `IfcPolyline` containing exactly three finite local 3D points.
+  They must define an open path with a bend at IFC context precision
+  (`1e-8 m`). Keep `FilletRadius` omitted or null for this attachment.
+- The exporter keeps all three coordinates, their order, and the original
+  polygonal IFC class. It does not construct an arc or fillet. Body, Axis,
+  pose and port data remain as authored.
+- Explicit fillets, longer polygonal paths and polygonal indexed curves
+  still use [schema-driven records](schema-records.md). The released IFC
+  standard supports supplied fillets under its own rules. In the exact
+  tested example, IfcOpenShell 0.9.0.post1 read the authored fillet and
+  passed EXPRESS validation, but did not display that Reference. The
+  unfilleted example displayed with the same reader. This is a result for
+  those fixtures, not a rule of IFC.
+
+Other multipart paths and explicit trims remain outside this attachment.
+The schema-driven IFC record path remains available.
+
+Sources: [IfcSweptDiskSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolid.htm), [IfcIndexedPolyCurve](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIndexedPolyCurve.htm), [IfcArcIndex](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArcIndex.htm), [IFC4X3_ADD2 representation type function](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm).

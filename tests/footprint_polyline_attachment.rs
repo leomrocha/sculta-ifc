@@ -1,0 +1,342 @@
+use sculta_core::Scene;
+use sculta_ifc::{export_scene_ifc_with_data, model_data::parse_model_data};
+use sculta_lang::{eval_script_typed, Dialect};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+const A: &str = "0000000000000000001101";
+const B: &str = "0000000000000000001102";
+const PROJECT: &str = "0000000000000000001103";
+
+fn model() -> Value {
+    json!({
+        "project":{"id":PROJECT},
+        "objects":[
+            {"select":{"kind":"part","name":"part_a"},"id":A,
+             "placement":{"origin":[10,20,3],"rotation_deg":90},
+             "bounding_box":{"ref":"bounds-box"},
+             "reference_polyline":{"ref":"line"},
+             "footprint_polyline":{"ref":"plan"}},
+            {"select":{"kind":"part","name":"part_b"},"id":B}
+        ],
+        "curve_representations":[
+            {"element_id":A,"identifier":"Axis","curves":[{"kind":"IfcPolyline","points":[[-1,0],[2,0]]}]},
+            {"element_id":B,"identifier":"FootPrint","curves":[{"kind":"IfcCircle","center":[2,1],"radius":1}]}
+        ],
+        "presentation_layers":[{"name":"Source bodies","product_ids":[A,B]}],
+        "ifc_records":[
+            {"entity":"IfcBoundingBox","key":"bounds-box","fields":{
+                "Corner":{"ref":"bounds-corner"},"XDim":2.5,"YDim":3.75,"ZDim":0.95
+            }},
+            {"entity":"IfcCartesianPoint","key":"bounds-corner","fields":{"Coordinates":[-0.125,-0.75,0.5]}},
+            {"entity":"IfcPolyline","key":"line","fields":{"Points":[{"ref":"bounds-corner"},{"ref":"line-end"}]}},
+            {"entity":"IfcCartesianPoint","key":"line-end","fields":{"Coordinates":[1.25,2.25,0.75]}},
+            {"entity":"IfcPolyline","key":"plan","fields":{"Points":[{"ref":"plane-a"},{"ref":"plane-c"},{"ref":"plane-b"}]}},
+            {"entity":"IfcCartesianPoint","key":"plane-b","fields":{"Coordinates":[-0.25,1.25]}},
+            {"entity":"IfcCartesianPoint","key":"plane-a","fields":{"Coordinates":[-2.125,8.5]}},
+            {"entity":"IfcCartesianPoint","key":"plane-c","fields":{"Coordinates":[1.125,2.75]}}
+        ]
+    })
+}
+
+fn source(unit: &str, data: &Value) -> String {
+    let source = serde_json::to_string_pretty(data).unwrap();
+    let content = source
+        .lines()
+        .map(|line| format!("# {line}\n"))
+        .collect::<String>();
+    format!(
+        "units(\"{unit}\")\npart_a = box(8,5,3) | move(10,20,3)\npart_b = box(2,2,2) | move(12,0,0)\n# sculta-ifc:begin v1\n{content}# sculta-ifc:end\n"
+    )
+}
+
+fn export(source: &str) -> Result<String, String> {
+    let mut scene = Scene::new();
+    eval_script_typed(&mut scene, Dialect::Pipe, source).map_err(|error| error.to_string())?;
+    let data = parse_model_data(source).map_err(|error| error.to_string())?;
+    String::from_utf8(
+        export_scene_ifc_with_data(&scene, &data, "footprint.ifc")
+            .map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn row_for_id<'a>(file: &'a str, id: &str) -> &'a str {
+    let part = format!("{id}=");
+    file.lines()
+        .find(|line| line.starts_with(&part))
+        .expect("STEP entity")
+}
+
+fn single_row<'a>(file: &'a str, token: &str) -> &'a str {
+    let mut rows = file.lines().filter(|line| line.contains(token));
+    let row = rows.next().expect("STEP record present");
+    assert!(rows.next().is_none(), "multiple rows for {token}");
+    row
+}
+
+fn id_for_row(row: &str) -> &str {
+    row.split_once('=').unwrap().0
+}
+
+fn pds_rows<'a>(file: &'a str, guid: &str) -> (&'a str, Vec<&'a str>) {
+    let product = single_row(file, &format!("=IFCBUILDINGELEMENTPROXY('{guid}',"));
+    let pds = product
+        .trim_end_matches(");")
+        .split(',')
+        .nth_back(2)
+        .unwrap();
+    let pds = row_for_id(file, pds);
+    let list = pds.split_once("($,$,(").unwrap().1.trim_end_matches("));");
+    (
+        pds,
+        list.split(',').map(|rep| row_for_id(file, rep)).collect(),
+    )
+}
+
+fn shape_items(row: &str) -> Vec<&str> {
+    row.rsplit_once(",(")
+        .unwrap()
+        .1
+        .trim_end_matches("));")
+        .split(',')
+        .collect()
+}
+
+fn plane_curve(file: &str, closed: bool) -> &str {
+    let a = id_for_row(single_row(file, "=IFCCARTESIANPOINT((-2.125,8.5))"));
+    let b = id_for_row(single_row(file, "=IFCCARTESIANPOINT((-0.25,1.25))"));
+    let c = id_for_row(single_row(file, "=IFCCARTESIANPOINT((1.125,2.75))"));
+    let ids = if closed {
+        format!("{a},{c},{b},{a}")
+    } else {
+        format!("{a},{c},{b}")
+    };
+    single_row(file, &format!("=IFCPOLYLINE(({ids}));"))
+}
+
+fn plan_context(file: &str) -> &str {
+    let model = single_row(file, "=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,");
+    let plan = single_row(file, "=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Plan',2,");
+    let project = single_row(file, "=IFCPROJECT(");
+    assert!(project.contains(&format!("({},{}),", id_for_row(model), id_for_row(plan))));
+    let footprint = single_row(
+        file,
+        "=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('FootPrint','Plan',",
+    );
+    assert!(footprint.ends_with(&format!("*,*,*,*,{},$,.PLAN_VIEW.,$);", id_for_row(plan))));
+    id_for_row(footprint)
+}
+
+fn remove_attachment(model: &mut Value) {
+    model["objects"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("footprint_polyline");
+}
+
+#[test]
+fn attaches_open_or_closed_exact_2d_items_without_second_unit_conversion() {
+    for unit in ["m", "mm", "ft"] {
+        for closed in [false, true] {
+            let mut input = model();
+            if closed {
+                input["ifc_records"][4]["fields"]["Points"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"ref":"plane-a"}));
+            }
+            let file = export(&source(unit, &input)).unwrap();
+            let ctx = plan_context(&file);
+            let (pds, a) = pds_rows(&file, A);
+            let (_, b) = pds_rows(&file, B);
+            assert_eq!(a.len(), 5);
+            for (row, rep) in a.iter().zip([
+                ",'Body','Tessellation',(",
+                ",'Axis','Curve2D',(",
+                ",'Box','BoundingBox',(",
+                ",'Reference','Curve3D',(",
+                ",'FootPrint','GeometricCurveSet',(",
+            ]) {
+                assert!(row.contains(rep), "expected {rep} in {row}");
+            }
+            let raw = plane_curve(&file, closed);
+            assert!(a[4].contains(&format!(
+                "({ctx},'FootPrint','GeometricCurveSet',({}));",
+                id_for_row(raw)
+            )));
+            assert_eq!(b.len(), 2);
+            assert!(b[1].contains(&format!("({ctx},'FootPrint','GeometricCurveSet',(")));
+            assert_eq!(file.matches("=IFCLOCALPLACEMENT(").count(), 2);
+            assert_eq!(file.matches("=IFCPRODUCTDEFINITIONSHAPE(").count(), 2);
+
+            remove_attachment(&mut input);
+            let old = export(&source(unit, &input)).unwrap();
+            let (old_pds, old_a) = pds_rows(&old, A);
+            assert_eq!(id_for_row(pds), id_for_row(old_pds));
+            assert_eq!(&a[..4], old_a.as_slice());
+            assert_eq!(pds_rows(&file, B), pds_rows(&old, B));
+            assert_eq!(raw, plane_curve(&old, closed)); // Same raw item can remain unattached.
+            assert_eq!(
+                single_row(&file, "=IFCPRESENTATIONLAYERASSIGNMENT("),
+                single_row(&old, "=IFCPRESENTATIONLAYERASSIGNMENT(")
+            );
+            let placements = |s: &str| {
+                s.lines()
+                    .filter(|l| {
+                        l.contains("=IFCLOCALPLACEMENT(") || l.contains("=IFCAXIS2PLACEMENT3D(")
+                    })
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(placements(&file), placements(&old));
+        }
+    }
+}
+
+#[test]
+fn merged_footprint_keeps_every_native_curve_group_and_first_slot() {
+    let mut input = model();
+    input["curve_representations"][1]["element_id"] = json!(A);
+    input["curve_representations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "element_id":A,"identifier":"FootPrint","curves":[
+                {"kind":"IfcPolyline","points":[[2,0],[2,3],[-1,3],[-1,0],[2,0]]},
+                {"kind":"IfcEllipse","center":[1,2],"semi_axis1":2,"semi_axis2":1}
+            ]
+        }));
+    let file = export(&source("m", &input)).unwrap();
+    let context = plan_context(&file);
+    let (definition, rows) = pds_rows(&file, A);
+    assert_eq!(rows.len(), 5);
+    assert_eq!(pds_rows(&file, B).1.len(), 1);
+    let foot = single_row(&file, ",'FootPrint','GeometricCurveSet',(");
+    assert_eq!(foot, rows[2]);
+    assert!(foot.contains(&format!("({context},'FootPrint'")));
+    let items = shape_items(foot);
+    assert_eq!(items.len(), 3);
+
+    remove_attachment(&mut input);
+    let before = export(&source("m", &input)).unwrap();
+    let (previous_definition, previous_rows) = pds_rows(&before, A);
+    assert_eq!(previous_rows.len(), 6);
+    assert_eq!(id_for_row(definition), id_for_row(previous_definition));
+    assert_eq!(&rows[..2], &previous_rows[..2]);
+    assert_eq!(&rows[3..], &previous_rows[4..]);
+    assert_eq!(id_for_row(foot), id_for_row(previous_rows[2]));
+    assert_eq!(shape_items(previous_rows[2]), &items[..1]);
+    assert_eq!(shape_items(previous_rows[3]), &items[1..2]);
+    for &id in &items[..2] {
+        assert!(row_for_id(&file, id).contains("=IFCGEOMETRICCURVESET("));
+        assert_eq!(row_for_id(&file, id), row_for_id(&before, id));
+    }
+    assert_eq!(items[2], id_for_row(plane_curve(&file, false)));
+}
+
+#[test]
+fn materializes_plan_only_for_non_null_native_or_raw_footprint() {
+    let mut input = model();
+    input
+        .as_object_mut()
+        .unwrap()
+        .remove("curve_representations");
+    let file = export(&source("m", &input)).unwrap();
+    assert!(pds_rows(&file, A)
+        .1
+        .last()
+        .unwrap()
+        .contains(&format!("({},'FootPrint',", plan_context(&file))));
+    assert_eq!(file.matches("=IFCGEOMETRICCURVESET(").count(), 0);
+    for null in [false, true] {
+        if null {
+            input["objects"][0]["footprint_polyline"] = Value::Null;
+        } else {
+            remove_attachment(&mut input);
+        }
+        let older = export(&source("m", &input)).unwrap();
+        assert!(!older.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Plan',"));
+        assert!(!older.contains(",'FootPrint','GeometricCurveSet',("));
+        assert!(older.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,"));
+        assert!(older.contains(",'Reference','Curve3D',("));
+        plane_curve(&older, false);
+    }
+}
+
+#[test]
+fn rejects_metadata_only_non_product_and_reference_only_owners() {
+    let basic = || {
+        let mut input = model();
+        let a = input["objects"][0].as_object_mut().unwrap();
+        a.remove("bounding_box");
+        a.remove("reference_polyline");
+        input
+            .as_object_mut()
+            .unwrap()
+            .remove("curve_representations");
+        input.as_object_mut().unwrap().remove("presentation_layers");
+        input
+    };
+    let mut group = basic();
+    group["objects"][0]["ifc_class"] = json!("IfcGroup");
+    let error = export(&source("m", &group)).expect_err("not an IFC Product");
+    assert!(
+        error.contains("footprint_polyline") && error.contains("IFC Product"),
+        "{error}"
+    );
+
+    let mut metadata = basic();
+    metadata["objects"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("select");
+    metadata["objects"][0]["ifc_class"] = json!("IfcBuildingElementProxy");
+    let error = export(&source("m", &metadata)).expect_err("no evaluated occurrence");
+    assert!(error.contains("footprint_polyline"), "{error}");
+
+    let mut opening = basic();
+    opening["objects"][0]["ifc_class"] = json!("IfcOpeningElement");
+    opening["openings"] = json!([{"id":A,"host_id":B,"mode":"REFERENCE"}]);
+    let error = export(&source("m", &opening)).expect_err("no existing Body");
+    assert!(
+        error.contains("footprint_polyline") && error.contains("existing Body"),
+        "{error}"
+    );
+}
+
+#[test]
+fn invalid_mixed_dimension_raw_polyline_produces_no_output_even_with_native_footprint() {
+    let file = std::env::temp_dir().join(format!(
+        "sculta-footprint-invalid-{}-{}.ifc",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos(),
+    ));
+    let mut input = model();
+    input["curve_representations"][1]["element_id"] = json!(A);
+    input["ifc_records"][7]["fields"]["Coordinates"] = json!([1.125, 2.75, -1.0]);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_sculta-ifc"))
+        .args(["export", "--script", "-", "--out"])
+        .arg(&file)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run standalone export");
+    cmd.stdin
+        .take()
+        .unwrap()
+        .write_all(source("m", &input).as_bytes())
+        .unwrap();
+    let out = cmd.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains("footprint_polyline.Points[1].Coordinates") && error.contains("exactly two"),
+        "{error}"
+    );
+    assert!(!file.exists());
+}

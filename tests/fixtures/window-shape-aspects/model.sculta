@@ -1,0 +1,303 @@
+# Synthetic material roles; no thermal, regulatory or physical design claim.
+units("m")
+wall=box(2,.25,2,z0=0)|move(-3,-.25,0)
+window=box(1.25,.125,1,z0=0)|move(2.125,.5,1)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0D00000000000000000101",
+#     "name": "Synthetic window constituent shape roles"
+#   },
+#   "objects": [
+#     {
+#       "id": "0D00000000000000000102",
+#       "ifc_class": "IfcBuilding",
+#       "name": "Context building"
+#     },
+#     {
+#       "id": "0D00000000000000000103",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground"
+#     },
+#     {
+#       "id": "0D00000000000000000104",
+#       "ifc_class": "IfcWall",
+#       "name": "Existing context wall",
+#       "select": {
+#         "kind": "part",
+#         "name": "wall"
+#       }
+#     },
+#     {
+#       "id": "0D00000000000000000105",
+#       "ifc_class": "IfcWindow",
+#       "predefined_type": "WINDOW",
+#       "name": "Synthetic material-role window",
+#       "overall_width": 1.25,
+#       "overall_height": 1.0,
+#       "select": {
+#         "kind": "part",
+#         "name": "window"
+#       },
+#       "placement": {
+#         "origin": [
+#           2,
+#           0.5,
+#           1
+#         ]
+#       },
+#       "shape_aspects": [
+#         {
+#           "ref": "glass-a-aspect"
+#         },
+#         {
+#           "ref": "frame-a-aspect"
+#         }
+#       ]
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0D00000000000000000115",
+#       "kind": "aggregates",
+#       "relating_id": "0D00000000000000000101",
+#       "related_ids": [
+#         "0D00000000000000000102"
+#       ]
+#     },
+#     {
+#       "id": "0D00000000000000000116",
+#       "kind": "aggregates",
+#       "relating_id": "0D00000000000000000102",
+#       "related_ids": [
+#         "0D00000000000000000103"
+#       ]
+#     },
+#     {
+#       "id": "0D00000000000000000117",
+#       "kind": "contains",
+#       "relating_id": "0D00000000000000000103",
+#       "related_ids": [
+#         "0D00000000000000000104",
+#         "0D00000000000000000105"
+#       ]
+#     }
+#   ],
+#   "materials": [
+#     {
+#       "key": "glass-a",
+#       "name": "Authored glass"
+#     },
+#     {
+#       "key": "frame-a",
+#       "name": "Authored frame material"
+#     }
+#   ],
+#   "material_constituent_sets": [
+#     {
+#       "name": "Authored window constituent roles",
+#       "object_ids": [
+#         "0D00000000000000000105"
+#       ],
+#       "relationship_id": "0D00000000000000000120",
+#       "constituents": [
+#         {
+#           "material_key": "glass-a",
+#           "name": "Glazing"
+#         },
+#         {
+#           "material_key": "frame-a",
+#           "name": "Frame"
+#         }
+#       ]
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0,
+#           0
+#         ]
+#       },
+#       "key": "origin"
+#     },
+#     {
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0.625,
+#           0,
+#           0
+#         ]
+#       },
+#       "key": "frame-origin"
+#     },
+#     {
+#       "entity": "IfcAxis2Placement3D",
+#       "fields": {
+#         "Location": {
+#           "ref": "origin"
+#         }
+#       },
+#       "key": "axis"
+#     },
+#     {
+#       "entity": "IfcAxis2Placement3D",
+#       "fields": {
+#         "Location": {
+#           "ref": "frame-origin"
+#         }
+#       },
+#       "key": "frame-axis"
+#     },
+#     {
+#       "entity": "IfcGeometricRepresentationContext",
+#       "fields": {
+#         "ContextType": "Model",
+#         "CoordinateSpaceDimension": 3,
+#         "Precision": 1e-08,
+#         "WorldCoordinateSystem": {
+#           "ref": "axis"
+#         }
+#       },
+#       "key": "context"
+#     },
+#     {
+#       "entity": "IfcGeometricRepresentationSubContext",
+#       "fields": {
+#         "ContextIdentifier": "Body",
+#         "ContextType": "Model",
+#         "ParentContext": {
+#           "ref": "context"
+#         },
+#         "TargetView": "MODEL_VIEW"
+#       },
+#       "key": "body-context"
+#     },
+#     {
+#       "entity": "IfcDirection",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       },
+#       "key": "z"
+#     },
+#     {
+#       "entity": "IfcRectangleProfileDef",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "XDim": 1.0,
+#         "YDim": 0.125
+#       },
+#       "key": "glass-a-profile"
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "glass-a-profile"
+#         },
+#         "Position": {
+#           "ref": "axis"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "z"
+#         },
+#         "Depth": 1.0
+#       },
+#       "key": "glass-a-solid"
+#     },
+#     {
+#       "entity": "IfcShapeRepresentation",
+#       "fields": {
+#         "ContextOfItems": {
+#           "ref": "body-context"
+#         },
+#         "RepresentationIdentifier": "Body",
+#         "RepresentationType": "SweptSolid",
+#         "Items": [
+#           {
+#             "ref": "glass-a-solid"
+#           }
+#         ]
+#       },
+#       "key": "glass-a-rep"
+#     },
+#     {
+#       "entity": "IfcRectangleProfileDef",
+#       "fields": {
+#         "ProfileType": "AREA",
+#         "XDim": 0.25,
+#         "YDim": 0.125
+#       },
+#       "key": "frame-a-profile"
+#     },
+#     {
+#       "entity": "IfcExtrudedAreaSolid",
+#       "fields": {
+#         "SweptArea": {
+#           "ref": "frame-a-profile"
+#         },
+#         "Position": {
+#           "ref": "frame-axis"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "z"
+#         },
+#         "Depth": 1.0
+#       },
+#       "key": "frame-a-solid"
+#     },
+#     {
+#       "entity": "IfcShapeRepresentation",
+#       "fields": {
+#         "ContextOfItems": {
+#           "ref": "body-context"
+#         },
+#         "RepresentationIdentifier": "Body",
+#         "RepresentationType": "SweptSolid",
+#         "Items": [
+#           {
+#             "ref": "frame-a-solid"
+#           }
+#         ]
+#       },
+#       "key": "frame-a-rep"
+#     },
+#     {
+#       "entity": "IfcShapeAspect",
+#       "fields": {
+#         "Name": "Glazing",
+#         "Description": "Authored window component",
+#         "ProductDefinitional": true,
+#         "ShapeRepresentations": [
+#           {
+#             "ref": "glass-a-rep"
+#           }
+#         ]
+#       },
+#       "key": "glass-a-aspect"
+#     },
+#     {
+#       "entity": "IfcShapeAspect",
+#       "fields": {
+#         "Name": "Frame",
+#         "Description": "Authored window component",
+#         "ProductDefinitional": "UNKNOWN",
+#         "ShapeRepresentations": [
+#           {
+#             "ref": "frame-a-rep"
+#           }
+#         ]
+#       },
+#       "key": "frame-a-aspect"
+#     }
+#   ]
+# }
+# sculta-ifc:end

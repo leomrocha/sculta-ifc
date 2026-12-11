@@ -1,0 +1,206 @@
+{
+  "properties": {
+    "curve_representations": {
+      "description": "Optional IFC4X3_ADD2 Axis, FootPrint and Reference curves attached to authored occurrence GlobalIds. Only the supplied shapes are added; evaluated bodies are preserved. Coordinates and lengths use the Sculta scene unit and the occurrence IFC local frame.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/wideCurveRepresentation"}
+    }
+  },
+  "$defs": {
+    "wideCurvePoint2D": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "wideCurvePoint3D": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "wideCurvePoints2D": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/wideCurvePoint2D"}},
+    "wideCurvePoints3D": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/wideCurvePoint3D"}},
+    "wideCurvePathPoints": {
+      "description": "Points share one dimension and use the occurrence's coordinate frame.",
+      "oneOf": [{"$ref": "#/$defs/wideCurvePoints2D"}, {"$ref": "#/$defs/wideCurvePoints3D"}]
+    },
+    "wideCurvePositiveLength": {"type": "number", "exclusiveMinimum": 0},
+    "wideCurveOneBasedPointIndex": {"type": "integer", "minimum": 1},
+    "wideCurveLineIndex": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcLineIndex"},
+        "indices": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/wideCurveOneBasedPointIndex"}}
+      },
+      "required": ["kind", "indices"]
+    },
+    "wideCurveArcIndex": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcArcIndex"},
+        "indices": {
+          "description": "Start point, point on arc, end point. Three coordinates must be non-collinear at IFC context precision.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/wideCurveOneBasedPointIndex"}
+        }
+      },
+      "required": ["kind", "indices"]
+    },
+    "wideCurvePolyline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcPolyline"},
+        "points": {"$ref": "#/$defs/wideCurvePathPoints"}
+      },
+      "required": ["kind", "points"]
+    },
+    "wideCurveIndexedPolyCurve": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcIndexedPolyCurve"},
+        "points": {"$ref": "#/$defs/wideCurvePathPoints"},
+        "segments": {
+          "description": "Optional consecutive line/arc segments. An omitted or null list uses the source point order.",
+          "anyOf": [
+            {"type": "array", "minItems": 1, "items": {"oneOf": [{"$ref": "#/$defs/wideCurveLineIndex"}, {"$ref": "#/$defs/wideCurveArcIndex"}]}},
+            {"type": "null"}
+          ]
+        },
+        "self_intersect": {"type": ["boolean", "null"], "description": "Authored IfcIndexedPolyCurve.SelfIntersect; omitted or null is unspecified."}
+      },
+      "required": ["kind", "points"]
+    },
+    "wideCurveConicFrame": {
+      "oneOf": [
+        {
+          "properties": {
+            "center": {"$ref": "#/$defs/wideCurvePoint2D"},
+            "axis": {"type": "null"},
+            "ref_direction": {"anyOf": [{"$ref": "#/$defs/wideCurvePoint2D"}, {"type": "null"}]}
+          },
+          "required": ["center"]
+        },
+        {
+          "properties": {"center": {"$ref": "#/$defs/wideCurvePoint3D"}},
+          "required": ["center"],
+          "oneOf": [
+            {"properties": {"axis": {"type": "null"}, "ref_direction": {"type": "null"}}},
+            {
+              "properties": {"axis": {"$ref": "#/$defs/wideCurvePoint3D"}, "ref_direction": {"$ref": "#/$defs/wideCurvePoint3D"}},
+              "required": ["axis", "ref_direction"]
+            }
+          ]
+        }
+      ]
+    },
+    "wideCurveCircle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcCircle"},
+        "center": {},
+        "radius": {"$ref": "#/$defs/wideCurvePositiveLength"},
+        "axis": {"description": "Optional conic plane normal in 3D; unitless direction ratios."},
+        "ref_direction": {"description": "Optional local x direction; unitless direction ratios."}
+      },
+      "required": ["kind", "center", "radius"],
+      "allOf": [{"$ref": "#/$defs/wideCurveConicFrame"}]
+    },
+    "wideCurveEllipse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcEllipse"},
+        "center": {},
+        "semi_axis1": {"$ref": "#/$defs/wideCurvePositiveLength"},
+        "semi_axis2": {"$ref": "#/$defs/wideCurvePositiveLength"},
+        "axis": {"description": "Optional conic plane normal in 3D; unitless direction ratios."},
+        "ref_direction": {"description": "Optional first semi-axis direction; unitless direction ratios."}
+      },
+      "required": ["kind", "center", "semi_axis1", "semi_axis2"],
+      "allOf": [{"$ref": "#/$defs/wideCurveConicFrame"}]
+    },
+    "wideCurveTrimParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcParameterValue"},
+        "value": {"type": "number"},
+        "angle_unit": {"enum": ["radian", "degree"]}
+      },
+      "required": ["kind", "value", "angle_unit"],
+      "description": "Angular parameter of the authored conic basis, with explicit input unit."
+    },
+    "wideCurveTrimPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcCartesianPoint"},
+        "coordinates": {"oneOf": [{"$ref": "#/$defs/wideCurvePoint2D"}, {"$ref": "#/$defs/wideCurvePoint3D"}]}
+      },
+      "required": ["kind", "coordinates"],
+      "description": "Trim point on the conic, in the occurrence IFC local frame and declared scene length unit."
+    },
+    "wideCurveTrimSelection": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {"oneOf": [{"$ref": "#/$defs/wideCurveTrimParameter"}, {"$ref": "#/$defs/wideCurveTrimPoint"}]},
+      "allOf": [{"contains": {"properties": {"kind": {"const": "IfcParameterValue"}}, "required": ["kind"]}, "minContains": 0, "maxContains": 1}, {"contains": {"properties": {"kind": {"const": "IfcCartesianPoint"}}, "required": ["kind"]}, "minContains": 0, "maxContains": 1}],
+      "description": "One or two IFC trim alternatives. Supply one of each kind when giving both."
+    },
+    "wideCurveTrimmedFrame2D": {
+      "properties": {
+        "basis": {"properties": {"center": {"$ref": "#/$defs/wideCurvePoint2D"}}},
+        "trim1": {"items": {"properties": {"coordinates": {"$ref": "#/$defs/wideCurvePoint2D"}}}},
+        "trim2": {"items": {"properties": {"coordinates": {"$ref": "#/$defs/wideCurvePoint2D"}}}}
+      }
+    },
+    "wideCurveTrimmedFrame3D": {
+      "properties": {
+        "basis": {"properties": {"center": {"$ref": "#/$defs/wideCurvePoint3D"}}},
+        "trim1": {"items": {"properties": {"coordinates": {"$ref": "#/$defs/wideCurvePoint3D"}}}},
+        "trim2": {"items": {"properties": {"coordinates": {"$ref": "#/$defs/wideCurvePoint3D"}}}}
+      }
+    },
+    "wideCurveTrimmedCurve": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "IfcTrimmedCurve"},
+        "basis": {"oneOf": [{"$ref": "#/$defs/wideCurveCircle"}, {"$ref": "#/$defs/wideCurveEllipse"}]},
+        "trim1": {"$ref": "#/$defs/wideCurveTrimSelection"},
+        "trim2": {"$ref": "#/$defs/wideCurveTrimSelection"},
+        "sense_agreement": {"type": "boolean"},
+        "master_representation": {"enum": ["CARTESIAN", "PARAMETER", "UNSPECIFIED"]}
+      },
+      "required": ["kind", "basis", "trim1", "trim2", "sense_agreement", "master_representation"],
+      "oneOf": [{"$ref": "#/$defs/wideCurveTrimmedFrame2D"}, {"$ref": "#/$defs/wideCurveTrimmedFrame3D"}]
+    },
+    "wideCurveItem": {
+      "oneOf": [{"$ref": "#/$defs/wideCurvePolyline"}, {"$ref": "#/$defs/wideCurveIndexedPolyCurve"}, {"$ref": "#/$defs/wideCurveCircle"}, {"$ref": "#/$defs/wideCurveEllipse"}, {"$ref": "#/$defs/wideCurveTrimmedCurve"}]
+    },
+    "wideCurveItem2D": {
+      "properties": {
+        "points": {"$ref": "#/$defs/wideCurvePoints2D"},
+        "center": {"$ref": "#/$defs/wideCurvePoint2D"},
+        "basis": {"properties": {"center": {"$ref": "#/$defs/wideCurvePoint2D"}}}
+      }
+    },
+    "wideCurveItem3D": {
+      "properties": {
+        "points": {"$ref": "#/$defs/wideCurvePoints3D"},
+        "center": {"$ref": "#/$defs/wideCurvePoint3D"},
+        "basis": {"properties": {"center": {"$ref": "#/$defs/wideCurvePoint3D"}}}
+      }
+    },
+    "wideCurveRepresentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {"type": "string", "minLength": 22, "maxLength": 22, "pattern": "^[0-3][0-9A-Za-z_$]{21}$"},
+        "identifier": {"enum": ["Axis", "FootPrint", "Reference"]},
+        "curves": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/wideCurveItem"}}
+      },
+      "required": ["element_id", "identifier", "curves"],
+      "allOf": [{"if": {"properties": {"identifier": {"const": "Axis"}}}, "then": {"oneOf": [{"properties": {"curves": {"items": {"$ref": "#/$defs/wideCurveItem2D", "properties": {"kind": {"enum": ["IfcPolyline", "IfcIndexedPolyCurve", "IfcTrimmedCurve"]}}}}}}, {"properties": {"curves": {"items": {"$ref": "#/$defs/wideCurveItem3D", "properties": {"kind": {"enum": ["IfcPolyline", "IfcIndexedPolyCurve", "IfcTrimmedCurve"]}}}}}}]}}, {"if": {"properties": {"identifier": {"const": "FootPrint"}}}, "then": {"properties": {"curves": {"items": {"$ref": "#/$defs/wideCurveItem2D"}}}}}, {"if": {"properties": {"identifier": {"const": "Reference"}}}, "then": {"properties": {"curves": {"items": {"$ref": "#/$defs/wideCurveItem3D"}}}}}]
+    }
+  }
+}

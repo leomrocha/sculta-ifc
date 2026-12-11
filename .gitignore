@@ -1,0 +1,7 @@
+/reports/
+/checkpoints/
+/verification/
+/target/
+/.venv/
+__pycache__/
+*.pyc

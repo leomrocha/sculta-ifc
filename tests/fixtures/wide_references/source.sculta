@@ -1,0 +1,61 @@
+units("m")
+wall = box(3, 0.2, 2.5)
+air = box(1, 1, 1) | move(4, 0, 0)
+# sculta-ifc:begin v1
+# {
+#   "project": {"id":"0000000000000000000010","name":"Provenance test"},
+#   "objects": [
+#     {"select":{"kind":"part","name":"wall"},"id":"0000000000000000000011","ifc_class":"IfcWall"}
+#   ],
+#   "types": [
+#     {"id":"0000000000000000000012","ifc_class":"IfcWallType","name":"Test wall type","occurrence_ids":["0000000000000000000011"]}
+#   ],
+#   "references": [
+#     {
+#       "kind":"document",
+#       "information":{
+#         "identification":"DOC-A/45","name":"Owner's hérité plan",
+#         "description":"Unmodified source description.","location":"https://example.invalid/plan%20A.pdf",
+#         "purpose":"Record wall placement","intended_use":"For comparison","scope":"Wall only","revision":"R-2",
+#         "creation_time":"2024-02-29T11:12:13.125+01:00","last_revision_time":"2024-03-01T10:11:12Z",
+#         "electronic_format":"application/pdf","valid_from":"2024-02-29Z","valid_until":"2030-12-31",
+#         "confidentiality":"RESTRICTED","status":"FINALDRAFT"
+#       },
+#       "association":{
+#         "id":"0000000000000000000020","name":"Approved provenance","description":"Author supplied",
+#         "related_ids":["0000000000000000000010","0000000000000000000012"]
+#       },
+#       "references":[
+#         {
+#           "identification":"p-03","location":"unmounted/vol-a.pdf#page=3","description":"Drawing",
+#           "association":{"related_ids":["0000000000000000000011"]}
+#         },
+#         {"location":"unmounted/annex.pdf"}
+#       ]
+#     },
+#     {
+#       "kind":"document",
+#       "references":[{"name":"Standalone note","association":{"related_ids":["0000000000000000000011"]}}]
+#     },
+#     {
+#       "kind":"library",
+#       "information":{
+#         "name":"Test library β","version":"2024.2","version_date":"2024-05-06T13:14:15",
+#         "location":"../nonexistent/fittings","description":"Type catalog"
+#       },
+#       "association":{"id":"0000000000000000000021","related_ids":["0000000000000000000012"]},
+#       "references":[
+#         {
+#           "name":"Wall assembly","identification":"W-7","location":"https://example.invalid/lib#W-7",
+#           "description":"Structure record","language":"fr-CA",
+#           "association":{"related_ids":["0000000000000000000011","0000000000000000000012"]}
+#         }
+#       ]
+#     },
+#     {
+#       "kind":"library",
+#       "references":[{"identification":"external-enum-7","association":{"related_ids":["0000000000000000000011"]}}]
+#     }
+#   ]
+# }
+# sculta-ifc:end
