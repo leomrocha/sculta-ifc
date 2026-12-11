@@ -57,7 +57,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | Key | Purpose |
 |---|---|
 | `project`, `objects` | Optional project labels and occurrence semantics. Authored details such as Tag and PredefinedType are distinct from source display names and mesh tags. No required wall, site, building or storey. |
-| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`. A relationship targets authored GlobalIds. |
+| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`, and `assigns_products_to_task`. A relationship targets authored GlobalIds. |
 | `element_connections` | Authored [direct element connections](#direct-element-connections), for example a wall bearing on an authored slab surface or a point where an eave meets a roof panel. |
 | `path_connections` | Authored [IFC path connections](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPathElements.htm), for example wall corners and T-junctions. See the fields below. The geometry of the joined elements does not change. |
 | `realizing_element_connections` | Authored element connections realized by existing objects, for example two plates joined by specified bolts. Can include authored points or a planar interface. |
@@ -245,6 +245,11 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - `relating_priorities` and `related_priorities` are ordered lists of integers from 0 to 100. Omission writes an empty list. No layer priority is inferred.
 - Optional `connection_geometry` supplies `curve_on_relating_element` and, optionally, `curve_on_related_element`. Each is a 2D polyline in its element's local XY frame and scene length units. Neither curve is reconstructed from the wall mesh.
 - The connection does not trim, merge, or move a wall. Supply the actual wall geometry separately.
+
+### Existing task assignments
+
+- Use `relationships[].kind: "assigns_products_to_task"` to write one [IfcRelAssignsToProcess](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToProcess.htm). Set relating_id to an explicitly authored [IfcTask](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTask.htm) GlobalId in ifc_records. Set related_ids to the existing native IfcProduct occurrence GlobalIds on which the task operates.
+- Optional operation writes the authored IFC Name as an IfcLabel. Omission or null leaves Name unset. Different tasks may refer to the same product. This links task and product records; it does not create tasks, assign quantities, schedule work, change containment or move, remove or otherwise modify products. Raw IFC process links remain available and unchanged.
 
 ### Existing 2D annotation fill area
 

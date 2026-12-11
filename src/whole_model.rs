@@ -759,6 +759,7 @@ pub(crate) fn export(
         );
     }
     write_equipment_history_assignments(&mut out, &mut ids, meta, &records)?;
+    write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
     records.validate_native_type_bindings(
         &meta.types,
@@ -1259,7 +1260,12 @@ fn relations(
 ) -> Result<(), ExportError> {
     validate_native_zone_groups(meta, classes)?;
     for (index, r) in meta.relationships.iter().enumerate() {
-        if matches!(r.kind, RelationshipKind::AssignsHistoryToEquipment | RelationshipKind::GroupsByFactor) {
+        if matches!(
+            r.kind,
+            RelationshipKind::AssignsHistoryToEquipment
+                | RelationshipKind::AssignsProductsToTask
+                | RelationshipKind::GroupsByFactor
+        ) {
             continue;
         }
         if r.kind == RelationshipKind::PositionsProductsByGrid {
@@ -1324,7 +1330,9 @@ fn relations(
                 // Exact host and related classes were validated on authored
                 // objects before resolving their emitted STEP identities.
                 RelationshipKind::AdheresTo => class == "IfcSurfaceFeature",
-                RelationshipKind::AssignsHistoryToEquipment | RelationshipKind::GroupsByFactor => {
+                RelationshipKind::AssignsHistoryToEquipment
+                | RelationshipKind::AssignsProductsToTask
+                | RelationshipKind::GroupsByFactor => {
                     unreachable!("assignment resolves after raw record reservation")
                 }
             };
@@ -1374,7 +1382,9 @@ fn relations(
                     format_args!("{},$,$,$,{parent},{child_list}", Quoted(&guid)),
                 );
             }
-            RelationshipKind::AssignsHistoryToEquipment | RelationshipKind::GroupsByFactor => {
+            RelationshipKind::AssignsHistoryToEquipment
+            | RelationshipKind::AssignsProductsToTask
+            | RelationshipKind::GroupsByFactor => {
                 unreachable!("assignment resolves after raw record reservation")
             }
         }
@@ -1448,6 +1458,50 @@ fn write_factored_group_assignments(
                 Quoted(&guid),
                 whole::list(&members),
                 factor.step()
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// Link already-authored tasks and native products once their IFC handles
+/// are reserved. Neither the work task nor the product graph is constructed here.
+fn write_task_assignments(
+    out: &mut Writer,
+    ids: &mut Ids,
+    meta: &ModelData,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    for (i, row) in meta.relationships.iter().enumerate() {
+        if row.kind != RelationshipKind::AssignsProductsToTask {
+            continue;
+        }
+        let at = format!("relationships[{i}]");
+        let task = records.entity_reference(
+            &row.relating_id,
+            "IfcTask",
+            &format!("{at}.relating_id"),
+        )?;
+        let products = row
+            .related_ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                records.entity_reference(
+                    id,
+                    "IfcProduct",
+                    &format!("{at}.related_ids[{index}]"),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
+        out.entity(
+            "IFCRELASSIGNSTOPROCESS",
+            format_args!(
+                "{},$,{},$,{},$,{task},$",
+                Quoted(&guid),
+                whole::optional_text(row.operation.as_deref()),
+                whole::list(&products),
             ),
         );
     }

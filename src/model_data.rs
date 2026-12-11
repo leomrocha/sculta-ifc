@@ -322,6 +322,8 @@ pub enum RelationshipKind {
     AssignsHistoryToEquipment,
     #[serde(rename = "positions_products_by_grid")]
     PositionsProductsByGrid,
+    #[serde(rename = "assigns_products_to_task")]
+    AssignsProductsToTask,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -333,6 +335,8 @@ pub struct RelationshipData {
     pub related_ids: Vec<String>,
     #[serde(default, deserialize_with = "group_factor")]
     pub factor: Option<GroupFactor>,
+    /// Optional authored IfcRelAssignsToProcess.Name for a task assignment.
+    pub operation: Option<String>,
 }
 
 /// A JSON number serialized as an exact IFC REAL without a binary float.
@@ -2722,6 +2726,17 @@ impl ModelData {
             .filter(|record| record.entity == "IfcPerformanceHistory")
             .filter_map(AuthoredRecord::authored_global_id)
             .collect::<BTreeSet<_>>();
+        let authored_tasks = self
+            .relationships
+            .iter()
+            .any(|r| r.kind == RelationshipKind::AssignsProductsToTask)
+            .then(|| {
+                self.ifc_records
+                    .iter()
+                    .filter(|record| record.entity == "IfcTask")
+                    .filter_map(AuthoredRecord::authored_global_id)
+                    .collect::<BTreeSet<_>>()
+            });
         let factored_endpoints = self
             .relationships
             .iter()
@@ -2746,6 +2761,24 @@ impl ModelData {
                 }
                 endpoints
             };
+            if relation.kind == RelationshipKind::AssignsProductsToTask {
+                if !authored_tasks
+                    .as_ref()
+                    .is_some_and(|tasks| tasks.contains(relation.relating_id.as_str()))
+                {
+                    return err(format!(
+                        "{at}.relating_id requires an authored IfcTask GlobalId; got '{}'",
+                        relation.relating_id
+                    ));
+                }
+                opt_ifc_label_literal(relation.operation.as_deref(), || {
+                    format!("{at}.operation")
+                })?;
+            } else if relation.operation.is_some() {
+                return err(format!(
+                    "{at}.operation: only assigns_products_to_task accepts an authored operation"
+                ));
+            }
             if relation.kind == RelationshipKind::AssignsHistoryToEquipment {
                 if !authored_histories.contains(relation.relating_id.as_str()) {
                     return err(format!(
@@ -2753,10 +2786,11 @@ impl ModelData {
                         relation.relating_id
                     ));
                 }
-            } else if relation.kind != RelationshipKind::AssignsToProduct
-                || !self.types.iter().any(|entry| {
-                    !entry.id.is_empty() && entry.id == relation.relating_id
-                })
+            } else if relation.kind != RelationshipKind::AssignsProductsToTask
+                && (relation.kind != RelationshipKind::AssignsToProduct
+                    || !self.types.iter().any(|entry| {
+                        !entry.id.is_empty() && entry.id == relation.relating_id
+                    }))
             {
                 check_reference(
                     endpoints,
