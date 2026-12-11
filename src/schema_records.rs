@@ -1974,7 +1974,11 @@ impl<'data> PreparedRecords<'data, '_> {
         let start_classes: &[&str] = if tapered {
             &["IfcRectangleProfileDef"]
         } else if fixed_reference {
-            &["IfcRectangleProfileDef", "IfcRectangleHollowProfileDef"]
+            &[
+                "IfcRectangleProfileDef",
+                "IfcRectangleHollowProfileDef",
+                "IfcCircleHollowProfileDef",
+            ]
         } else if revolved {
             &["IfcRectangleProfileDef", "IfcCircleHollowProfileDef"]
         } else {

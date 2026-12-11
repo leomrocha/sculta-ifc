@@ -302,7 +302,10 @@ fn hollow_profile_checks_the_same_fixed_arc_contract_and_does_not_widen_taper() 
     let error = export(&source(&planar)).unwrap_err();
     assert!(error.contains("perpendicular coordinate plane"), "{error}");
     let mut wrong_profile = hollow_metadata();
-    wrong_profile["ifc_records"][1]["entity"] = json!("IfcCircleHollowProfileDef");
+    wrong_profile["ifc_records"][1] = json!({
+        "entity":"IfcCircleProfileDef", "key":"section",
+        "fields":{"ProfileType":"AREA","Position":{"ref":"profile-frame"},"Radius":8.25}
+    });
     let error = export(&source(&wrong_profile)).unwrap_err();
     assert!(
         error.contains("SweptArea") && error.contains("expected authored IfcRectangleProfileDef"),
@@ -360,5 +363,215 @@ fn hollow_fixed_reference_reuses_scoped_exact_profile_decimal_handling() {
             error.contains(field) && error.contains("authored decimal"),
             "{error}"
         );
+    }
+}
+
+fn circular_metadata() -> Value {
+    let mut m = metadata();
+    m["ifc_records"][1] = json!({
+        "entity":"IfcCircleHollowProfileDef", "key":"section",
+        "fields":{
+            "ProfileType":"AREA", "ProfileName":"Authored hollow circle",
+            "Position":{"ref":"profile-frame"}, "Radius":8.25, "WallThickness":1.125
+        }
+    });
+    m
+}
+
+fn step_fields<'a>(wire: &'a str, marker: &str) -> (&'a str, Vec<&'a str>) {
+    let mut lines = wire.lines().filter_map(|line| line.split_once(marker));
+    let (id, fields) = lines.next().unwrap_or_else(|| panic!("missing {marker}"));
+    assert!(lines.next().is_none(), "duplicated {marker}");
+    (id, fields.trim_end_matches(");").split(',').collect())
+}
+
+fn circle_profile(wire: &str) -> (&str, Vec<&str>) {
+    step_fields(wire, "=IFCCIRCLEHOLLOWPROFILEDEF(")
+}
+
+fn fixed_solid(wire: &str) -> (&str, Vec<&str>) {
+    step_fields(wire, "=IFCFIXEDREFERENCESWEPTAREASOLID(")
+}
+
+fn with_circular_dimension(input: &str, field: &str, before: &str, after: &str) -> String {
+    let from = format!("\"{field}\":{before}");
+    assert_eq!(input.matches(&from).count(), 1, "{from}");
+    input.replacen(&from, &format!("\"{field}\":{after}"), 1)
+}
+
+#[test]
+fn circular_fixed_attachment_keeps_exact_profile_solid_frames_and_directrix() {
+    let file = export(&source(&circular_metadata())).unwrap();
+    let (ring, fields) = circle_profile(&file);
+    assert_eq!(&fields[..2], [".AREA.", "'Authored hollow circle'"]);
+    assert_eq!(&fields[3..], ["8.25", "1.125"]);
+    let p2 = step_fields(&file, "=IFCCARTESIANPOINT((1.25,-2.0));").0;
+    let x2 = step_fields(&file, "=IFCDIRECTION((0.0,1.0));").0;
+    let profile_frame = step_fields(&file, &format!("=IFCAXIS2PLACEMENT2D({p2},{x2});")).0;
+    assert_eq!(fields[2], profile_frame);
+
+    let (solid, args) = fixed_solid(&file);
+    let p3 = step_fields(&file, "=IFCCARTESIANPOINT((2.0,-3.0,4.0));").0;
+    let z3 = step_fields(&file, "=IFCDIRECTION((0.0,0.0,4.0));").0;
+    let x3 = step_fields(&file, "=IFCDIRECTION((7.0,0.0,0.0));").0;
+    let solid_frame = step_fields(&file, &format!("=IFCAXIS2PLACEMENT3D({p3},{z3},{x3});")).0;
+    let normal = step_fields(&file, "=IFCDIRECTION((0.0,0.0,2.0));").0;
+    assert_eq!(&args[..2], [ring, solid_frame]);
+    assert_eq!(&args[3..], ["$", "$", normal]);
+    assert!(file.lines().any(|line| {
+        line.starts_with(&format!("{}=IFCINDEXEDPOLYCURVE(", args[2]))
+            && line.contains("IFCARCINDEX((3,1,2))")
+    }));
+    assert!(file.contains("'middle','end','start','unused'"));
+    assert_eq!(file.matches("'Body','Tessellation'").count(), 1);
+    assert_eq!(file.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(file.matches(&format!(",'Reference','AdvancedSweptSolid',({solid}));")).count(), 1);
+    assert!(!file.contains(".PLANEANGLEUNIT."));
+}
+
+#[test]
+fn circular_fixed_keeps_absence_and_null_distinct_from_an_attachment() {
+    for use_null in [false, true] {
+        let mut m = circular_metadata();
+        for index in [0, 1] {
+            let frame = m["ifc_records"][index]["fields"].as_object_mut().unwrap();
+            if use_null {
+                frame.insert("Position".into(), Value::Null);
+            } else {
+                frame.remove("Position");
+            }
+        }
+        let file = export(&source(&m)).unwrap();
+        assert_eq!(circle_profile(&file).1[2], "$");
+        assert_eq!(fixed_solid(&file).1[1], "$");
+        assert!(file.contains("'Reference','AdvancedSweptSolid'"));
+
+        if use_null {
+            m["objects"][0]["reference_swept_solid"] = Value::Null;
+        } else {
+            m["objects"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("reference_swept_solid");
+        }
+        let raw = export(&source(&m)).unwrap();
+        assert_eq!(circle_profile(&raw).1[2], "$");
+        assert_eq!(fixed_solid(&raw).1[1], "$");
+        assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+        assert!(!raw.contains(".PLANEANGLEUNIT."));
+    }
+}
+
+#[test]
+fn circular_fixed_checks_written_positive_dimensions_and_strict_wr1() {
+    let fixture = source(&circular_metadata());
+    let below = with_circular_dimension(&fixture, "WallThickness", "1.125", "8.249999999999998");
+    let file = export(&below).unwrap();
+    assert_eq!(&circle_profile(&file).1[3..], ["8.25", "8.249999999999998"]);
+    for wall in ["8.25", "8.250000000000002"] {
+        let input = with_circular_dimension(&fixture, "WallThickness", "1.125", wall);
+        let error = export(&input).unwrap_err();
+        assert!(error.contains("IfcCircleHollowProfileDef.WR1"), "{wall}: {error}");
+    }
+    for (field, before, invalid) in [("WallThickness", "1.125", "0"),
+                                     ("WallThickness", "1.125", "-0.5"),
+                                     ("Radius", "8.25", "0")] {
+        let error = export(&with_circular_dimension(&fixture, field, before, invalid)).unwrap_err();
+        assert!(error.contains(field) && error.contains("IfcPositiveLengthMeasure"), "{error}");
+    }
+    let mut profile = circular_metadata();
+    profile["ifc_records"][1]["fields"]["ProfileType"] = json!("CURVE");
+    let error = export(&source(&profile)).unwrap_err();
+    assert!(error.contains("IfcSweptAreaSolid.SweptAreaType"), "{error}");
+
+    // WR1 is part of the selected native attachment, not a new raw policy.
+    profile = circular_metadata();
+    profile["objects"][0]["reference_swept_solid"] = Value::Null;
+    profile["ifc_records"][1]["fields"]["WallThickness"] = json!(8.25);
+    let raw = export(&source(&profile)).unwrap();
+    assert_eq!(&circle_profile(&raw).1[3..], ["8.25", "8.25"]);
+    assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
+fn circular_fixed_checks_exact_recovery_and_both_profile_and_solid_source_frames() {
+    let fixture = source(&circular_metadata());
+    // Pure numeric transport controls: these dimensions do not assert a rendered bend.
+    let r = with_circular_dimension(&fixture, "Radius", "8.25", "9007199254740993e0");
+    assert_eq!(circle_profile(&export(&r).unwrap()).1[3], "9007199254740993.0");
+    let wall = with_circular_dimension(
+        &fixture, "WallThickness", "1.125", "239999999999999960000000000000e-30",
+    );
+    assert_eq!(circle_profile(&export(&wall).unwrap()).1[4], "0.23999999999999996");
+
+    for (before, changed, field) in [
+        ("\"Radius\":8.25", "\"Radius\":8.25000000000000000001", ".Radius"),
+        ("\"WallThickness\":1.125", "\"WallThickness\":1e-400", ".WallThickness"),
+        ("\"WallThickness\":1.125", "\"WallThickness\":8.2499999999999999999", ".WallThickness"),
+        ("[1.25,-2.0]", "[1.25,-2.00000000000000000001]", ".Coordinates[1]"),
+        ("[0,1]", "[0,1.00000000000000000001]", ".DirectionRatios[1]"),
+        ("[2,-3,4]", "[2,-3,4.00000000000000000001]", ".Coordinates[2]"),
+        ("[7,0,0]", "[7.00000000000000000001,0,0]", ".DirectionRatios[0]"),
+    ] {
+        assert_eq!(fixture.matches(before).count(), 1, "{before}");
+        let error = export(&fixture.replacen(before, changed, 1)).unwrap_err();
+        assert!(error.contains(field) && error.contains("authored decimal"), "{error}");
+    }
+}
+
+#[test]
+fn circular_fixed_keeps_authored_system_members_ports_and_type_binding() {
+    let mut m = circular_metadata();
+    let downstream = "1q00000000000000000002";
+    let first = "1q00000000000000000011";
+    let second = "1q00000000000000000012";
+    let owners = m["objects"].as_array_mut().unwrap();
+    owners[0]["ifc_class"] = json!("IfcPipeFitting");
+    owners[0].as_object_mut().unwrap().remove("predefined_type");
+    owners.extend([
+        json!({"id":downstream,"ifc_class":"IfcPipeSegment","name":"Authored downstream pipe"}),
+        json!({"id":first,"ifc_class":"IfcDistributionPort","predefined_type":"PIPE",
+               "port_system_type":"DOMESTICCOLDWATER","port_flow_direction":"SOURCE",
+               "placement":{"origin":[78,35,-4]}}),
+        json!({"id":second,"ifc_class":"IfcDistributionPort","predefined_type":"PIPE",
+               "port_system_type":"DOMESTICCOLDWATER","port_flow_direction":"SINK",
+               "placement":{"origin":[79,35,-4]}}),
+    ]);
+    m["relationships"] = json!([
+        {"kind":"nests","id":"1q00000000000000000021","relating_id":DUCT,"related_ids":[first]},
+        {"kind":"nests","id":"1q00000000000000000022","relating_id":downstream,"related_ids":[second]}
+    ]);
+    m["port_connections"] = json!([
+        {"id":"1q00000000000000000031","relating_port_id":first,"related_port_id":second}
+    ]);
+    m["systems"] = json!([
+        {"id":"1q00000000000000000041","name":"Authored domestic water branch","predefined_type":"DOMESTICCOLDWATER",
+         "member_ids":[downstream,DUCT],"assignment_id":"1q00000000000000000042"}
+    ]);
+    m["types"] = json!([
+        {"id":"1q00000000000000000051","ifc_class":"IfcPipeFittingType","name":"Authored pipe bend type",
+         "predefined_type":"BEND","occurrence_ids":[DUCT],"relationship_id":"1q00000000000000000052"}
+    ]);
+    for attached in [true, false] {
+        if !attached {
+            m["objects"][0]["reference_swept_solid"] = Value::Null;
+        }
+        let wire = export(&source(&m)).unwrap();
+        let (owner, _) = step_fields(&wire, "=IFCPIPEFITTING(");
+        let (type_id, _) = step_fields(&wire, "=IFCPIPEFITTINGTYPE(");
+        let (_, binding) = step_fields(&wire, "=IFCRELDEFINESBYTYPE(");
+        let typed_members = format!("({owner})");
+        assert!(binding.contains(&typed_members.as_str()) && binding.last() == Some(&type_id));
+        let (_, connection) = step_fields(&wire, "=IFCRELCONNECTSPORTS(");
+        for (port, authored) in [(connection[4], first), (connection[5], second)] {
+            let line = wire.lines().find(|line| line.starts_with(&format!("{port}=IFCDISTRIBUTIONPORT("))).unwrap();
+            assert!(line.contains(authored) && line.contains(".DOMESTICCOLDWATER."), "{line}");
+        }
+        assert_eq!(wire.matches("=IFCDISTRIBUTIONPORT(").count(), 2);
+        assert_eq!(wire.matches("=IFCRELNESTS(").count(), 2);
+        assert_eq!(wire.matches("=IFCRELASSIGNSTOGROUP(").count(), 1);
+        assert!(wire.contains("1q00000000000000000042"));
+        assert!(wire.contains("'Body','Tessellation'") && wire.contains("'Axis','Curve3D'"));
+        assert_eq!(wire.contains("'Reference','AdvancedSweptSolid'"), attached);
     }
 }

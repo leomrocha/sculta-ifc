@@ -1502,6 +1502,10 @@ fn visit_nominal_tokens<'a>(
     Ok(())
 }
 
+fn fixed_reference_hollow_section(entity: &str) -> bool {
+    matches!(entity, "IfcRectangleHollowProfileDef" | "IfcCircleHollowProfileDef")
+}
+
 fn reference_profile_decimal_fields(entity: &str) -> &'static [&'static str] {
     match entity {
         "IfcIShapeProfileDef" => &[
@@ -1664,7 +1668,7 @@ fn visit_recoverable_profile_decimals<'a>(
         };
         let Some(profile) = records.get(&profile_ref.r#ref).filter(|record| {
             if sweep.entity == "IfcFixedReferenceSweptAreaSolid" {
-                return record.entity == "IfcRectangleHollowProfileDef";
+                return fixed_reference_hollow_section(&record.entity);
             }
             matches!(
                 record.entity.as_str(),
@@ -1984,14 +1988,10 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 fields.extend([(j, "XDim"), (j, "YDim")]);
             }
             let placed_profile = rectangle.or_else(|| {
-                if solid.entity == "IfcRevolvedAreaSolid" {
-                    solid
-                        .fields
-                        .get("SweptArea")
-                        .and_then(|value| resolve(value, "IfcCircleHollowProfileDef"))
-                } else {
-                    None
-                }
+                solid
+                    .fields
+                    .get("SweptArea")
+                    .and_then(|value| resolve(value, "IfcCircleHollowProfileDef"))
             });
             for (record, kind) in [
                 (Some(solid), "IfcAxis2Placement3D"),
@@ -2336,7 +2336,7 @@ impl ModelData {
                 "IfcExtrudedAreaSolid" => {
                     !reference_profile_decimal_fields(&profile.entity).is_empty()
                 }
-                "IfcFixedReferenceSweptAreaSolid" => profile.entity == "IfcRectangleHollowProfileDef",
+                "IfcFixedReferenceSweptAreaSolid" => fixed_reference_hollow_section(&profile.entity),
                 "IfcRevolvedAreaSolid" => profile.entity == "IfcCircleHollowProfileDef",
                 _ => false,
             };

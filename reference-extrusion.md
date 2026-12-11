@@ -83,15 +83,20 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 - The [released shape representation rule](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm) requires `AdvancedSweptSolid` for this taper attachment; it is excluded from `SweptSolid`. The add-on uses the existing Reference context. It does not replace, recalculate, or add a Body, Axis, placement, or member.
 - Rendering behavior varies by receiver. The fixture checks the emitted profile data and the independent world Body separately from the Reference mesh. It does not compute load, strength, or section suitability.
 
-### Fixed-reference rectangular arc
+### Fixed-reference arc for rectangular and hollow circular profiles
 
-- To attach a curved rectangular reference, supply an exact
+- To attach a curved reference, supply an exact
   [IfcFixedReferenceSweptAreaSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFixedReferenceSweptAreaSolid.htm).
-  Supply an exact `IfcRectangleProfileDef` or
-  [`IfcRectangleHollowProfileDef`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRectangleHollowProfileDef.htm)
-  as `SweptArea` with `ProfileType: "AREA"`, positive dimensions and an optional
-  2D placement. The solid's 3D placement is also optional.
-- A hollow section preserves the supplied `WallThickness` and optional
+  Supply one of these exact profiles as `SweptArea`: `IfcRectangleProfileDef`,
+  [`IfcRectangleHollowProfileDef`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRectangleHollowProfileDef.htm), or
+  [`IfcCircleHollowProfileDef`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCircleHollowProfileDef.htm).
+  Use `ProfileType: "AREA"`, positive dimensions and an optional 2D placement.
+  The solid's 3D placement is also optional.
+- A hollow circular section preserves the supplied `Radius` and `WallThickness`
+  in project length units. The IFC `IfcCircleHollowProfileDef.WR1` rule requires
+  `0 < WallThickness < Radius`. Source decimal values and both supplied placements
+  are retained. The exporter derives no profile, dimensions, material, or angle unit.
+- A hollow rectangular section preserves the supplied `WallThickness` and optional
   `InnerFilletRadius` and `OuterFilletRadius`. The same released wall and fillet
   rules as for straight hollow profiles apply. An explicit zero radius remains
   zero; omitted and null radii remain unset. These fields use the project
