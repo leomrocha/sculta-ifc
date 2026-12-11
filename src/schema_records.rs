@@ -924,6 +924,12 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|(id, _)| id)
     }
 
+    /// Bind one existing raw task quantity without writing a value or unit.
+    pub(crate) fn authored_task_quantity(&self, key: &str, path: &str) -> Result<Id, ExportError> {
+        self.exact_authored_record(key, "IfcMeasureWithUnit", path)
+            .map(|(id, _)| id)
+    }
+
     /// Use the exact supplied space-side resource for a first-level boundary.
     pub(crate) fn first_level_authored_connection(
         &self,

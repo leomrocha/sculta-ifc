@@ -259,3 +259,144 @@ fn compiled_schema_publishes_task_kind_and_exact_optional_name_field() {
                 && constraint["else"]["properties"]["operation"]["type"] == "null"
         ));
 }
+
+fn add_task_quantities(meta: &mut Value) {
+    meta["ifc_records"].as_array_mut().unwrap().extend([
+        json!({"entity":"IfcSIUnit","key":"task-length-unit","fields":{"UnitType":"LENGTHUNIT","Name":"METRE"}}),
+        json!({"entity":"IfcMeasureWithUnit","key":"task-extent","fields":{
+            "ValueComponent":{"as":"IfcLengthMeasure","value":0.875},
+            "UnitComponent":{"ref":"task-length-unit"}
+        }}),
+        json!({"entity":"IfcMeasureWithUnit","key":"independent-decoy","fields":{
+            "ValueComponent":{"as":"IfcLengthMeasure","value":1.375},
+            "UnitComponent":{"ref":"task-length-unit"}
+        }}),
+    ]);
+}
+
+fn exact_task_measure_id(wire: &str) -> &str {
+    let line = wire
+        .lines()
+        .find(|line| line.contains("=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(0.875),"))
+        .unwrap();
+    let (id, fields) = line.split_once('=').unwrap();
+    let unit_id = fields.rsplit_once(',').unwrap().1.trim_end_matches(");");
+    assert!(wire.contains(&format!("{unit_id}=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);")));
+    id
+}
+
+#[test]
+fn task_quantity_binds_the_exact_existing_measure_without_changing_other_tasks() {
+    let mut m = native();
+    add_task_quantities(&mut m);
+    relation(&mut m, 92)["quantity_in_process_ref"] = json!({"ref":"task-extent"});
+    relation(&mut m, 93)["quantity_in_process_ref"] = Value::Null;
+    let wire = run(&m).unwrap();
+    let (task, _) = row(&wire, "IFCTASK", 90);
+    let (wall, _) = row(&wire, "IFCWALL", 5);
+    let (door, _) = row(&wire, "IFCDOOR", 11);
+    let (a, link) = row(&wire, "IFCRELASSIGNSTOPROCESS", 92);
+    let (z, without) = row(&wire, "IFCRELASSIGNSTOPROCESS", 93);
+    let n = |id: &str| id.trim_start_matches('#').parse::<u32>().unwrap();
+    assert!(n(a) < n(z));
+    let measure = exact_task_measure_id(&wire);
+    assert!(link.ends_with(&format!(
+        ",$,'Renovation d''Ouest',$,({wall},{door}),$,{task},{measure});"
+    )));
+    assert!(without.ends_with(",$);"));
+    assert_eq!(wire.matches("=IFCMEASUREWITHUNIT(").count(), 2);
+    assert_eq!(wire.matches("=IFCRELASSIGNSTOPROCESS(").count(), 2);
+    assert!(!wire.contains("=IFCTASKTIME("));
+    assert!(!wire.contains("=IFCWORKSCHEDULE("));
+}
+
+#[test]
+fn task_quantity_omission_and_existing_raw_quantified_route_keep_their_roles() {
+    let mut m = native();
+    add_task_quantities(&mut m);
+    let absent = run(&m).unwrap();
+    relation(&mut m, 92)["quantity_in_process_ref"] = Value::Null;
+    let null = run(&m).unwrap();
+    let (_, a) = row(&absent, "IFCRELASSIGNSTOPROCESS", 92);
+    let (_, n) = row(&null, "IFCRELASSIGNSTOPROCESS", 92);
+    assert_eq!(a, n);
+    assert!(n.ends_with(",$);"));
+    let mut raw = model();
+    add_task_quantities(&mut raw);
+    raw["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelAssignsToProcess","fields":{
+            "GlobalId":guid(92),"Name":"Author's raw operation",
+            "RelatedObjects":[{"ref":guid(5)},{"ref":guid(11)}],
+            "RelatingProcess":{"ref":"task-90"},
+            "QuantityInProcess":{"ref":"task-extent"}
+        }
+    }));
+    let wire = run(&raw).unwrap();
+    let measure = exact_task_measure_id(&wire);
+    assert!(row(&wire, "IFCRELASSIGNSTOPROCESS", 92)
+        .1
+        .ends_with(&format!(",{measure});")));
+    assert_eq!(wire.matches("=IFCMEASUREWITHUNIT(").count(), 2);
+}
+
+#[test]
+fn task_quantity_rejects_bad_record_alias_and_unrelated_relationship_role() {
+    let mut m = native();
+    add_task_quantities(&mut m);
+    for alias in [
+        "absent-extent",
+        "Task-Extent",
+        "task-90",
+        "task-length-unit",
+    ] {
+        relation(&mut m, 92)["quantity_in_process_ref"] = json!({"ref":alias});
+        reject(
+            &m,
+            &[".quantity_in_process_ref", alias, "IfcMeasureWithUnit"],
+        );
+    }
+    let mut wrong_role = m.clone();
+    let r = relation(&mut wrong_role, 92);
+    r["kind"] = json!("groups");
+    r["operation"] = Value::Null;
+    r["quantity_in_process_ref"] = json!({"ref":"task-extent"});
+    reject(
+        &wrong_role,
+        &[".quantity_in_process_ref", "only assigns_products_to_task"],
+    );
+    let mut missing_value = m;
+    relation(&mut missing_value, 92)["quantity_in_process_ref"] = json!({"ref":"task-extent"});
+    let measure = missing_value["ifc_records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|record| record["key"] == "task-extent")
+        .unwrap();
+    measure["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("ValueComponent");
+    reject(
+        &missing_value,
+        &["ValueComponent", "required IFC attribute"],
+    );
+}
+
+#[test]
+fn compiled_schema_publishes_task_only_nullable_measure_reference() {
+    let compiled: Value =
+        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let rel = &compiled["$defs"]["relationship"];
+    assert_eq!(
+        rel["properties"]["quantity_in_process_ref"]["anyOf"],
+        json!([{"$ref":"#/$defs/widePropertyReferenceTarget"},{"type":"null"}])
+    );
+    assert!(rel["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(
+            |constraint| constraint["if"]["properties"]["kind"]["const"] == KIND
+                && constraint["else"]["properties"]["quantity_in_process_ref"]["type"] == "null"
+        ));
+}

@@ -272,7 +272,9 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 ### Existing task assignments
 
 - Use `relationships[].kind: "assigns_products_to_task"` to write one [IfcRelAssignsToProcess](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToProcess.htm). Set relating_id to an explicitly authored [IfcTask](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTask.htm) GlobalId in ifc_records. Set related_ids to the existing native IfcProduct occurrence GlobalIds on which the task operates.
-- Optional operation writes the authored IFC Name as an IfcLabel. Omission or null leaves Name unset. Different tasks may refer to the same product. This links task and product records; it does not create tasks, assign quantities, schedule work, change containment or move, remove or otherwise modify products. Raw IFC process links remain available and unchanged.
+- Optional `operation` writes the authored IFC Name as an IfcLabel. Omission or null leaves Name unset. Different tasks may refer to the same product.
+- Optional `quantity_in_process_ref: {"ref":"<key>"}` binds the existing [IfcMeasureWithUnit](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMeasureWithUnit.htm) record with that exact key in `ifc_records` to `QuantityInProcess`. Supply both the measure's `ValueComponent` and its `UnitComponent` in the raw record. The exporter keeps both as authored, independent of the IFC project unit. Omission or null leaves `QuantityInProcess` unset. Do not supply this reference on any other native relationship kind.
+- This links task and product records. It does not derive quantities from geometry, calculate or convert values, generate units or tasks, schedule work, change containment or modify products. Raw IFC process links remain available and unchanged.
 
 ### Existing 2D annotation fill area
 

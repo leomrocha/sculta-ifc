@@ -1594,14 +1594,25 @@ fn write_task_assignments(
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let measure = row
+            .quantity_in_process_ref
+            .as_ref()
+            .map(|reference| {
+                records.authored_task_quantity(
+                    &reference.ref_key,
+                    &format!("{at}.quantity_in_process_ref"),
+                )
+            })
+            .transpose()?;
         let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
         out.entity(
             "IFCRELASSIGNSTOPROCESS",
             format_args!(
-                "{},$,{},$,{},$,{task},$",
+                "{},$,{},$,{},$,{task},{}",
                 Quoted(&guid),
                 whole::optional_text(row.operation.as_deref()),
                 whole::list(&products),
+                whole::optional_id(measure),
             ),
         );
     }

@@ -5767,7 +5767,7 @@
       }
     },
     "relationship": {
-      "description": "Explicit authored relationships. For groups_by_factor, provide one authored finite ratio and existing IFC group and member GlobalIds. For adheres_to, the relating object is an IfcElement and each related object is an IfcSurfaceFeature attached to that element. For assigns_systems_to_port, relating_id is an authored IfcDistributionPort and related_ids are authored IfcDistributionSystem or IfcDistributionCircuit IDs. For assigns_history_to_equipment, relating_id is an authored IfcPerformanceHistory GlobalId in ifc_records and related_ids identify existing IfcDistributionElement occurrences. For assigns_to_product, relating_id is an authored IfcProduct or IfcTypeProduct and related_ids identify existing IfcProduct occurrences. This assignment does not decompose, contain, place, or type the products. For positions_products_by_grid, relating_id is an authored IfcGrid and related_ids identify existing IfcProduct occurrences. This does not change placement. For assigns_products_to_task, relating_id is an authored IfcTask GlobalId in ifc_records and related_ids identify existing native IfcProduct occurrences. Optional operation writes IfcRelAssignsToProcess.Name without scheduling or altering the products. For connects_structural_member_to_point, supply the existing IfcStructuralCurveMember GlobalId in relating_id and exactly one existing IfcStructuralPointConnection GlobalId in related_ids. This writes only the analytical link.",
+      "description": "Explicit authored relationships. For groups_by_factor, provide one authored finite ratio and existing IFC group and member GlobalIds. For adheres_to, the relating object is an IfcElement and each related object is an IfcSurfaceFeature attached to that element. For assigns_systems_to_port, relating_id is an authored IfcDistributionPort and related_ids are authored IfcDistributionSystem or IfcDistributionCircuit IDs. For assigns_history_to_equipment, relating_id is an authored IfcPerformanceHistory GlobalId in ifc_records and related_ids identify existing IfcDistributionElement occurrences. For assigns_to_product, relating_id is an authored IfcProduct or IfcTypeProduct and related_ids identify existing IfcProduct occurrences. This assignment does not decompose, contain, place, or type the products. For positions_products_by_grid, relating_id is an authored IfcGrid and related_ids identify existing IfcProduct occurrences. This does not change placement. For assigns_products_to_task, relating_id is an authored IfcTask GlobalId in ifc_records and related_ids identify existing native IfcProduct occurrences. Optional operation writes IfcRelAssignsToProcess.Name; optional quantity_in_process_ref references one existing authored IfcMeasureWithUnit. Neither field schedules work or alters products. For connects_structural_member_to_point, supply the existing IfcStructuralCurveMember GlobalId in relating_id and exactly one existing IfcStructuralPointConnection GlobalId in related_ids. This writes only the analytical link.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -5776,14 +5776,15 @@
         "relating_id": {"$ref": "#/$defs/globalId"},
         "related_ids": {"$ref": "#/$defs/globalIds"},
         "factor": {"type": "number", "description": "Exact authored IfcRatioMeasure for groups_by_factor; no implicit normalization."},
-        "operation": {"type": ["string", "null"], "maxLength": 255, "description": "Optional exact IFC Name for assigns_products_to_task only. No value is derived."}
+        "operation": {"type": ["string", "null"], "maxLength": 255, "description": "Optional exact IFC Name for assigns_products_to_task only. No value is derived."},
+        "quantity_in_process_ref": {"anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}], "description": "Optional exact authored IfcMeasureWithUnit alias for assigns_products_to_task only; no value or unit is generated."}
       },
       "required": ["kind", "relating_id", "related_ids"],
       "allOf": [
         {"if": {"properties": {"kind": {"const": "groups_by_factor"}}},
          "then": {"required": ["factor"]}, "else": {"not": {"required": ["factor"]}}},
         {"if": {"properties": {"kind": {"const": "assigns_products_to_task"}}},
-         "else": {"properties": {"operation": {"type": "null"}}}},
+         "else": {"properties": {"operation": {"type": "null"}, "quantity_in_process_ref": {"type": "null"}}}},
         {"if": {"properties": {"kind": {"const": "connects_structural_member_to_point"}}},
          "then": {"properties": {"related_ids": {"maxItems": 1}}}}
       ]

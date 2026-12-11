@@ -4,7 +4,8 @@
 //! enumerates a complete scene before using the matching API.
 
 use crate::wide_properties::{
-    is_optical_ratio_member, is_vapor_resistance_factor, PropertyData, PropertyValue,
+    is_optical_ratio_member, is_vapor_resistance_factor, PropertyData, PropertyReference,
+    PropertyValue,
 };
 use crate::{
     AuthoredRecord, ConnectionCurveGeometry, ConnectionSurfaceGeometry, DoorLiningProperties,
@@ -373,6 +374,8 @@ pub struct RelationshipData {
     pub factor: Option<GroupFactor>,
     /// Optional authored IfcRelAssignsToProcess.Name for a task assignment.
     pub operation: Option<String>,
+    /// Existing authored IfcMeasureWithUnit for that task assignment only.
+    pub quantity_in_process_ref: Option<PropertyReference>,
 }
 
 /// A JSON number serialized as an exact IFC REAL without a binary float.
@@ -2914,6 +2917,13 @@ impl ModelData {
             } else if relation.operation.is_some() {
                 return err(format!(
                     "{at}.operation: only assigns_products_to_task accepts an authored operation"
+                ));
+            }
+            if relation.kind != RelationshipKind::AssignsProductsToTask
+                && relation.quantity_in_process_ref.is_some()
+            {
+                return err(format!(
+                    "{at}.quantity_in_process_ref: only assigns_products_to_task accepts an authored process quantity"
                 ));
             }
             if relation.kind == RelationshipKind::AssignsHistoryToEquipment {
