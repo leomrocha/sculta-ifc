@@ -159,15 +159,15 @@ read files back and compare them to the source objects, geometry and metadata.
 This is not IFC import, support for every IFC entity, or certification
 for a buildingSMART model view. IFC4X3_ADD2 STEP text is the output format.
 
-## Apply a Git patch to a ZIP download
+## Apply a patch to the Git checkpoint
 
-1. Extract the source ZIP into a new directory.
-2. Run `git init -b main`, `git add .` and `git commit -m "Import Sculta IFC source"`.
-3. Check that the patch names the source checkpoint you downloaded, or the last checkpoint you patched to.
-4. Run `git am /path/to/update.patch`. Apply updates in order.
-5. Run `cargo test --locked` from the repository root.
+Extract the Git checkpoint ZIP. It contains the `.git` directory and the
+tracked source files. Keep `.git` and do not run `git init` again.
 
-The ZIP comment records the original Git commit. The commit you create in
-step 2 can have a different commit ID. Its tracked files must match the ZIP.
+1. Run `git rev-parse HEAD`. It must match the patch's base commit.
+2. Run `git am /path/to/update.patch`. Apply updates in order.
+3. Run `cargo test --locked` from the repository root.
+
 If `git am` reports a conflict, abort with `git am --abort` before using a
-different checkpoint or updating local changes.
+different checkpoint or updating local changes. If you have an older
+source-only ZIP without `.git`, start from the Git checkpoint ZIP instead.

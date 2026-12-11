@@ -5,3 +5,5 @@
 /.venv/
 __pycache__/
 *.pyc
+_local/
+_tmp/
