@@ -340,3 +340,217 @@ fn invalid_mixed_dimension_raw_polyline_produces_no_output_even_with_native_foot
     );
     assert!(!file.exists());
 }
+
+fn indexed_plan_model(closed: bool) -> Value {
+    let mut model = model();
+    let mut points = vec![[5.125, -2.0], [-4.25, 2.0], [1.25, 0.0]];
+    let mut tags = vec!["east", "west", "edge"];
+    if closed {
+        points.push(points[0]);
+        tags.push("survey-close");
+    }
+    model["ifc_records"][4] = json!({
+        "entity":"IfcIndexedPolyCurve","key":"plan",
+        "fields":{"Points":{"ref":"survey-points"},"SelfIntersect":false}
+    });
+    model["ifc_records"].as_array_mut().unwrap().extend([
+        json!({
+            "entity":"IfcCartesianPointList2D","key":"survey-points",
+            "fields":{"CoordList":points,"TagList":tags}
+        }),
+        json!({
+            "entity":"IfcPresentationLayerAssignment","key":"survey-layer",
+            "fields":{"Name":"Survey plan","AssignedItems":[{"ref":"plan"}],"Identifier":"SURVEY-1"}
+        }),
+    ]);
+    model
+}
+
+fn survey_curve<'a>(file: &'a str, coordinates: &str, tags: &str, flag: &str) -> &'a str {
+    let points = single_row(
+        file,
+        &format!("=IFCCARTESIANPOINTLIST2D({coordinates},{tags});"),
+    );
+    let id = id_for_row(single_row(
+        file,
+        &format!("=IFCINDEXEDPOLYCURVE({},$,{flag});", id_for_row(points)),
+    ));
+    let layer = single_row(file, "=IFCPRESENTATIONLAYERASSIGNMENT('Survey plan'");
+    assert!(
+        layer.ends_with(&format!("$,({id}),'SURVEY-1');")),
+        "{layer}"
+    );
+    id
+}
+
+#[test]
+fn attaches_the_same_tagged_open_or_closed_curve_in_project_units() {
+    for unit in ["m", "mm", "ft"] {
+        for closed in [false, true] {
+            let mut input = indexed_plan_model(closed);
+            let shape = if closed {
+                input["ifc_records"][4]["fields"]["Segments"] = Value::Null;
+                input["ifc_records"][4]["fields"]["SelfIntersect"] = Value::Null;
+                (
+                    "((5.125,-2.0),(-4.25,2.0),(1.25,0.0),(5.125,-2.0))",
+                    "('east','west','edge','survey-close')",
+                    "$",
+                )
+            } else {
+                (
+                    "((5.125,-2.0),(-4.25,2.0),(1.25,0.0))",
+                    "('east','west','edge')",
+                    ".F.",
+                )
+            };
+            let current = export(&source(unit, &input)).unwrap();
+            let id = survey_curve(&current, shape.0, shape.1, shape.2);
+            let ctx = plan_context(&current);
+            let (_, rows) = pds_rows(&current, A);
+            let (foot, original_rows) = rows.split_last().unwrap();
+            assert!(foot.contains(&format!("({ctx},'FootPrint','GeometricCurveSet',({id}));")));
+            remove_attachment(&mut input);
+            let old = export(&source(unit, &input)).unwrap();
+            assert_eq!(id, survey_curve(&old, shape.0, shape.1, shape.2));
+            assert_eq!(row_for_id(&current, id), row_for_id(&old, id));
+            assert_eq!(original_rows, pds_rows(&old, A).1.as_slice());
+            assert_eq!(pds_rows(&current, B), pds_rows(&old, B));
+        }
+    }
+}
+
+#[test]
+fn merges_the_existing_curve_and_preserves_a_supplied_true_flag() {
+    let mut input = indexed_plan_model(true);
+    input["ifc_records"][4]["fields"]["SelfIntersect"] = json!(true);
+    input["ifc_records"][8]["fields"]["CoordList"] = json!([
+        [5.125, -2.0],
+        [-4.25, 2.0],
+        [5.125, 2.0],
+        [-4.25, -2.0],
+        [5.125, -2.0]
+    ]);
+    input["ifc_records"][8]["fields"]["TagList"] =
+        json!(["east", "west", "up", "down", "survey-close"]);
+    input["curve_representations"][1]["element_id"] = json!(A);
+    let current = export(&source("m", &input)).unwrap();
+    let id = survey_curve(
+        &current,
+        "((5.125,-2.0),(-4.25,2.0),(5.125,2.0),(-4.25,-2.0),(5.125,-2.0))",
+        "('east','west','up','down','survey-close')",
+        ".T.",
+    );
+    let plan = single_row(&current, ",'FootPrint','GeometricCurveSet',(");
+    let items = shape_items(plan);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1], id);
+    remove_attachment(&mut input);
+    let old = export(&source("m", &input)).unwrap();
+    let old_plan = single_row(&old, ",'FootPrint','GeometricCurveSet',(");
+    assert_eq!(id_for_row(plan), id_for_row(old_plan));
+    assert_eq!(&items[..1], shape_items(old_plan));
+    assert_eq!(row_for_id(&current, items[0]), row_for_id(&old, items[0]));
+    assert_eq!(row_for_id(&current, id), row_for_id(&old, id));
+}
+
+#[test]
+fn refuses_nonrepresentable_indexed_plan_aliases_without_changing_other_routes() {
+    let mut explicit = indexed_plan_model(false);
+    explicit["ifc_records"][4]["fields"]["Segments"] =
+        json!([{"as":"IfcLineIndex","value":[1,2,3]}]);
+    assert!(export(&source("m", &explicit))
+        .unwrap_err()
+        .contains("footprint_polyline.Segments"));
+    remove_attachment(&mut explicit);
+    assert!(export(&source("m", &explicit))
+        .unwrap()
+        .contains("IFCLINEINDEX((1,2,3))"));
+
+    let mut dimension = indexed_plan_model(false);
+    dimension["ifc_records"][8]["entity"] = json!("IfcCartesianPointList3D");
+    dimension["ifc_records"][8]["fields"]["CoordList"] =
+        json!([[5.125, -2, 7], [-4.25, 2, 7], [1.25, 0, 9]]);
+    let error = export(&source("m", &dimension)).unwrap_err();
+    assert!(
+        error.contains("footprint_polyline.Points") && error.contains("IfcCartesianPointList2D"),
+        "{error}"
+    );
+    remove_attachment(&mut dimension);
+    assert!(export(&source("m", &dimension))
+        .unwrap()
+        .contains("IFCCARTESIANPOINTLIST3D(((5.125,-2.0,7.0)"));
+
+    let mut missing = indexed_plan_model(false);
+    missing["ifc_records"][4]["fields"]["Points"] = json!({"ref":"missing"});
+    let error = export(&source("m", &missing)).unwrap_err();
+    assert!(
+        error.contains("footprint_polyline.Points") && error.contains("missing"),
+        "{error}"
+    );
+
+    let mut wrong_shape = indexed_plan_model(false);
+    wrong_shape["ifc_records"][8]["fields"]["CoordList"][1] = json!([1.5, 2.5, 3.5]);
+    let error = export(&source("m", &wrong_shape)).unwrap_err();
+    assert!(
+        error.contains("footprint_polyline.Points.CoordList[1]") && error.contains("exactly two"),
+        "{error}"
+    );
+
+    let mut short = indexed_plan_model(false);
+    short["ifc_records"][8]["fields"]["CoordList"] = json!([[5.125, -2]]);
+    short["ifc_records"][8]["fields"]["TagList"] = json!(["east"]);
+    let error = export(&source("m", &short)).unwrap_err();
+    assert!(
+        error.contains("footprint_polyline.Points.CoordList") && error.contains("at least two"),
+        "{error}"
+    );
+}
+
+#[test]
+fn checks_exact_authored_decimal_only_for_the_selected_indexed_plan() {
+    let script =
+        source("m", &indexed_plan_model(false)).replacen("5.125", "5.12500000000000000000001", 1);
+    let error = export(&script).unwrap_err();
+    assert!(
+        error.contains("ifc_records[8].fields.CoordList[0][0]")
+            && error.contains("without changing its value"),
+        "{error}"
+    );
+
+    let mut raw = indexed_plan_model(false);
+    remove_attachment(&mut raw);
+    let raw = source("m", &raw).replacen("5.125", "5.12500000000000000000001", 1);
+    assert!(export(&raw)
+        .unwrap()
+        .contains("((5.125,-2.0),(-4.25,2.0),(1.25,0.0))"));
+}
+
+#[test]
+fn rejects_consecutive_coincidence_at_project_precision_only() {
+    for (unit, delta, valid) in [
+        ("m", 0.000000001, false),
+        ("mm", 0.000001, false),
+        ("m", 0.000001, true),
+        ("mm", 0.001, true),
+    ] {
+        let mut input = indexed_plan_model(false);
+        input["ifc_records"][8]["fields"]["CoordList"] = json!([[0, 0], [delta, 0], [0, 2]]);
+        input["ifc_records"][4]["fields"]
+            .as_object_mut()
+            .unwrap()
+            .remove("SelfIntersect");
+        let attempt = export(&source(unit, &input));
+        if valid {
+            assert!(attempt
+                .unwrap()
+                .contains(",'FootPrint','GeometricCurveSet',("));
+        } else {
+            let error = attempt.unwrap_err();
+            assert!(
+                error.contains("footprint_polyline.Points.CoordList[1]")
+                    && error.contains("coincide"),
+                "{error}"
+            );
+        }
+    }
+}

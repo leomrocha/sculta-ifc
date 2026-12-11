@@ -1228,8 +1228,62 @@ impl<'data> PreparedRecords<'data, '_> {
 
     /// Validate a 2D FootPrint representation item without changing the
     /// authored point order, project units, or open/closed state.
-    pub(crate) fn footprint_polyline(&self, key: &str, path: &str) -> Result<Id, ExportError> {
-        self.attached_polyline(key, path, PointDimension::Two)
+    pub(crate) fn footprint_polyline(
+        &self,
+        key: &str,
+        path: &str,
+        project_length: IfcLength,
+    ) -> Result<Id, ExportError> {
+        let Some(&(id, curve)) = self
+            .aliases
+            .get(key)
+            .filter(|(_, row)| row.entity == "IfcIndexedPolyCurve")
+        else {
+            // Keep the existing polyline contract and its diagnostics.
+            return self.attached_polyline(key, path, PointDimension::Two);
+        };
+        if supplied_field(curve, "Segments").is_some() {
+            return Err(invalid(
+                &format!("{path}.Segments"),
+                "this 2D FootPrint attachment requires an IfcIndexedPolyCurve with absent Segments",
+            ));
+        }
+        let (_, point_list) = self.authored_record_reference(
+            curve.fields.get("Points"),
+            "IfcCartesianPointList2D",
+            &format!("{path}.Points"),
+        )?;
+        let coordinates_at = format!("{path}.Points.CoordList");
+        let points = point_list
+            .fields
+            .get("CoordList")
+            .and_then(Value::as_array)
+            .filter(|points| points.len() >= 2)
+            .ok_or_else(|| {
+                invalid(
+                    &coordinates_at,
+                    "an implicit-segment IfcIndexedPolyCurve requires at least two authored 2D points",
+                )
+            })?;
+        let precision = project_length.context_precision();
+        let mut previous: Option<[f64; 2]> = None;
+        for (index, point) in points.iter().enumerate() {
+            let at = format!("{coordinates_at}[{index}]");
+            let [x, y] = Self::finite_indexed_profile_point(point, &at)? else {
+                unreachable!("validated 2D coordinate count")
+            };
+            let current = [x.as_f64().unwrap(), y.as_f64().unwrap()];
+            if previous.is_some_and(|[x, y]| (x - current[0]).hypot(y - current[1]) <= precision) {
+                return Err(invalid(
+                    &at,
+                    "consecutive FootPrint points coincide within IFC context precision (1e-8 m)",
+                ));
+            }
+            previous = Some(current);
+        }
+        // Keep the existing resource; the schema writer preserves its TagList,
+        // optional flags and point order, including any authored closing point.
+        Ok(id)
     }
 
     /// Validate a straight, single-arc or unfilleted polygonal Reference sweep.
@@ -6090,12 +6144,12 @@ mod tests {
             };
             let [p1, p2, p3] = [get_id("p1"), get_id("p2"), get_id("p3")];
             let line = graph
-                .footprint_polyline("line", "objects[1].footprint_polyline")
+                .footprint_polyline("line", "objects[1].footprint_polyline", IfcLength::Metre)
                 .expect("resolve the authored 2D polyline");
             assert_eq!(
                 line.to_string(),
                 graph
-                    .footprint_polyline("line", "objects[3].footprint_polyline")
+                    .footprint_polyline("line", "objects[3].footprint_polyline", IfcLength::Metre)
                     .expect("reuse the same curve record")
                     .to_string()
             );
@@ -6166,7 +6220,7 @@ mod tests {
             let graph = prepare(&mut out, &mut ids, &authored, &native_ids, &native_classes)
                 .expect("reserve the raw curve and points");
             let error = graph
-                .footprint_polyline(key, OWNER)
+                .footprint_polyline(key, OWNER, IfcLength::Metre)
                 .err()
                 .expect("reject malformed raw geometry used as the FootPrint")
                 .to_string();
@@ -6185,7 +6239,7 @@ mod tests {
         let graph = prepare(&mut out, &mut ids, &authored, &native_ids, &native_classes)
             .expect("reserve the authored three-dimensional graph");
         let error = graph
-            .footprint_polyline("line", "objects[1].footprint_polyline")
+            .footprint_polyline("line", "objects[1].footprint_polyline", IfcLength::Metre)
             .err()
             .expect("do not project a 3D curve into a 2D FootPrint");
         assert!(error.to_string().contains(".Points[0].Coordinates"));

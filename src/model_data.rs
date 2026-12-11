@@ -1829,6 +1829,10 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         Ok(())
     }
 
+    let footprint_attachments = data
+        .objects
+        .iter()
+        .filter_map(|obj| obj.footprint_polyline.as_ref());
     let disk_attachments = data
         .objects
         .iter()
@@ -1855,7 +1859,8 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 && boundary.surface_on_related_element.is_none()
         })
         .filter_map(|boundary| boundary.connection_geometry_ref.as_ref());
-    if disk_attachments.clone().next().is_none()
+    if footprint_attachments.clone().next().is_none()
+        && disk_attachments.clone().next().is_none()
         && solid_attachments.clone().next().is_none()
         && fill_attachments.clone().next().is_none()
         && text_attachments.clone().next().is_none()
@@ -1876,6 +1881,22 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             .filter(|(_, row)| row.entity == entity)
     };
     let mut fields = BTreeSet::new();
+    for attachment in footprint_attachments {
+        let Some((_, curve)) = by_key.get(attachment.r#ref.as_str()).copied() else {
+            continue;
+        };
+        if curve.entity == "IfcIndexedPolyCurve"
+            && curve.fields.get("Segments").is_none_or(Value::is_null)
+        {
+            if let Some((index, _)) = curve
+                .fields
+                .get("Points")
+                .and_then(|value| resolve(value, "IfcCartesianPointList2D"))
+            {
+                fields.insert((index, "CoordList"));
+            }
+        }
+    }
     for attachment in disk_attachments {
         let Some((i, disk)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue; // PreparedRecords reports malformed references.

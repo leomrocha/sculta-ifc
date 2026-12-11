@@ -1,12 +1,14 @@
-# Attach an authored IFC FootPrint polyline
+# Attach an authored IFC FootPrint curve
 
 ## Input
 
-- `objects[].footprint_polyline: {"ref":"author-key"}` attaches an existing `IfcPolyline` from [`ifc_records`](schema-records.md). The target occurrence must be an evaluated Sculta part or instance that exports an `IfcProduct` with a Body and local placement. The existing `select` field identifies the occurrence receiving the metadata; it does not select objects for export.
+- `objects[].footprint_polyline: {"ref":"author-key"}` attaches an existing `IfcPolyline` or `IfcIndexedPolyCurve` from [`ifc_records`](schema-records.md). The target occurrence must be an evaluated Sculta part or instance that exports an `IfcProduct` with a Body and local placement. The existing `select` field identifies the occurrence receiving the metadata; it does not select objects for export.
 
 - `IfcPolyline.Points` references at least two authored `IfcCartesianPoint` records. Each point has exactly two finite coordinates. The exporter keeps the original polyline ID, point IDs and point order.
 
-- An open path stays open. For a closed path, repeat the first point reference at the end of `Points`. The exporter neither projects a 3D path to 2D nor adds a closing segment.
+- For `IfcIndexedPolyCurve`, `Points` references an existing `IfcCartesianPointList2D` with at least two finite XY pairs. Omit `Segments` or use `null` for straight segments traversing those points in their supplied order. Consecutive points must be distinct at the IFC context precision. Explicit line or arc indices are not supported in this attachment; the existing inline and raw routes are unchanged. The exporter reuses the curve and point list without copying them and retains any supplied `TagList` and `SelfIntersect`.
+
+- An open path stays open. For a closed path, explicitly repeat the first point reference at the end of `IfcPolyline.Points`, or repeat the first XY pair at the end of `IfcCartesianPointList2D.CoordList`. The exporter neither projects a 3D path to 2D nor adds a closing segment.
 
 - Raw point coordinates use the occurrence's IFC local XY frame and the **output IFC project length unit**. Do not convert them a second time. Native [`curve_representations`](curves.md) instead take coordinates in the **Sculta scene length unit**.
 
@@ -97,4 +99,4 @@ for obj, expected in cases:
 PY
 ```
 
-Published IFC 4.3.2.0 references: [FootPrint Geometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/concepts/Product_Shape/Product_Geometric_Representation/FootPrint_Geometry/content.html), [IfcPolyline](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPolyline.htm), and [IfcShapeRepresentationTypes](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm).
+Published IFC 4.3.2.0 references: [FootPrint Geometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/concepts/Product_Shape/Product_Geometric_Representation/FootPrint_Geometry/content.html), [IfcPolyline](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPolyline.htm), [IfcIndexedPolyCurve](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIndexedPolyCurve.htm), [IfcCartesianPointList2D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCartesianPointList2D.htm), and [IfcShapeRepresentationTypes](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm).

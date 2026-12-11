@@ -853,7 +853,7 @@ fn write_shape_attachments(
         }
         if let Some(key) = item.footprint_key {
             let path = format!("occurrence '{}'.footprint_polyline", item.owner);
-            let geometry = records.footprint_polyline(key, &path)?;
+            let geometry = records.footprint_polyline(key, &path, project_length)?;
             let role = CurveRole::FootPrint;
             let plan = ctx
                 .plan

@@ -5755,7 +5755,7 @@
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "footprint_polyline": {
-          "description": "Optional existing IfcPolyline record key. Its ordered 2D points are in IFC project length units and in the evaluated occurrence's local XY frame. Shares a FootPrint representation with this occurrence's native FootPrint curve groups when supplied.",
+          "description": "Optional existing IfcPolyline or implicit-segment IfcIndexedPolyCurve record key. The indexed form requires an existing IfcCartesianPointList2D and absent or null Segments; its authored points, TagList, and SelfIntersect are preserved. The ordered 2D points are in IFC project length units and in the evaluated occurrence's local XY frame. Shares a FootPrint representation with this occurrence's native FootPrint curve groups when supplied.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "annotation_fill_area_ref": {
