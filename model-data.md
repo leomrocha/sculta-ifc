@@ -532,6 +532,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   port roles, connections and served spaces separately. This route adds no
   equipment, ports, topology, service, pressure, or performance values.
 
+### Air terminal classification
+
+- An [IfcAirTerminal](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirTerminal.htm) without a type can omit `predefined_type`, set it to null, or supply an [IfcAirTerminalTypeEnum](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirTerminalTypeEnum.htm) value. Supply `object_type` for `USERDEFINED`.
+- An authored [IfcAirTerminalType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirTerminalType.htm) requires an explicit `predefined_type`, including `NOTDEFINED` only if intended. Supply `element_type` for `USERDEFINED`. An authored type may exist without assigned occurrences.
+- For a native terminal with an assigned type, leave its own `predefined_type` unset or null. [Table 7.5.3.1.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAirTerminal.htm#Table-7.5.3.1.D) keeps that value on its matching `IfcAirTerminalType`. This applies to native assignments and schema-driven assignments targeting a native terminal. A second supplied value, even if equal, is reported. The exporter keeps authored geometry, placements, ports and spatial service links. It does not infer a type or airflow.
+
 ### Fan type assignment
 
 - An authored [IfcFan](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFan.htm)

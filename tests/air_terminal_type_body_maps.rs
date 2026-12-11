@@ -180,3 +180,200 @@ fn compiled_schema_matches_the_narrow_new_type_scope() {
     assert!(pattern.contains("|[Aa][Ii][Rr][Tt][Ee][Rr][Mm][Ii][Nn][Aa][Ll]|"));
     assert!(!pattern.contains("[Pp][Uu][Mm][Pp]"));
 }
+
+const LABELS: &[&str] = &[
+    "DIFFUSER",
+    "GRILLE",
+    "LOUVRE",
+    "REGISTER",
+    "USERDEFINED",
+    "NOTDEFINED",
+];
+const RAW_TYPE: &str = "1y00000000000000000008";
+const RAW_ASSIGNMENT: &str = "1y00000000000000000009";
+
+fn classified_row<'a>(wire: &'a str, class: &str, id: &str) -> &'a str {
+    let edge = format!("={class}('{id}',");
+    let mut rows = wire.lines().filter(|line| line.contains(&edge));
+    let row = rows.next().expect("the exact authored IFC record");
+    assert!(rows.next().is_none(), "{edge}");
+    row
+}
+
+fn raw_binding(class: &str, label: &str) -> Value {
+    json!([
+        {"entity":class,"key":"terminal-type",
+         "fields":{"GlobalId":RAW_TYPE,"Name":"Authored IFC type","PredefinedType":label}},
+        {"entity":"IfcRelDefinesByType","fields":{"GlobalId":RAW_ASSIGNMENT,
+         "RelatedObjects":[{"ref":FIRST}],"RelatingType":{"ref":"terminal-type"}}}
+    ])
+}
+
+#[test]
+fn all_six_labels_stay_on_their_authored_terminal_or_type() {
+    for label in LABELS {
+        let mut untyped = model();
+        untyped["types"] = json!([]);
+        untyped["property_sets"] = json!([]);
+        untyped["objects"][0]["predefined_type"] = json!(label);
+        if *label == "USERDEFINED" {
+            untyped["objects"][0]["object_type"] = json!("Authored occurrence label");
+        }
+        let occurrence_file = export(untyped, SCRIPT).expect("authored untyped terminal");
+        let occurrence = classified_row(&occurrence_file, "IFCAIRTERMINAL", FIRST);
+        assert!(occurrence.ends_with(&format!(",.{label}.);")));
+        assert!(classified_row(&occurrence_file, "IFCAIRTERMINAL", SECOND).ends_with(",$);"));
+        assert!(!occurrence_file.contains("=IFCRELDEFINESBYTYPE("));
+
+        let mut typed = model();
+        typed["objects"][0]["predefined_type"] = Value::Null;
+        typed["types"][0]["predefined_type"] = json!(label);
+        if *label == "USERDEFINED" {
+            typed["types"][0]["element_type"] = json!("Authored type label");
+        }
+        let typed_file = export(typed, SCRIPT).expect("authored terminal type");
+        assert!(
+            classified_row(&typed_file, "IFCAIRTERMINAL", FIRST).ends_with(",$);"),
+            "{label}"
+        );
+        let type_row = classified_row(&typed_file, "IFCAIRTERMINALTYPE", TYPE);
+        assert!(type_row.ends_with(&format!(",.{label}.);")));
+        assert_eq!(geometry(&typed_file), geometry(&occurrence_file));
+        assert!(typed_file.contains("IFCLABEL('author')"));
+        if *label == "USERDEFINED" {
+            assert!(occurrence.contains("'Authored occurrence label'"));
+            assert!(type_row.contains("'Authored type label'"));
+        }
+    }
+}
+
+#[test]
+fn standalone_type_is_allowed_and_no_optional_occurrence_enum_is_invented() {
+    for explicit_null in [false, true] {
+        let mut m = model();
+        let data = &mut m["types"][0];
+        data["occurrence_ids"] = json!([]);
+        data["relationship_id"] = Value::Null;
+        data["body_map_from_occurrence"] = Value::Null;
+        data["predefined_type"] = json!("NOTDEFINED");
+        if explicit_null {
+            m["objects"][0]["predefined_type"] = Value::Null;
+        }
+        let wire = export(m, SCRIPT).expect("standalone authored type");
+        assert!(classified_row(&wire, "IFCAIRTERMINAL", FIRST).ends_with(",$);"));
+        assert!(classified_row(&wire, "IFCAIRTERMINALTYPE", TYPE).ends_with(",.NOTDEFINED.);"));
+        assert!(!wire.contains("=IFCRELDEFINESBYTYPE("));
+    }
+}
+
+#[test]
+fn enum_conflicts_report_the_released_table_with_native_and_schema_driven_types() {
+    for label in ["DIFFUSER", "GRILLE"] {
+        for raw in [false, true] {
+            let mut m = model();
+            m["objects"][0]["predefined_type"] = json!(label);
+            if raw {
+                m["types"] = json!([]);
+                m["property_sets"] = json!([]);
+                m["ifc_records"] = raw_binding("IfcAirTerminalType", "DIFFUSER");
+            }
+            let why = export(m, SCRIPT).expect_err("supplied enum appears in two records");
+            assert!(why.contains("7.5.3.1.D") && why.contains(FIRST), "{why}");
+        }
+    }
+}
+
+#[test]
+fn missing_enum_wrong_type_and_duplicate_binding_have_separate_errors() {
+    for explicit_null in [false, true] {
+        let mut m = model();
+        let ty = &mut m["types"][0];
+        if explicit_null {
+            ty["predefined_type"] = Value::Null;
+        } else {
+            ty.as_object_mut().unwrap().remove("predefined_type");
+        }
+        let why = export(m, SCRIPT).unwrap_err();
+        assert!(why.contains("required for IfcAirTerminalType"), "{why}");
+    }
+    let mut m = model();
+    m["types"] = json!([]);
+    m["property_sets"] = json!([]);
+    m["ifc_records"] = raw_binding("IfcAirTerminalBoxType", "CONSTANTFLOW");
+    let why = export(m, SCRIPT).unwrap_err();
+    assert!(
+        why.contains("RelatingType") && why.contains("IfcAirTerminalType"),
+        "{why}"
+    );
+
+    let mut m = model();
+    m["ifc_records"] = raw_binding("IfcAirTerminalType", "DIFFUSER");
+    let why = export(m, SCRIPT).unwrap_err();
+    assert!(
+        why.contains("already has a type") && why.contains(FIRST),
+        "{why}"
+    );
+}
+
+#[test]
+fn userdefined_labels_are_required_on_the_correct_records() {
+    let mut m = model();
+    m["types"][0]["predefined_type"] = json!("USERDEFINED");
+    let why = export(m, SCRIPT).unwrap_err();
+    assert!(why.contains("element_type"), "{why}");
+    let mut m = model();
+    m["types"] = json!([]);
+    m["property_sets"] = json!([]);
+    m["objects"][0]["predefined_type"] = json!("USERDEFINED");
+    let why = export(m, SCRIPT).unwrap_err();
+    assert!(why.contains("USERDEFINED requires ObjectType"), "{why}");
+}
+
+#[test]
+fn valid_schema_driven_relationship_preserves_native_and_pure_raw_routes() {
+    let mut m = model();
+    m["types"] = json!([]);
+    m["property_sets"] = json!([]);
+    m["ifc_records"] = raw_binding("IfcAirTerminalType", "REGISTER");
+    let wire = export(m, SCRIPT).expect("schema-driven assignment to a native air terminal");
+    let native_row = classified_row(&wire, "IFCAIRTERMINAL", FIRST);
+    assert!(native_row.ends_with(",$);"));
+    assert!(classified_row(&wire, "IFCAIRTERMINALTYPE", RAW_TYPE).ends_with(",.REGISTER.);"));
+
+    let mut rows = raw_binding("IfcAirTerminalType", "DIFFUSER");
+    rows.as_array_mut().unwrap().insert(
+        0,
+        json!({"entity":"IfcAirTerminal","key":FIRST,
+               "fields":{"GlobalId":FIRST,"Name":"Authored raw diffuser"}}),
+    );
+    let raw = export(json!({"ifc_records":rows}), "units(\"mm\")").expect("pure raw graph");
+    assert!(classified_row(&raw, "IFCAIRTERMINAL", FIRST).ends_with(",$);"));
+    assert!(classified_row(&raw, "IFCAIRTERMINALTYPE", RAW_TYPE).ends_with(",.DIFFUSER.);"));
+    assert!(raw.contains("=IFCRELDEFINESBYTYPE("));
+}
+
+#[test]
+fn discovery_limits_the_six_labels_to_air_terminals_and_their_types() {
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let defs = &schema["$defs"];
+    assert_eq!(defs["airTerminalTypeLabel"]["enum"], json!(LABELS));
+    let occurrence = defs["object"]["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["if"]["properties"]["ifc_class"]["const"] == "IfcAirTerminal")
+        .unwrap();
+    assert_eq!(
+        occurrence["then"]["properties"]["predefined_type"]["anyOf"][1]["type"],
+        "null"
+    );
+    let typed = defs["typeAssignment"]["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| {
+            c["then"]["properties"]["predefined_type"]["$ref"] == "#/$defs/airTerminalTypeLabel"
+        })
+        .unwrap();
+    assert_eq!(typed["then"]["required"], json!(["predefined_type"]));
+}
