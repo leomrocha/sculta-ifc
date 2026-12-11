@@ -375,6 +375,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - For repeated floor or deck panels, an authored [`IfcSlabType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSlabType.htm) can reference the mapped Body already shared by its assigned [`IfcSlab`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSlab.htm) occurrences. Their classifications, placements, storey containment, and world geometry remain separate and unchanged. This route does not create slabs, calculate capacity, or supply material layers.
 - For other explicitly authored IFC product-definition or representation-map records, use the separate [schema-record route](schema-records.md). Its behavior is unchanged.
 
+### Roof occurrence and type classification
+
+- For an untyped [IfcRoof](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoof.htm), omit `objects[].predefined_type` or set it to null when no classification is supplied. Export any explicitly supplied [IfcRoofTypeEnum](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoofTypeEnum.htm) value. Supply `objects[].object_type` for `USERDEFINED`.
+- For `types[]`, an authored [IfcRoofType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoofType.htm) requires an explicit `predefined_type`. Supply `types[].element_type` for `USERDEFINED`. The exporter keeps an explicitly supplied `NOTDEFINED` and does not synthesize it from omission or null.
+- When a native roof is assigned an `IfcRoofType`, leave its occurrence enum unset. IFC 4.3.2.0 Table 6.1.3.31.E keeps the classification on the type. This applies to an authored native assignment or an authored `IfcRelDefinesByType` using schema records. The exporter reports a requested second enum, including an equal one, instead of dropping a supplied value.
+- The exporter does not choose a roof classification, require a type assignment, or change the authored Body, shared Body map, placements or containment. The separate entirely schema-record route keeps its existing behavior.
+
 ### Architectural projections
 
 - Model the solid separately and identify that occurrence as [`IfcProjectionElement`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcProjectionElement.htm). Give it an authored GlobalId.
