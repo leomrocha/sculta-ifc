@@ -324,6 +324,8 @@ pub enum RelationshipKind {
     PositionsProductsByGrid,
     #[serde(rename = "assigns_products_to_task")]
     AssignsProductsToTask,
+    #[serde(rename = "connects_structural_member_to_point")]
+    ConnectsStructuralMemberToPoint,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -2761,10 +2763,16 @@ impl ModelData {
                     .filter_map(AuthoredRecord::authored_global_id)
                     .collect::<BTreeSet<_>>()
             });
-        let factored_endpoints = self
+        let raw_aware_endpoints = self
             .relationships
             .iter()
-            .any(|r| r.kind == RelationshipKind::GroupsByFactor)
+            .any(|r| {
+                matches!(
+                    r.kind,
+                    RelationshipKind::GroupsByFactor
+                        | RelationshipKind::ConnectsStructuralMemberToPoint
+                )
+            })
             .then(|| {
                 endpoints
                     .iter()
@@ -2778,12 +2786,25 @@ impl ModelData {
                 if relation.factor.is_none() {
                     return err(format!("{at}: groups_by_factor requires one explicit factor"));
                 }
-                factored_endpoints.as_ref().expect("factored relationship endpoints")
+                raw_aware_endpoints
+                    .as_ref()
+                    .expect("raw-aware relationship endpoints")
             } else {
                 if relation.factor.is_some() {
                     return err(format!("{at}.factor: only groups_by_factor accepts an authored factor"));
                 }
-                endpoints
+                if relation.kind == RelationshipKind::ConnectsStructuralMemberToPoint {
+                    if relation.related_ids.len() != 1 {
+                        return err(format!(
+                            "{at}.related_ids: supply exactly one authored IfcStructuralPointConnection GlobalId"
+                        ));
+                    }
+                    raw_aware_endpoints
+                        .as_ref()
+                        .expect("raw-aware relationship endpoints")
+                } else {
+                    endpoints
+                }
             };
             if relation.kind == RelationshipKind::AssignsProductsToTask {
                 if !authored_tasks

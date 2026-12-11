@@ -761,6 +761,7 @@ pub(crate) fn export(
     write_equipment_history_assignments(&mut out, &mut ids, meta, &records)?;
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
+    write_structural_member_point_connections(&mut out, &mut ids, meta, &records)?;
     records.validate_native_type_bindings(
         &meta.types,
         meta.objects.iter().filter_map(|ob| {
@@ -1265,6 +1266,7 @@ fn relations(
             RelationshipKind::AssignsHistoryToEquipment
                 | RelationshipKind::AssignsProductsToTask
                 | RelationshipKind::GroupsByFactor
+                | RelationshipKind::ConnectsStructuralMemberToPoint
         ) {
             continue;
         }
@@ -1332,8 +1334,9 @@ fn relations(
                 RelationshipKind::AdheresTo => class == "IfcSurfaceFeature",
                 RelationshipKind::AssignsHistoryToEquipment
                 | RelationshipKind::AssignsProductsToTask
-                | RelationshipKind::GroupsByFactor => {
-                    unreachable!("assignment resolves after raw record reservation")
+                | RelationshipKind::GroupsByFactor
+                | RelationshipKind::ConnectsStructuralMemberToPoint => {
+                    unreachable!("relationship resolves after raw record reservation")
                 }
             };
             if !allowed {
@@ -1384,8 +1387,9 @@ fn relations(
             }
             RelationshipKind::AssignsHistoryToEquipment
             | RelationshipKind::AssignsProductsToTask
-            | RelationshipKind::GroupsByFactor => {
-                unreachable!("assignment resolves after raw record reservation")
+            | RelationshipKind::GroupsByFactor
+            | RelationshipKind::ConnectsStructuralMemberToPoint => {
+                unreachable!("relationship resolves after raw record reservation")
             }
         }
     }
@@ -1459,6 +1463,43 @@ fn write_factored_group_assignments(
                 whole::list(&members),
                 factor.step()
             ),
+        );
+    }
+    Ok(())
+}
+
+/// Link an existing curve member to an existing point connection. Avoid
+/// creating a member, node, support, or condition to complete someone's graph.
+fn write_structural_member_point_connections(
+    out: &mut Writer,
+    ids: &mut Ids,
+    meta: &ModelData,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    for (i, row) in meta.relationships.iter().enumerate() {
+        if row.kind != RelationshipKind::ConnectsStructuralMemberToPoint {
+            continue;
+        }
+        let at = format!("relationships[{i}]");
+        let [point_id] = row.related_ids.as_slice() else {
+            return Err(invalid(format!(
+                "{at}.related_ids: supply exactly one authored IfcStructuralPointConnection GlobalId"
+            )));
+        };
+        let member = records.entity_reference(
+            &row.relating_id,
+            "IfcStructuralCurveMember",
+            &format!("{at}.relating_id"),
+        )?;
+        let point = records.entity_reference(
+            point_id,
+            "IfcStructuralPointConnection",
+            &format!("{at}.related_ids[0]"),
+        )?;
+        let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
+        out.entity(
+            "IFCRELCONNECTSSTRUCTURALMEMBER",
+            format_args!("{},$,$,$,{member},{point},$,$,$,$", Quoted(&guid)),
         );
     }
     Ok(())

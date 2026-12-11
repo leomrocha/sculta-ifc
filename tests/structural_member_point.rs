@@ -1,0 +1,263 @@
+use sculta_core::Scene;
+use sculta_ifc::{
+    export_scene_ifc_with_data,
+    model_data::{model_data_schema, parse_model_data},
+};
+use sculta_lang::{eval_script_typed, Dialect};
+use serde_json::{json, Value};
+
+const MODEL: &str = include_str!("fixtures/structural-member-point/model.sculta");
+const START: &str = "# sculta-ifc:begin v1\n";
+const END: &str = "# sculta-ifc:end";
+const KIND: &str = "connects_structural_member_to_point";
+
+fn guid(n: u32) -> String {
+    format!("0f{n:020}")
+}
+
+fn fixture() -> (&'static str, Value) {
+    let (scene, meta) = MODEL.split_once(START).unwrap();
+    let payload = meta
+        .split_once(END)
+        .unwrap()
+        .0
+        .lines()
+        .map(|line| line.strip_prefix("# ").unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (scene, serde_json::from_str(&payload).unwrap())
+}
+
+fn row(meta: &mut Value) -> &mut Value {
+    meta["relationships"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["kind"] == KIND)
+        .unwrap()
+}
+
+fn run(meta: &Value) -> Result<String, String> {
+    let input = format!("{}{START}# {meta}\n{END}\n", fixture().0);
+    let parsed = parse_model_data(&input).map_err(|why| why.to_string())?;
+    let mut scene = Scene::new();
+    eval_script_typed(&mut scene, Dialect::Pipe, &input).map_err(|why| why.to_string())?;
+    let output = export_scene_ifc_with_data(&scene, &parsed, "structural-member-point.ifc")
+        .map_err(|why| why.to_string())?;
+    Ok(String::from_utf8(output).unwrap())
+}
+
+fn record<'a>(wire: &'a str, ty: &str, n: u32) -> (&'a str, &'a str) {
+    let marker = format!("={ty}('{}',", guid(n));
+    let line = wire
+        .lines()
+        .find(|line| line.contains(&marker))
+        .unwrap_or_else(|| panic!("no IFC {ty} with {}", guid(n)));
+    line.split_once('=').map(|(key, _)| (key, line)).unwrap()
+}
+
+fn link(wire: &str, n: u32, member: u32, point: u32) {
+    let (a, _) = record(wire, "IFCSTRUCTURALCURVEMEMBER", member);
+    let (b, _) = record(wire, "IFCSTRUCTURALPOINTCONNECTION", point);
+    let (_, actual) = record(wire, "IFCRELCONNECTSSTRUCTURALMEMBER", n);
+    assert!(
+        actual.ends_with(&format!(",$,$,$,{a},{b},$,$,$,$);")),
+        "{actual}"
+    );
+}
+
+fn rejects(meta: &Value, terms: &[&str]) {
+    let error = run(meta).unwrap_err();
+    assert!(
+        terms.iter().all(|term| error.contains(term)),
+        "wanted {terms:?}; got {error}"
+    );
+}
+
+#[test]
+fn connects_exact_authored_member_and_node_without_optional_analysis_data() {
+    let (_, input) = fixture();
+    let wire = run(&input).unwrap();
+    link(&wire, 83, 80, 81);
+    link(&wire, 86, 84, 81);
+    link(&wire, 87, 80, 82);
+    assert_eq!(wire.matches("=IFCRELCONNECTSSTRUCTURALMEMBER(").count(), 3);
+    assert_eq!(wire.matches("=IFCSTRUCTURALCURVEMEMBER(").count(), 2);
+    assert_eq!(wire.matches("=IFCSTRUCTURALPOINTCONNECTION(").count(), 2);
+    assert_eq!(wire.matches("=IFCTOPOLOGYREPRESENTATION(").count(), 4);
+    assert_eq!(wire.matches("=IFCREPRESENTATIONMAP(").count(), 2);
+    for marker in [
+        "=IFCBOUNDARYNODECONDITION(",
+        "=IFCSTRUCTURALANALYSISMODEL(",
+        "=IFCSTRUCTURALLOADCASE(",
+        "=IFCRELCONNECTSWITHECCENTRICITY(",
+    ] {
+        assert!(!wire.contains(marker), "invented {marker}");
+    }
+}
+
+#[test]
+fn omission_keeps_raw_relationships_and_only_the_author_can_add_a_second_link() {
+    let (_, mut input) = fixture();
+    input["relationships"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r["kind"] != KIND);
+    let previous = run(&input).unwrap();
+    link(&previous, 86, 84, 81);
+    link(&previous, 87, 80, 82);
+    assert_eq!(
+        previous.matches("=IFCRELCONNECTSSTRUCTURALMEMBER(").count(),
+        2
+    );
+
+    let (_, mut input) = fixture();
+    input["relationships"].as_array_mut().unwrap().push(json!({
+        "kind": KIND,"id":guid(85),"relating_id":guid(84),"related_ids":[guid(82)]
+    }));
+    let changed = run(&input).unwrap();
+    link(&changed, 83, 80, 81);
+    link(&changed, 85, 84, 82);
+    link(&changed, 86, 84, 81);
+    link(&changed, 87, 80, 82);
+    assert_eq!(
+        changed.matches("=IFCRELCONNECTSSTRUCTURALMEMBER(").count(),
+        4
+    );
+}
+
+#[test]
+fn raw_counterpart_and_no_id_are_independent() {
+    let (_, mut input) = fixture();
+    input["relationships"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r["kind"] != KIND);
+    input["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelConnectsStructuralMember","fields":{
+            "GlobalId":guid(83),"RelatingStructuralMember":{"ref":guid(80)},
+            "RelatedStructuralConnection":{"ref":guid(81)}}
+    }));
+    link(&run(&input).unwrap(), 83, 80, 81);
+
+    let (_, mut input) = fixture();
+    row(&mut input).as_object_mut().unwrap().remove("id");
+    let wire = run(&input).unwrap();
+    assert!(!wire.contains(&format!("'{}'", guid(83))));
+    let (member, _) = record(&wire, "IFCSTRUCTURALCURVEMEMBER", 80);
+    let (point, _) = record(&wire, "IFCSTRUCTURALPOINTCONNECTION", 81);
+    let suffix = format!(",$,$,$,{member},{point},$,$,$,$);");
+    assert_eq!(
+        wire.lines()
+            .filter(
+                |line| line.contains("=IFCRELCONNECTSSTRUCTURALMEMBER(") && line.ends_with(&suffix)
+            )
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn wrong_endpoint_classes_fail_even_if_the_ids_exist() {
+    let (_, original) = fixture();
+    let mut input = original.clone();
+    row(&mut input)["relating_id"] = json!(guid(9));
+    rejects(
+        &input,
+        &[
+            ".relating_id",
+            "IfcBeam",
+            "expected IfcStructuralCurveMember",
+        ],
+    );
+
+    let mut input = original.clone();
+    row(&mut input)["related_ids"] = json!([guid(84)]);
+    rejects(
+        &input,
+        &[
+            ".related_ids[0]",
+            "IfcStructuralCurveMember",
+            "expected IfcStructuralPointConnection",
+        ],
+    );
+
+    let mut input = original;
+    row(&mut input)["relating_id"] = json!(guid(81));
+    row(&mut input)["related_ids"] = json!([guid(80)]);
+    rejects(
+        &input,
+        &[
+            ".relating_id",
+            "IfcStructuralPointConnection",
+            "expected IfcStructuralCurveMember",
+        ],
+    );
+}
+
+#[test]
+fn requires_one_explicit_existing_global_id_at_each_endpoint() {
+    let (_, original) = fixture();
+    for related in [
+        json!([]),
+        json!([guid(81), guid(82)]),
+        json!([guid(81), guid(81)]),
+    ] {
+        let mut input = original.clone();
+        row(&mut input)["related_ids"] = related;
+        rejects(&input, &[".related_ids", "supply exactly one authored"]);
+    }
+    let mut input = original.clone();
+    row(&mut input)["relating_id"] = json!("analytical-record-member");
+    rejects(
+        &input,
+        &[
+            ".relating_id references unknown identifier",
+            "analytical-record-member",
+        ],
+    );
+
+    let mut input = original;
+    row(&mut input)["related_ids"] = json!([guid(99)]);
+    rejects(
+        &input,
+        &[".related_ids references unknown identifier", &guid(99)],
+    );
+}
+
+#[test]
+fn duplicate_root_id_and_non_connection_fields_do_not_write() {
+    let (_, original) = fixture();
+    let mut input = original.clone();
+    row(&mut input)["id"] = json!(guid(86));
+    rejects(&input, &["duplicates GlobalId", &guid(86)]);
+
+    let mut input = original.clone();
+    row(&mut input)["factor"] = json!(1);
+    rejects(&input, &[".factor", "only groups_by_factor"]);
+
+    let mut input = original;
+    row(&mut input)["operation"] = json!("not a task");
+    rejects(&input, &[".operation", "only assigns_products_to_task"]);
+}
+
+#[test]
+fn compiled_schema_discovers_the_typed_point_relation_without_restricting_other_kinds() {
+    let schema: Value = serde_json::from_str(model_data_schema()).unwrap();
+    let def = &schema["$defs"]["relationship"];
+    assert!(def["properties"]["kind"]["enum"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(KIND)));
+    assert_eq!(
+        def["properties"]["related_ids"]["$ref"],
+        "#/$defs/globalIds"
+    );
+    let clause = def["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["if"]["properties"]["kind"]["const"] == KIND)
+        .unwrap();
+    assert_eq!(clause["then"]["properties"]["related_ids"]["maxItems"], 1);
+}
