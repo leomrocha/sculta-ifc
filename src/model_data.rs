@@ -3941,6 +3941,7 @@ impl ModelData {
                     "IfcShadingDeviceType",
                     "IfcAirTerminalType",
                     "IfcTankType",
+                    "IfcPipeFittingType",
                 ];
                 if !supported
                     .iter()
