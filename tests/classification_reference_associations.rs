@@ -16,8 +16,8 @@ fn gid(n: u32) -> String {
     format!("0r{n:020}")
 }
 
-fn fixture() -> (&'static str, Value) {
-    let (scene, meta) = MODEL.split_once(START).unwrap();
+fn fixture_json(source: &'static str) -> (&'static str, Value) {
+    let (scene, meta) = source.split_once(START).unwrap();
     let payload = meta
         .split_once(END)
         .unwrap()
@@ -26,7 +26,11 @@ fn fixture() -> (&'static str, Value) {
         .map(|line| line.strip_prefix("# ").unwrap())
         .collect::<Vec<_>>()
         .join("\n");
-    let mut existing: Value = serde_json::from_str(&payload).unwrap();
+    (scene, serde_json::from_str(&payload).unwrap())
+}
+
+fn fixture() -> (&'static str, Value) {
+    let (scene, mut existing) = fixture_json(MODEL);
     let added: Value = serde_json::from_str(ANNOTATION).unwrap();
     for field in ["classifications", "classification_associations"] {
         assert!(existing.get(field).is_none());
@@ -40,7 +44,11 @@ fn fixture() -> (&'static str, Value) {
 }
 
 fn wire(data: &Value) -> Result<String, String> {
-    let script = format!("{}{START}# {data}\n{END}\n", fixture().0);
+    wire_scene(fixture().0, data)
+}
+
+fn wire_scene(scene_src: &str, data: &Value) -> Result<String, String> {
+    let script = format!("{scene_src}{START}# {data}\n{END}\n");
     let parsed = parse_model_data(&script).map_err(|why| why.to_string())?;
     let mut scene = Scene::new();
     eval_script_typed(&mut scene, Dialect::Pipe, &script).map_err(|why| why.to_string())?;
@@ -191,11 +199,13 @@ fn rejects_missing_or_wrong_class_reference_and_unemitted_targets() {
         );
     }
     let mut data = original;
-    data["types"] = json!([{"id":gid(78),"ifc_class":"IfcSlabType","predefined_type":"ROOF","name":"Authored roof slab type"}]);
+    data["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcSlabType","fields":{"GlobalId":gid(78),"PredefinedType":"ROOF","Name":"Raw slab type"}
+    }));
     data["classification_associations"][0]["object_ids"] = json!([gid(78)]);
     confirms_refusal(
         &data,
-        &["classification_associations[0].object_ids", "IfcSlabType"],
+        &["classification_associations[0].object_ids", &gid(78)],
     );
 }
 
@@ -232,4 +242,98 @@ fn compiled_schema_has_only_explicit_classification_relation_fields() {
     assert_eq!(schema["$defs"]["globalIds"]["minItems"], 1);
     assert_eq!(schema["$defs"]["globalIds"]["uniqueItems"], true);
     assert_eq!(row["properties"].as_object().unwrap().len(), 3);
+}
+
+fn roof_fixture() -> (&'static str, Value) {
+    fixture_json(include_str!(
+        "fixtures/native-type-classification/model.sculta"
+    ))
+}
+
+fn roof_gid(n: u32) -> String {
+    format!("0P{n:020}")
+}
+
+fn roof_root(content: &str, name: &str, n: u32) -> String {
+    row(content, &format!("={name}('{}',", roof_gid(n))).to_owned()
+}
+
+fn review_ref(content: &str) -> &str {
+    row(
+        content,
+        "=IFCCLASSIFICATIONREFERENCE($,'ENV.REVIEW','Review separately',",
+    )
+}
+
+#[test]
+fn classification_targets_the_existing_roof_type_and_selected_occurrence_only() {
+    let (scene, mut data) = roof_fixture();
+    let out = wire_scene(scene, &data).unwrap();
+    let type_record = roof_root(&out, "IFCROOFTYPE", 30);
+    let occ = roof_root(&out, "IFCROOF", 8);
+    let prior = roof_root(&out, "IFCROOF", 7);
+    let mixed = roof_root(&out, "IFCRELASSOCIATESCLASSIFICATION", 66);
+    assert!(mixed.ends_with(&format!(
+        ",({},{}),{});",
+        step(&type_record),
+        step(&occ),
+        step(review_ref(&out))
+    )));
+    let prior_targets = format!(",({}),{});", step(&prior), step(leaf(&out)));
+    assert!(roof_root(&out, "IFCRELASSOCIATESCLASSIFICATION", 65).ends_with(&prior_targets));
+    assert_eq!(out.matches("=IFCRELASSOCIATESCLASSIFICATION(").count(), 2);
+    assert_eq!(out.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert!(out.contains("'ENV.UNASSIGNED'"));
+    data["classification_associations"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    let omitted = wire_scene(scene, &data).unwrap();
+    assert_eq!(roof_root(&omitted, "IFCROOFTYPE", 30), type_record);
+    assert_eq!(roof_root(&omitted, "IFCROOF", 8), occ);
+    assert_eq!(roof_root(&omitted, "IFCROOF", 7), prior);
+    assert_eq!(
+        omitted.matches("=IFCRELASSOCIATESCLASSIFICATION(").count(),
+        1
+    );
+}
+
+#[test]
+fn a_native_type_only_association_does_not_copy_it_to_its_occurrences() {
+    let (scene, mut input) = roof_fixture();
+    input["classification_associations"][1]["object_ids"] = json!([roof_gid(30)]);
+    let wire = wire_scene(scene, &input).unwrap();
+    let ty = roof_root(&wire, "IFCROOFTYPE", 30);
+    let edge = roof_root(&wire, "IFCRELASSOCIATESCLASSIFICATION", 66);
+    let only_type = format!(",({}),{});", step(&ty), step(review_ref(&wire)));
+    assert!(edge.ends_with(&only_type));
+    assert_eq!(wire.matches("=IFCRELASSOCIATESCLASSIFICATION(").count(), 2);
+    assert_eq!(wire.matches("=IFCRELDEFINESBYTYPE(").count(), 1);
+}
+
+#[test]
+fn raw_type_target_remains_an_independent_unchanged_relation() {
+    let (scene, mut input) = roof_fixture();
+    input["classification_associations"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    input["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelAssociatesClassification","fields":{
+            "GlobalId":roof_gid(66),"RelatedObjects":[{"ref":roof_gid(30)},{"ref":roof_gid(8)}],
+            "RelatingClassification":{"ref":"review-envelope"}
+        }
+    }));
+    let out = wire_scene(scene, &input).unwrap();
+    let ty = roof_root(&out, "IFCROOFTYPE", 30);
+    let occurrence = roof_root(&out, "IFCROOF", 8);
+    assert!(
+        roof_root(&out, "IFCRELASSOCIATESCLASSIFICATION", 66).ends_with(&format!(
+            ",({},{}),{});",
+            step(&ty),
+            step(&occurrence),
+            step(review_ref(&out))
+        ))
+    );
+    assert_eq!(out.matches("=IFCRELASSOCIATESCLASSIFICATION(").count(), 2);
 }

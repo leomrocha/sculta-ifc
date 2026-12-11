@@ -260,7 +260,7 @@ pub struct ObjectiveReference {
     pub r#ref: String,
 }
 
-/// Link an existing classification resource to explicit native product occurrences.
+/// Link an existing classification resource to explicit native products or product types.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClassificationAssociationData {

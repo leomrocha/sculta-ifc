@@ -261,8 +261,11 @@ fn write_classification_associations(
             typed_reference(
                 records.native_classes(),
                 id,
-                "an existing native IfcProduct occurrence",
-                |class| schema.is_subtype(class, "IfcProduct"),
+                "an existing native IfcProduct occurrence or IfcTypeProduct",
+                |class| {
+                    schema.is_subtype(class, "IfcProduct")
+                        || schema.is_subtype(class, "IfcTypeProduct")
+                },
                 &target_path,
             )?;
         }

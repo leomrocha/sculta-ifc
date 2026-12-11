@@ -2933,7 +2933,7 @@
       "items": {"$ref": "#/$defs/approvalAssociation"}
     },
     "classification_associations": {
-      "description": "Optional explicit associations of existing authored IfcClassificationReference resources to existing native IfcProduct occurrences. Nothing is classified automatically.",
+      "description": "Optional explicit associations of existing authored IfcClassificationReference resources to existing native IfcProduct occurrences or IfcTypeProduct definitions. Nothing is classified automatically.",
       "type": ["array", "null"],
       "items": {"$ref": "#/$defs/classificationAssociation"}
     },
