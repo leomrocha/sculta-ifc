@@ -6152,6 +6152,8 @@
         "host_id": {"$ref": "#/$defs/globalId"},
         "mode": {"enum": ["BODY", "REFERENCE"]},
         "voids_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "voids_name": {"type": ["string", "null"], "maxLength": 255, "description": "Optional authored IfcRelVoidsElement.Name, not the opening occurrence name."},
+        "voids_description": {"type": ["string", "null"], "description": "Optional authored IfcRelVoidsElement.Description, not the opening occurrence description."},
         "filling": {"anyOf": [{"$ref": "#/$defs/filling"}, {"type": "null"}]},
         "fillings": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/filling"}}, {"type": "null"}]}
       },

@@ -434,6 +434,10 @@ pub struct OpeningData {
     pub mode: OpeningMode,
     #[serde(default, deserialize_with = "technical_id")]
     pub voids_id: String,
+    /// Optional authored IfcRelVoidsElement.Name, not the occurrence name.
+    pub voids_name: Option<String>,
+    /// Optional authored IfcRelVoidsElement.Description, not the occurrence description.
+    pub voids_description: Option<String>,
     pub filling: Option<FillingData>,
     /// Additional authored filling occurrences for this opening.
     pub fillings: Option<Vec<FillingData>>,
@@ -3294,6 +3298,9 @@ impl ModelData {
             if opening.id == opening.host_id || !host_targets.insert(&opening.id) {
                 return err("an opening requires one distinct host");
             }
+            opt_ifc_label_literal(opening.voids_name.as_deref(), || {
+                format!("openings[{opening_index}].voids_name")
+            })?;
             if let Some(filling) = &opening.filling {
                 // IfcRelFillsElement.RelatedBuildingElement has the same type.
                 connection_element(objects, &filling.id, "openings[].filling.id")?;

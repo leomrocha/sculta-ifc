@@ -67,7 +67,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | `zones` | Authored `IfcSpatialZone` type and explicit member spaces. Membership does not reparent rooms. See [room group versus spatial zone](#room-group-versus-spatial-zone). |
 | `presentation_layers` | Named presentation membership referencing authored occurrence IDs. In IFC this binds shape representations, not construction layers or thermal properties. |
 | `space_boundaries` | Authored endpoints, optional space-local polygon, classifications, parent and corresponding boundary. A polygon can supply its normal through its point order. A relationship may omit geometry or a corresponding boundary; the exporter does not infer a partner or enforce boundary coverage. An explicit first-level row may instead reference one authored extruded or already-faceted space-side connection resource. |
-| `openings` | Explicit opening or voiding feature occurrence, its host ID, and `BODY` or `REFERENCE` mode. Fillings are available for `IfcOpeningElement` only. See [opening fillings](#opening-fillings) and [voiding features](#voiding-features). |
+| `openings` | Explicit opening or voiding feature occurrence, its host ID, and `BODY` or `REFERENCE` mode. Optional `voids_name` and `voids_description` describe only the host relationship. Fillings are available for `IfcOpeningElement` only. See [opening host text](#opening-host-text), [opening fillings](#opening-fillings) and [voiding features](#voiding-features). |
 | `projections` | Authored [projection elements and host links](#architectural-projections), for example a separate solid pilaster attached to a wall. |
 | `materials`, `material_assignments`, `layer_assignments` | Authored physical materials, optional direct assignment, or ordered layer membership. Source styles and author physics are separate. No catalog, guessed properties, or name matching. See [material layer metadata](#material-layer-metadata) and [material layer edge offsets](#material-layer-edge-offsets). |
 | `element_thermal` | Authored assembly U-value and optional glazing optical ratios. SHGC, visible light transmittance and direct solar transmittance are separate. |
@@ -86,6 +86,11 @@ Without `select`, an object record declares an authored entity with an explicit 
 - The IFC [subtraction feature rules](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFeatureElementSubtraction.htm) require one host and exclude using the feature as a host for another cut or as a filling. The feature cannot have direct spatial containment. `IfcRelFillsElement` supports an `IfcOpeningElement` as its opening; it does not support an `IfcVoidingFeature`.
 
 - Omit both filling fields for an authored voiding feature. Legacy opening and raw IFC paths remain available. The feature does not imply a design, member capacity, or receiver-specific result.
+
+### Opening host text
+
+- Optional `openings[].voids_name` and `openings[].voids_description` map to the existing [IfcRelVoidsElement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelVoidsElement.htm) `Name` and `Description` only. They do not name the host, opening, voiding feature or its fillings.
+- Name accepts up to 255 Unicode characters. Description is IFC text. Omit a field or use null to leave it unset; an authored empty string stays empty. Text does not change the supplied IDs, placement, shape, cut mode or existing filling links.
 
 ### Opening fillings
 

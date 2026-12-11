@@ -186,3 +186,129 @@ fn compiled_schema_exposes_optional_text_for_the_common_filling_record() {
     );
     assert!(def["properties"]["description"].get("maxLength").is_none());
 }
+
+fn void_host(content: &str) -> &str {
+    row_text(content, "IFCRELVOIDSELEMENT", 20)
+}
+
+#[test]
+fn writes_only_the_existing_void_host_text_slots() {
+    let (_, original) = fixture();
+    let prior = wire(&original).unwrap();
+    let mut authored = original;
+    authored["openings"][0]["voids_name"] = json!("Réservation d'origine α");
+    authored["openings"][0]["voids_description"] = json!("Dépose d'origine.\nRepère \\R-12\\.");
+    let out = wire(&authored).unwrap();
+    let cut = void_host(&out);
+    let host = step_id(row_text(&out, "IFCWALL", 5));
+    let opening = step_id(row_text(&out, "IFCOPENINGELEMENT", 6));
+    let label = r"'R\X2\00E9\X0\servation d''origine \X2\03B1\X0\'";
+    let description = r"'D\X2\00E9\X0\pose d''origine.\X\0ARep\X2\00E8\X0\re \\R-12\\.'";
+    let expected = format!("('{}',$,{label},{description},{host},{opening});", gid(20));
+    assert_eq!(cut.split_once("=IFCRELVOIDSELEMENT").unwrap().1, expected);
+    assert_eq!(out.matches("=IFCRELVOIDSELEMENT(").count(), 1);
+    assert_eq!(filling(&prior, 21), filling(&out, 21));
+    assert_eq!(filling(&prior, 22), filling(&out, 22));
+    for (class, n) in [
+        ("IFCWALL", 5),
+        ("IFCOPENINGELEMENT", 6),
+        ("IFCDOOR", 7),
+        ("IFCWINDOW", 8),
+    ] {
+        assert_eq!(row_text(&prior, class, n), row_text(&out, class, n));
+    }
+}
+
+#[test]
+fn omitted_null_empty_and_independent_void_fields_preserve_their_meaning() {
+    let (_, original) = fixture();
+    for (name, description, fields) in [
+        (None, None, "$,$,$,#"),
+        (Some(Value::Null), Some(Value::Null), "$,$,$,#"),
+        (Some(json!("")), Some(json!("")), "$,'','',#"),
+        (Some(json!("host label")), None, "$,'host label',$,#"),
+        (
+            None,
+            Some(json!("host description")),
+            "$,$,'host description',#",
+        ),
+    ] {
+        let mut input = original.clone();
+        for (key, value) in [("voids_name", name), ("voids_description", description)] {
+            if let Some(v) = value {
+                input["openings"][0][key] = v;
+            }
+        }
+        let out = wire(&input).unwrap();
+        assert!(void_host(&out).contains(fields), "{}", void_host(&out));
+    }
+}
+
+#[test]
+fn uses_ifclabel_limit_without_limiting_void_ifctext() {
+    let (_, mut input) = fixture();
+    input["openings"][0]["voids_name"] = json!("é".repeat(255));
+    input["openings"][0]["voids_description"] = json!("α".repeat(300));
+    let out = wire(&input).unwrap();
+    let raw = void_host(&out);
+    assert_eq!(raw.matches(r"\X2\00E9\X0\").count(), 255);
+    assert_eq!(raw.matches(r"\X2\03B1\X0\").count(), 300);
+    input["openings"][0]["voids_name"] = json!("é".repeat(256));
+    rejects(
+        &input,
+        &["openings[0].voids_name", "at most 255 characters"],
+    );
+}
+
+#[test]
+fn void_text_can_accompany_the_existing_optional_technical_id() {
+    let (_, mut input) = fixture();
+    input["openings"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("voids_id");
+    input["openings"][0]["voids_name"] = json!("Existing opening");
+    let out = wire(&input).unwrap();
+    let host = step_id(row_text(&out, "IFCWALL", 5));
+    let opening = step_id(row_text(&out, "IFCOPENINGELEMENT", 6));
+    let suffix = format!("',$,'Existing opening',$,{host},{opening});");
+    let row = out
+        .lines()
+        .find(|l| l.contains("=IFCRELVOIDSELEMENT("))
+        .unwrap();
+    assert!(!row.contains(&gid(20)));
+    assert!(row.ends_with(&suffix), "{row}");
+    assert_eq!(out.matches("=IFCRELVOIDSELEMENT(").count(), 1);
+}
+
+#[test]
+fn named_void_preserves_existing_identity_and_selective_host_checks() {
+    let (_, original) = fixture();
+    let mut input = original.clone();
+    input["openings"][0]["voids_name"] = json!("Existing opening");
+    input["openings"][0]["voids_id"] = json!(gid(21));
+    rejects(&input, &["duplicates GlobalId", &gid(21)]);
+    let mut input = original;
+    input["openings"][0]["voids_name"] = json!("Existing opening");
+    input["openings"][0]["host_id"] = json!(gid(3));
+    rejects(&input, &["openings[].host_id", "IfcElement"]);
+}
+
+#[test]
+fn compiled_schema_exposes_only_optional_void_text_slots() {
+    let schema: Value = serde_json::from_str(model_data_schema()).unwrap();
+    let def = &schema["$defs"]["opening"];
+    assert_eq!(def["required"], json!(["id", "host_id", "mode"]));
+    assert_eq!(
+        def["properties"]["voids_name"]["type"],
+        json!(["string", "null"])
+    );
+    assert_eq!(def["properties"]["voids_name"]["maxLength"], 255);
+    assert_eq!(
+        def["properties"]["voids_description"]["type"],
+        json!(["string", "null"])
+    );
+    assert!(def["properties"]["voids_description"]
+        .get("maxLength")
+        .is_none());
+}

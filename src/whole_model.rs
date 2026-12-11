@@ -1680,8 +1680,10 @@ fn apertures(
         out.entity(
             "IFCRELVOIDSELEMENT",
             format_args!(
-                "{},$,$,$,{host},{opening}",
-                Quoted(&ids.provided_or_new(&o.voids_id))
+                "{},$,{},{},{host},{opening}",
+                Quoted(&ids.provided_or_new(&o.voids_id)),
+                whole::optional_text(o.voids_name.as_deref()),
+                whole::optional_text(o.voids_description.as_deref()),
             ),
         );
         for f in o.authored_fillings() {
