@@ -1,0 +1,506 @@
+# Synthetic first-level room interface with two supplied faceted curved-boundary faces.
+# No generated geometry, suitability assessment or thermal simulation.
+# Synthetic curved wall and separate planar annex boundary. Lengths are metres.
+units("m")
+rotunda=cyl(2,2.5,segs=64,z0=0)|move(3,4,0.5)
+curve_wall=cyl(2.25,2.5,segs=64,z0=0)|cut(cyl(2,3,segs=64,z0=-0.25))|move(3,4,0.5)
+annex=box(3,2,2.5,z0=0)|move(10,4,0.5)
+plain_wall=box(3,0.25,2.5,z0=0)|move(10,2.875,0.5)
+# sculta-ifc:begin v1
+# {
+#   "project": {
+#     "id": "0X00000000000000000001",
+#     "name": "Synthetic curved room boundary interchange"
+#   },
+#   "objects": [
+#     {
+#       "id": "0X00000000000000000002",
+#       "ifc_class": "IfcBuilding",
+#       "name": "House fixture",
+#       "placement": {
+#         "origin": [
+#           12,
+#           10,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000003",
+#       "ifc_class": "IfcBuildingStorey",
+#       "name": "Ground floor",
+#       "placement": {
+#         "origin": [
+#           0,
+#           0,
+#           0.5
+#         ]
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000004",
+#       "ifc_class": "IfcSpace",
+#       "name": "Curved room",
+#       "placement": {
+#         "origin": [
+#           3,
+#           4,
+#           0.5
+#         ]
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "rotunda"
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000005",
+#       "ifc_class": "IfcWall",
+#       "name": "Curved wall",
+#       "placement": {
+#         "origin": [
+#           3,
+#           4,
+#           0.5
+#         ]
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "curve_wall"
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000006",
+#       "ifc_class": "IfcSpace",
+#       "name": "Annex room",
+#       "placement": {
+#         "origin": [
+#           10,
+#           4,
+#           0.5
+#         ]
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "annex"
+#       }
+#     },
+#     {
+#       "id": "0X00000000000000000007",
+#       "ifc_class": "IfcWall",
+#       "name": "Annex wall",
+#       "placement": {
+#         "origin": [
+#           10,
+#           2.875,
+#           0.5
+#         ]
+#       },
+#       "select": {
+#         "kind": "part",
+#         "name": "plain_wall"
+#       }
+#     }
+#   ],
+#   "relationships": [
+#     {
+#       "id": "0X00000000000000000020",
+#       "kind": "aggregates",
+#       "relating_id": "0X00000000000000000001",
+#       "related_ids": [
+#         "0X00000000000000000002"
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000021",
+#       "kind": "aggregates",
+#       "relating_id": "0X00000000000000000002",
+#       "related_ids": [
+#         "0X00000000000000000003"
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000022",
+#       "kind": "aggregates",
+#       "relating_id": "0X00000000000000000003",
+#       "related_ids": [
+#         "0X00000000000000000004",
+#         "0X00000000000000000006"
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000023",
+#       "kind": "contains",
+#       "relating_id": "0X00000000000000000003",
+#       "related_ids": [
+#         "0X00000000000000000005",
+#         "0X00000000000000000007"
+#       ]
+#     }
+#   ],
+#   "space_boundaries": [
+#     {
+#       "id": "0X00000000000000000033",
+#       "space_id": "0X00000000000000000006",
+#       "element_id": "0X00000000000000000007",
+#       "level": "second",
+#       "kind": "PHYSICAL",
+#       "exposure": "EXTERNAL",
+#       "polygon": [
+#         [
+#           -1.5,
+#           -1,
+#           0
+#         ],
+#         [
+#           1.5,
+#           -1,
+#           0
+#         ],
+#         [
+#           1.5,
+#           -1,
+#           2.5
+#         ],
+#         [
+#           -1.5,
+#           -1,
+#           2.5
+#         ]
+#       ]
+#     },
+#     {
+#       "id": "0X00000000000000000032",
+#       "space_id": "0X00000000000000000004",
+#       "element_id": "0X00000000000000000005",
+#       "level": "first",
+#       "kind": "PHYSICAL",
+#       "exposure": "EXTERNAL",
+#       "connection_geometry_ref": {
+#         "ref": "faceted-interface"
+#       }
+#     }
+#   ],
+#   "ifc_records": [
+#     {
+#       "key": "arc-centre",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "arc-axis",
+#       "entity": "IfcAxis2Placement2D",
+#       "fields": {
+#         "Location": {
+#           "ref": "arc-centre"
+#         }
+#       }
+#     },
+#     {
+#       "key": "circle",
+#       "entity": "IfcCircle",
+#       "fields": {
+#         "Position": {
+#           "ref": "arc-axis"
+#         },
+#         "Radius": 2.0
+#       }
+#     },
+#     {
+#       "key": "arc-start",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           2,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "arc-end",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           2
+#         ]
+#       }
+#     },
+#     {
+#       "key": "quarter-arc",
+#       "entity": "IfcTrimmedCurve",
+#       "fields": {
+#         "BasisCurve": {
+#           "ref": "circle"
+#         },
+#         "Trim1": [
+#           {
+#             "ref": "arc-start"
+#           }
+#         ],
+#         "Trim2": [
+#           {
+#             "ref": "arc-end"
+#           }
+#         ],
+#         "SenseAgreement": true,
+#         "MasterRepresentation": "CARTESIAN"
+#       }
+#     },
+#     {
+#       "key": "open-arc",
+#       "entity": "IfcArbitraryOpenProfileDef",
+#       "fields": {
+#         "ProfileType": "CURVE",
+#         "ProfileName": "Quarter arc local section",
+#         "Curve": {
+#           "ref": "quarter-arc"
+#         }
+#       }
+#     },
+#     {
+#       "key": "space-origin",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           0,
+#           0,
+#           0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "surface-frame",
+#       "entity": "IfcAxis2Placement3D",
+#       "fields": {
+#         "Location": {
+#           "ref": "space-origin"
+#         }
+#       }
+#     },
+#     {
+#       "key": "surface-up",
+#       "entity": "IfcDirection",
+#       "fields": {
+#         "DirectionRatios": [
+#           0,
+#           0,
+#           1
+#         ]
+#       }
+#     },
+#     {
+#       "key": "curve-side",
+#       "entity": "IfcSurfaceOfLinearExtrusion",
+#       "fields": {
+#         "SweptCurve": {
+#           "ref": "open-arc"
+#         },
+#         "Position": {
+#           "ref": "surface-frame"
+#         },
+#         "ExtrudedDirection": {
+#           "ref": "surface-up"
+#         },
+#         "Depth": 2.5
+#       }
+#     },
+#     {
+#       "key": "curved-interface",
+#       "entity": "IfcConnectionSurfaceGeometry",
+#       "fields": {
+#         "SurfaceOnRelatingElement": {
+#           "ref": "curve-side"
+#         }
+#       }
+#     },
+#     {
+#       "key": "facet-point-0",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           2.0,
+#           0.0,
+#           0.0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-point-1",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           1.990369453344394,
+#           0.1960342806591212,
+#           0.0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-point-2",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           1.9615705608064609,
+#           0.3901806440322565,
+#           0.0
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-point-3",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           2.0,
+#           0.0,
+#           2.5
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-point-4",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           1.990369453344394,
+#           0.1960342806591212,
+#           2.5
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-point-5",
+#       "entity": "IfcCartesianPoint",
+#       "fields": {
+#         "Coordinates": [
+#           1.9615705608064609,
+#           0.3901806440322565,
+#           2.5
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-ring-0",
+#       "entity": "IfcPolyLoop",
+#       "fields": {
+#         "Polygon": [
+#           {
+#             "ref": "facet-point-0"
+#           },
+#           {
+#             "ref": "facet-point-1"
+#           },
+#           {
+#             "ref": "facet-point-4"
+#           },
+#           {
+#             "ref": "facet-point-3"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-outer-0",
+#       "entity": "IfcFaceOuterBound",
+#       "fields": {
+#         "Bound": {
+#           "ref": "facet-ring-0"
+#         },
+#         "Orientation": true
+#       }
+#     },
+#     {
+#       "key": "facet-0",
+#       "entity": "IfcFace",
+#       "fields": {
+#         "Bounds": [
+#           {
+#             "ref": "facet-outer-0"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-ring-1",
+#       "entity": "IfcPolyLoop",
+#       "fields": {
+#         "Polygon": [
+#           {
+#             "ref": "facet-point-1"
+#           },
+#           {
+#             "ref": "facet-point-2"
+#           },
+#           {
+#             "ref": "facet-point-5"
+#           },
+#           {
+#             "ref": "facet-point-4"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "facet-outer-1",
+#       "entity": "IfcFaceOuterBound",
+#       "fields": {
+#         "Bound": {
+#           "ref": "facet-ring-1"
+#         },
+#         "Orientation": true
+#       }
+#     },
+#     {
+#       "key": "facet-1",
+#       "entity": "IfcFace",
+#       "fields": {
+#         "Bounds": [
+#           {
+#             "ref": "facet-outer-1"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "faceted-space-face-set",
+#       "entity": "IfcConnectedFaceSet",
+#       "fields": {
+#         "CfsFaces": [
+#           {
+#             "ref": "facet-0"
+#           },
+#           {
+#             "ref": "facet-1"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "authored-faceted-space-side",
+#       "entity": "IfcFaceBasedSurfaceModel",
+#       "fields": {
+#         "FbsmFaces": [
+#           {
+#             "ref": "faceted-space-face-set"
+#           }
+#         ]
+#       }
+#     },
+#     {
+#       "key": "faceted-interface",
+#       "entity": "IfcConnectionSurfaceGeometry",
+#       "fields": {
+#         "SurfaceOnRelatingElement": {
+#           "ref": "authored-faceted-space-side"
+#         }
+#       }
+#     }
+#   ]
+# }
+# sculta-ifc:end

@@ -6048,7 +6048,7 @@
           "minItems": 3
         },
         "connection_geometry_ref": {
-          "description": "Optional existing authored IfcConnectionSurfaceGeometry key for explicit level first. Relating space-side surface must be IfcSurfaceOfLinearExtrusion; related side stays omitted.",
+          "description": "Optional existing authored IfcConnectionSurfaceGeometry key for explicit level first. Relating space-side surface must be IfcSurfaceOfLinearExtrusion, or an already-authored IfcFaceBasedSurfaceModel for a PHYSICAL first-level boundary. Related side stays omitted.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "surface_on_related_element": {

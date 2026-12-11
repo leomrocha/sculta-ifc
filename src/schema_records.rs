@@ -908,10 +908,11 @@ impl<'data> PreparedRecords<'data, '_> {
     }
 
     /// Use the exact supplied space-side resource for a first-level boundary.
-    pub(crate) fn first_level_extruded_connection(
+    pub(crate) fn first_level_authored_connection(
         &self,
         key: &str,
         path: &str,
+        boundary_kind: crate::BoundaryKind,
     ) -> Result<Id, ExportError> {
         let (id, connection) = self.exact_authored_record(key, "IfcConnectionSurfaceGeometry", path)?;
         if supplied_field(connection, "SurfaceOnRelatedElement").is_some() {
@@ -921,12 +922,24 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         let at = format!("{path}.SurfaceOnRelatingElement");
-        let (_, extrusion) = self.authored_record_reference(
-            connection.fields.get("SurfaceOnRelatingElement"),
-            "IfcSurfaceOfLinearExtrusion",
+        let surface_key = authored_ref_key(connection.fields.get("SurfaceOnRelatingElement"), &at)?;
+        let (_, surface) = self.exact_authored_record_for_classes(
+            surface_key,
+            &["IfcSurfaceOfLinearExtrusion", "IfcFaceBasedSurfaceModel"],
             &at,
         )?;
-        let depth = extrusion.fields.get("Depth").and_then(Value::as_f64);
+        if surface.entity == "IfcFaceBasedSurfaceModel" {
+            if boundary_kind != crate::BoundaryKind::Physical {
+                return Err(invalid(
+                    &at,
+                    "an authored IfcFaceBasedSurfaceModel requires a PHYSICAL first-level space boundary",
+                ));
+            }
+            // The schema-record writer checks and emits the same authored
+            // face sets, faces and loops. Do not construct or retessellate them.
+            return Ok(id);
+        }
+        let depth = surface.fields.get("Depth").and_then(Value::as_f64);
         if !depth.is_some_and(|depth| depth.is_finite() && depth > 0.0) {
             return Err(invalid(
                 &format!("{at}.Depth"),
@@ -934,7 +947,7 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         let profile_at = format!("{at}.SweptCurve");
-        let profile_key = authored_ref_key(extrusion.fields.get("SweptCurve"), &profile_at)?;
+        let profile_key = authored_ref_key(surface.fields.get("SweptCurve"), &profile_at)?;
         self.entity_reference(profile_key, "IfcProfileDef", &profile_at)?;
         let (_, profile) = self.aliases.get(profile_key).ok_or_else(|| {
             invalid(

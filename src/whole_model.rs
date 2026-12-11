@@ -751,7 +751,8 @@ pub(crate) fn export(
         records.bind_shape_aspect_owner(key, owner, &at)?;
     }
     for boundary in deferred_boundaries {
-        let conn = records.first_level_extruded_connection(boundary.key, &boundary.at)?;
+        let conn =
+            records.first_level_authored_connection(boundary.key, &boundary.at, boundary.kind)?;
         out.entity_at(
             boundary.id,
             "IFCRELSPACEBOUNDARY1STLEVEL",
@@ -1684,6 +1685,7 @@ fn apertures(
 struct DeferredBoundary<'data> {
     id: Id,
     key: &'data str,
+    kind: crate::BoundaryKind,
     at: String,
     prefix: String,
     suffix: String,
@@ -1799,6 +1801,7 @@ fn boundaries<'data>(
             deferred.push(DeferredBoundary {
                 id: *rel,
                 key: &reference.r#ref,
+                kind: b.kind,
                 at,
                 prefix,
                 suffix,
