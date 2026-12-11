@@ -184,6 +184,25 @@ This is a property value type, not a catalog rule that creates, renames or check
 named equipment properties. A supplied generic `real` remains `IfcReal`, and
 `rotational_frequency` with `rev/s` keeps its own IFC measure and unit role.
 
+## Authored HVAC equipment voltage bounds
+
+Released
+[Pset_ElectricalDeviceCommon.RatedVoltage](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_ElectricalDeviceCommon.htm)
+uses [IfcPropertyBoundedValue](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPropertyBoundedValue.htm)
+with [IfcElectricVoltageMeasure](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcElectricVoltageMeasure.htm).
+Attach the property set to its authored distribution occurrence or type.
+Supply each authored bound or set point as
+`{"type":"electric_voltage","value":...}`. The same value type can be used
+for a single property. Optional `"unit":"V"` writes one explicit named IFC SI
+volt (`ELECTRICVOLTAGEUNIT` / `VOLT`). An omitted or null unit and an open
+bound stay unset; the exporter does not add a project unit or default.
+
+The supplied numeric value is preserved or the exporter reports that it
+would change. Zero and signed values are not treated as missing. Existing
+`real`, `frequency` with `Hz`, and `rotational_frequency` with `rev/s`
+remain distinct. The option neither enforces the property name nor
+calculates, converts, selects or verifies equipment ratings.
+
 ## Authored fan or pump rotational frequency
 
 Use `{"type":"rotational_frequency","value":...}` to write

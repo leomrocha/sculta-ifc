@@ -179,3 +179,118 @@ fn compiled_and_fragment_schema_agree_on_exact_frequency_wrapper_and_unit() {
         assert_eq!(kind["properties"]["value"]["type"], "number");
     }
 }
+
+fn rated_voltage(kind: &str, unit: Value) -> Value {
+    json!({"kind":"bounded","name":"RatedVoltage",
+          "upper":value(kind,json!(21.875)),"lower":value(kind,json!(0)),
+          "set_point":value(kind,json!(20.125)),"unit":unit})
+}
+
+#[test]
+fn authored_voltage_uses_its_named_si_role_without_a_project_unit() {
+    let wire = export(
+        &model(vec![
+            rated_voltage("electric_voltage", json!("V")),
+            single(
+                "SignedVoltage",
+                "electric_voltage",
+                json!(-0.125),
+                json!("V"),
+            ),
+            bounded("frequency", json!("Hz")),
+            single(
+                "OldRotation",
+                "rotational_frequency",
+                json!(33.875),
+                json!("rev/s"),
+            ),
+        ])
+        .to_string(),
+    )
+    .expect("authored voltage data");
+    let volts = step(row(&wire, "=IFCSIUNIT(*,.ELECTRICVOLTAGEUNIT.,$,.VOLT.);"));
+    let hz = step(row(&wire, "=IFCSIUNIT(*,.FREQUENCYUNIT.,$,.HERTZ.);"));
+    let rotation = step(row(&wire, ".ROTATIONALFREQUENCYUNIT."));
+    assert_ne!(volts, hz);
+    assert_ne!(volts, rotation);
+    assert!(row(&wire, "IFCELECTRICVOLTAGEMEASURE(21.875)").ends_with(&format!(
+        ",IFCELECTRICVOLTAGEMEASURE(21.875),IFCELECTRICVOLTAGEMEASURE(0.0),{volts},IFCELECTRICVOLTAGEMEASURE(20.125));"
+    )));
+    assert!(row(&wire, "IFCELECTRICVOLTAGEMEASURE(-0.125)").ends_with(&format!(",{volts});")));
+    assert!(!row(&wire, "=IFCUNITASSIGNMENT(")
+        .split(['(', ')', ','])
+        .any(|field| field == volts));
+}
+
+#[test]
+fn authored_voltage_preserves_open_bounds_absent_units_and_legacy_real() {
+    let wire = export(
+        &model(vec![
+            json!({"kind":"bounded","name":"RatedVoltage",
+                "lower":value("electric_voltage",json!(0))}),
+            json!({"kind":"bounded","name":"OpenLowerVoltage","upper":value("electric_voltage",json!(21.875)),
+                "lower":null,"unit":null}),
+            single("SignedNoUnit", "electric_voltage", json!(-0.125), Value::Null),
+        ])
+        .to_string(),
+    )
+    .expect("open and omitted fields");
+    assert!(wire.contains("('RatedVoltage',$,$,IFCELECTRICVOLTAGEMEASURE(0.0),$,$);"));
+    assert!(wire.contains("('OpenLowerVoltage',$,IFCELECTRICVOLTAGEMEASURE(21.875),$,$,$);"));
+    assert!(wire.contains("('SignedNoUnit',$,IFCELECTRICVOLTAGEMEASURE(-0.125),$);"));
+    assert!(!wire.contains(".ELECTRICVOLTAGEUNIT."));
+    let real = export(&model(vec![rated_voltage("real", Value::Null)]).to_string()).unwrap();
+    assert!(real.contains("('RatedVoltage',$,IFCREAL(21.875),IFCREAL(0.0),$,IFCREAL(20.125));"));
+    assert!(!real.contains("IFCELECTRICVOLTAGEMEASURE"));
+}
+
+#[test]
+fn authored_voltage_refuses_wrong_roles_and_nonrepresentable_decimal() {
+    for (kind, unit, expected) in [
+        ("electric_voltage", "Hz", "IFCELECTRICVOLTAGEMEASURE"),
+        ("electric_voltage", "W", "IFCELECTRICVOLTAGEMEASURE"),
+        ("frequency", "V", "IFCFREQUENCYMEASURE"),
+        ("rotational_frequency", "V", "IFCROTATIONALFREQUENCYMEASURE"),
+        ("real", "V", "IFCREAL"),
+    ] {
+        let why = export(&model(vec![rated_voltage(kind, json!(unit))]).to_string()).unwrap_err();
+        assert!(
+            why.contains("explicit unit does not match") && why.contains(expected),
+            "{why}"
+        );
+    }
+    let d = model(vec![single(
+        "ExactVoltage",
+        "electric_voltage",
+        json!(21.875),
+        json!("V"),
+    )])
+    .to_string();
+    assert!(export(&d.replace("21.875", "9007199254740993"))
+        .unwrap()
+        .contains("IFCELECTRICVOLTAGEMEASURE(9007199254740993.0)"));
+    assert!(export(&d.replace("21.875", "0.123456789123456789"))
+        .unwrap_err()
+        .contains("without changing its value"));
+}
+
+#[test]
+fn compiled_and_fragment_schema_agree_on_exact_voltage_wrapper_and_unit() {
+    let compiled: Value =
+        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let fragment: Value =
+        serde_json::from_str(include_str!("../schema/wide-properties-v1.json")).unwrap();
+    for doc in [compiled, fragment] {
+        let defs = &doc["$defs"];
+        assert!(defs["widePropertyUnit"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("V")));
+        let domain = defs["widePropertyValue"]["oneOf"].as_array().unwrap();
+        let kind = domain
+            .iter()
+            .find(|row| row["properties"]["type"]["const"] == "electric_voltage")
+            .unwrap();
+        assert_eq!(kind["properties"]["value"]["type"], "number");
+    }
+}

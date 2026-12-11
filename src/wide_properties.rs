@@ -172,6 +172,7 @@ pub enum PropertyValue {
     MassFlowRate(ExactMechanicalReal),
     HeatFluxDensity(ExactMechanicalReal),
     Torque(ExactMechanicalReal),
+    ElectricVoltage(ExactMechanicalReal),
     Frequency(ExactMechanicalReal),
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
@@ -328,6 +329,8 @@ pub enum PropertyUnit {
     KilogramPerSecond,
     #[serde(rename = "W/m2", alias = "W/m²", alias = "W/m^2")]
     WattPerSquareMetre,
+    #[serde(rename = "V")]
+    Volt,
     #[serde(rename = "Hz")]
     Hertz,
     #[serde(rename = "rev/s")]
@@ -363,6 +366,7 @@ enum Dimension {
     VolumetricFlowRate,
     MassFlowRate,
     HeatFluxDensity,
+    ElectricVoltage,
     // Same time exponent, distinct named IFC unit/measure from rotation.
     Frequency,
     RotationalFrequency,
@@ -408,6 +412,7 @@ impl PropertyValue {
             Self::MassFlowRate(_) => "IFCMASSFLOWRATEMEASURE",
             Self::HeatFluxDensity(_) => "IFCHEATFLUXDENSITYMEASURE",
             Self::Torque(_) => "IFCTORQUEMEASURE",
+            Self::ElectricVoltage(_) => "IFCELECTRICVOLTAGEMEASURE",
             Self::Frequency(_) => "IFCFREQUENCYMEASURE",
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
@@ -439,6 +444,7 @@ impl PropertyValue {
             Self::MassFlowRate(_) => MassFlowRate,
             Self::HeatFluxDensity(_) => HeatFluxDensity,
             Self::Torque(_) => Torque,
+            Self::ElectricVoltage(_) => ElectricVoltage,
             Self::Frequency(_) => Frequency,
             Self::RotationalFrequency(_) => RotationalFrequency,
             Self::LinearVelocity(_) => LinearVelocity,
@@ -493,6 +499,7 @@ impl PropertyValue {
             | Self::MassFlowRate(value)
             | Self::HeatFluxDensity(value)
             | Self::Torque(value)
+            | Self::ElectricVoltage(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value) => value.is_finite(),
@@ -539,6 +546,7 @@ impl PropertyValue {
             | Self::MassFlowRate(value)
             | Self::HeatFluxDensity(value)
             | Self::Torque(value)
+            | Self::ElectricVoltage(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value) => value.to_step(),
@@ -597,6 +605,7 @@ impl PropertyUnit {
             }
             Self::KilogramPerSecond => MassFlowRate,
             Self::WattPerSquareMetre => HeatFluxDensity,
+            Self::Volt => ElectricVoltage,
             Self::Hertz => Frequency,
             Self::RevolutionsPerSecond => RotationalFrequency,
             Self::MetrePerSecond => LinearVelocity,
@@ -626,6 +635,7 @@ impl PropertyUnit {
             VolumetricFlowRate => "VOLUMETRICFLOWRATEUNIT",
             MassFlowRate => "MASSFLOWRATEUNIT",
             HeatFluxDensity => "HEATFLUXDENSITYUNIT",
+            ElectricVoltage => "ELECTRICVOLTAGEUNIT",
             Frequency => "FREQUENCYUNIT",
             RotationalFrequency => "ROTATIONALFREQUENCYUNIT",
             LinearVelocity => "LINEARVELOCITYUNIT",
@@ -1602,6 +1612,7 @@ impl UnitWriter {
                     Dimension::PlaneAngle => "RADIAN",
                     Dimension::Pressure => "PASCAL",
                     Dimension::Force => "NEWTON",
+                    Dimension::ElectricVoltage => "VOLT",
                     Dimension::Frequency => "HERTZ",
                     Dimension::Energy => "JOULE",
                     Dimension::Power => "WATT",
