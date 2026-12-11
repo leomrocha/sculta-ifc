@@ -93,7 +93,7 @@ pub struct SpaceBoundary {
     pub parent_boundary_id: Option<String>,
     pub normal: Option<[f64; 3]>,
     pub polygon: Option<Vec<[f64; 3]>>,
-    /// Exact authored space-side connection resource on an explicit first-level boundary.
+    /// Exact authored space-side connection resource on an explicit first- or second-level boundary.
     pub connection_geometry_ref: Option<crate::model_data::AuthoredGeometryReference>,
     /// Optional second description of the same interface, in element-local coordinates.
     pub surface_on_related_element: Option<BoundarySurface>,

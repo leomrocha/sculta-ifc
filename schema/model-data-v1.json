@@ -6194,7 +6194,7 @@
           "minItems": 3
         },
         "connection_geometry_ref": {
-          "description": "Optional existing authored IfcConnectionSurfaceGeometry key for explicit level first. Relating space-side surface may be IfcSurfaceOfLinearExtrusion, an already-authored IfcFaceBasedSurfaceModel for a PHYSICAL first-level boundary, or an authored IfcCurveBoundedPlane with a 2D IfcCircle or an authored closed 2D IfcIndexedPolyCurve outer boundary with omitted or null Segments, and no inner rings. Related side stays omitted.",
+          "description": "Optional existing authored IfcConnectionSurfaceGeometry key for explicit level first or second. For first level, use IfcSurfaceOfLinearExtrusion, an already-authored IfcFaceBasedSurfaceModel for a PHYSICAL first-level boundary, or an authored IfcCurveBoundedPlane with a 2D IfcCircle or an authored closed 2D IfcIndexedPolyCurve outer boundary with omitted or null Segments, and no inner rings. For second level, use an authored IfcCurveBoundedPlane with a closed 2D IfcPolyline outer boundary and no inner rings. Related side stays omitted.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "surface_on_related_element": {
@@ -6216,7 +6216,7 @@
           "if": {"required": ["connection_geometry_ref"], "properties": {"connection_geometry_ref": {"type": "object"}}},
           "then": {
             "required": ["level"],
-            "properties": {"level": {"const": "first"}, "surface_on_related_element": {"type": "null"}},
+            "properties": {"level": {"enum": ["first", "second"]}, "surface_on_related_element": {"type": "null"}},
             "not": {"anyOf": [{"required": ["polygon"]}, {"required": ["normal"]}]}
           }
         }

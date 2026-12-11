@@ -313,6 +313,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - The [IfcRelSpaceBoundary geometry use definitions](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelSpaceBoundary.htm) allow these surfaces at first level. These routes do not change the planar second-level path. Omit the alias or use null for existing logical or polygon behavior. The raw schema-record route is unchanged.
 - The pinned IfcOpenShell 0.9.0.post1 reader triangulated the sample authored faceted surface and did not triangulate the prior extruded sample. This is a readback observation for the [synthetic curved-room fixture](tests/fixtures/faceted-curved-room-boundary/README.md), not a receiver rendering, geometric suitability or thermal simulation claim.
 
+### Existing authored second-level polygonal boundary
+
+- Set `space_boundaries[].level` to `"second"` and supply the existing `connection_geometry_ref` alias for a space-side [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Its relating surface must be one [IfcCurveBoundedPlane](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCurveBoundedPlane.htm) with an authored plane basis, one closed 2D `IfcPolyline` outer ring and an explicit empty `InnerBoundaries` list.
+- Supply all UV coordinates in the authored plane and IFC project length units. Repeat the first exact coordinate as the last point. Leave the resource's related-element side unset. Do not combine this alias with an inline polygon, normal or related-element surface.
+- For a room separated by a wall or window, keep each supplied `corresponding_id` and `parent_boundary_id` on its exact [IfcRelSpaceBoundary2ndLevel](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelSpaceBoundary2ndLevel.htm). The exporter does not choose, pair or reparent boundaries, infer openings, or modify any geometry. Omit the alias or set it to null for prior behavior.
+
 ### Connections using other elements
 
 - Each [IfcRelConnectsWithRealizingElements](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsWithRealizingElements.htm) refers to two distinct existing `IfcElement` occurrences by `relating_id` and `related_id`.

@@ -1853,12 +1853,19 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         .space_boundaries
         .iter()
         .filter(|boundary| {
-            boundary.level == Some(crate::SpaceBoundaryLevel::First)
-                && boundary.polygon.is_none()
+            matches!(
+                boundary.level,
+                Some(crate::SpaceBoundaryLevel::First | crate::SpaceBoundaryLevel::Second)
+            ) && boundary.polygon.is_none()
                 && boundary.normal.is_none()
                 && boundary.surface_on_related_element.is_none()
         })
-        .filter_map(|boundary| boundary.connection_geometry_ref.as_ref());
+        .filter_map(|boundary| {
+            boundary
+                .connection_geometry_ref
+                .as_ref()
+                .zip(boundary.level)
+        });
     if footprint_attachments.clone().next().is_none()
         && disk_attachments.clone().next().is_none()
         && solid_attachments.clone().next().is_none()
@@ -2175,7 +2182,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             fields.insert((index, "DirectionRatios"));
         }
     }
-    for attachment in plane_attachments {
+    for (attachment, level) in plane_attachments {
         let Some((_, connection)) = by_key
             .get(attachment.r#ref.as_str())
             .filter(|(_, row)| row.entity == "IfcConnectionSurfaceGeometry")
@@ -2201,7 +2208,21 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue;
         };
         let outer = bounded.fields.get("OuterBoundary");
-        let circle = if let Some((index, circle)) = outer.and_then(|at| resolve(at, "IfcCircle")) {
+        let circle = if level == crate::SpaceBoundaryLevel::Second {
+            let Some(points) = outer
+                .and_then(|at| resolve(at, "IfcPolyline"))
+                .and_then(|(_, row)| row.fields.get("Points"))
+                .and_then(Value::as_array)
+            else {
+                continue;
+            };
+            for point in points {
+                if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
+                    fields.insert((index, "Coordinates"));
+                }
+            }
+            None
+        } else if let Some((index, circle)) = outer.and_then(|at| resolve(at, "IfcCircle")) {
             fields.insert((index, "Radius"));
             Some(circle)
         } else if let Some((index, _)) = outer
@@ -3561,8 +3582,11 @@ impl ModelData {
                 if reference.r#ref.trim().is_empty() {
                     return err(format!("{at}.ref requires a nonblank key"));
                 }
-                if boundary.level != Some(crate::SpaceBoundaryLevel::First) {
-                    return err(format!("{at} requires explicit level: first"));
+                if !matches!(
+                    boundary.level,
+                    Some(crate::SpaceBoundaryLevel::First | crate::SpaceBoundaryLevel::Second)
+                ) {
+                    return err(format!("{at} requires explicit level: first or second"));
                 }
                 if boundary.polygon.is_some()
                     || boundary.normal.is_some()

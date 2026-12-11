@@ -1065,23 +1065,32 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|(id, _)| id)
     }
 
-    /// Use the exact supplied space-side resource for a first-level boundary.
-    pub(crate) fn first_level_authored_connection(
+    /// Reuse an existing space-side surface for an explicitly selected boundary level.
+    pub(crate) fn authored_space_boundary_connection(
         &self,
         key: &str,
         path: &str,
         boundary_kind: crate::BoundaryKind,
+        level: crate::SpaceBoundaryLevel,
         project_length: IfcLength,
     ) -> Result<Id, ExportError> {
         let (id, connection) = self.exact_authored_record(key, "IfcConnectionSurfaceGeometry", path)?;
         if supplied_field(connection, "SurfaceOnRelatedElement").is_some() {
             return Err(invalid(
                 &format!("{path}.SurfaceOnRelatedElement"),
-                "this first-level route allows only the authored relating space-side surface",
+                if level == crate::SpaceBoundaryLevel::Second {
+                    "this second-level route allows only the authored relating space-side surface"
+                } else {
+                    "this first-level route allows only the authored relating space-side surface"
+                },
             ));
         }
         let at = format!("{path}.SurfaceOnRelatingElement");
         let surface_key = authored_ref_key(connection.fields.get("SurfaceOnRelatingElement"), &at)?;
+        if level == crate::SpaceBoundaryLevel::Second {
+            self.second_level_bounded_plane(surface_key, &at)?;
+            return Ok(id);
+        }
         let (_, surface) = self.exact_authored_record_for_classes(
             surface_key,
             &[
@@ -1160,17 +1169,7 @@ impl<'data> PreparedRecords<'data, '_> {
                 },
             ));
         }
-        let plane_path = format!("{path}.BasisSurface");
-        let (_, plane) = self.authored_record_reference(
-            surface.fields.get("BasisSurface"),
-            "IfcPlane",
-            &plane_path,
-        )?;
-        let plane_pose_path = format!("{plane_path}.Position");
-        let plane_pose = plane.fields.get("Position").ok_or_else(|| {
-            invalid(&plane_pose_path, "expected an authored IfcAxis2Placement3D")
-        })?;
-        self.solid_position(plane_pose, &plane_pose_path)?;
+        self.authored_bounded_plane_basis(surface, path)?;
 
         if indexed {
             self.read_closed_polygon_curve(
@@ -1192,6 +1191,64 @@ impl<'data> PreparedRecords<'data, '_> {
         })?;
         self.authored_axis2_placement_2d(circle_pose, &circle_pose_path)
             .map(|_| ())
+    }
+
+    fn second_level_bounded_plane(&self, key: &str, path: &str) -> Result<(), ExportError> {
+        // Keep the rejection of the old first-level-only resource routes.
+        if self.aliases.get(key).is_some_and(|(_, row)| {
+            matches!(
+                row.entity.as_str(),
+                "IfcSurfaceOfLinearExtrusion" | "IfcFaceBasedSurfaceModel"
+            )
+        }) {
+            return Err(invalid(
+                path,
+                "this resource requires explicit level: first; the second-level route requires an authored IfcCurveBoundedPlane",
+            ));
+        }
+        let (_, plane) = self.exact_authored_record(key, "IfcCurveBoundedPlane", path)?;
+        if !plane
+            .fields
+            .get("InnerBoundaries")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            return Err(invalid(
+                &format!("{path}.InnerBoundaries"),
+                "the second-level authored polygonal plane requires an explicit empty InnerBoundaries list",
+            ));
+        }
+        self.authored_bounded_plane_basis(plane, path)?;
+        let outer = plane.fields.get("OuterBoundary");
+        let at = format!("{path}.OuterBoundary");
+        let key = authored_ref_key(outer, &at)?;
+        if self.aliases.get(key).is_some_and(|(_, row)| {
+            matches!(row.entity.as_str(), "IfcCircle" | "IfcIndexedPolyCurve")
+        }) {
+            return Err(invalid(
+                &at,
+                "this curve requires explicit level: first in the current native route; the second-level route requires an authored IfcPolyline",
+            ));
+        }
+        self.read_closed_polygon(outer, &at).map(|_| ())
+    }
+
+    fn authored_bounded_plane_basis(
+        &self,
+        surface: &AuthoredRecord,
+        path: &str,
+    ) -> Result<(), ExportError> {
+        let plane_path = format!("{path}.BasisSurface");
+        let (_, plane) = self.authored_record_reference(
+            surface.fields.get("BasisSurface"),
+            "IfcPlane",
+            &plane_path,
+        )?;
+        let plane_pose_path = format!("{plane_path}.Position");
+        let plane_pose = plane.fields.get("Position").ok_or_else(|| {
+            invalid(&plane_pose_path, "expected an authored IfcAxis2Placement3D")
+        })?;
+        self.solid_position(plane_pose, &plane_pose_path)
     }
 
     /// Verify the supplied fill boundary rings without creating or changing any IFC records.

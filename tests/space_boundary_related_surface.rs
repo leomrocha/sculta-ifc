@@ -112,3 +112,157 @@ fn a_related_surface_requires_the_space_surface_and_a_valid_plane() {
         "{bad}"
     );
 }
+
+const OTHER_SPACE: &str = "0000000000000000000004";
+const OTHER_BOUNDARY: &str = "0000000000000000000005";
+
+fn existing_second_level_surface() -> Value {
+    let mut model = spec(false, None);
+    model["objects"].as_array_mut().unwrap().push(json!({
+        "id":OTHER_SPACE,"ifc_class":"IfcSpace","placement":{"origin":[2.2,0,0],"rotation_deg":180}
+    }));
+    model["space_boundaries"] = json!([
+        {"id":BOUNDARY,"space_id":SPACE,"element_id":WALL,"kind":"PHYSICAL",
+         "exposure":"INTERNAL","level":"second","level_type":"2a","corresponding_id":OTHER_BOUNDARY,
+         "connection_geometry_ref":{"ref":"connection"}},
+        {"id":OTHER_BOUNDARY,"space_id":OTHER_SPACE,"element_id":WALL,"kind":"PHYSICAL",
+         "exposure":"INTERNAL","level":"second","level_type":"2a","corresponding_id":BOUNDARY}
+    ]);
+    model["ifc_records"] = json!([
+        {"key":"origin","entity":"IfcCartesianPoint","fields":{"Coordinates":[2,0,0]}},
+        {"key":"axis","entity":"IfcDirection","fields":{"DirectionRatios":[1,0,0]}},
+        {"key":"dir","entity":"IfcDirection","fields":{"DirectionRatios":[0,1,0]}},
+        {"key":"pose","entity":"IfcAxis2Placement3D","fields":{
+            "Location":{"ref":"origin"},"Axis":{"ref":"axis"},"RefDirection":{"ref":"dir"}}},
+        {"key":"plane","entity":"IfcPlane","fields":{"Position":{"ref":"pose"}}},
+        {"key":"a","entity":"IfcCartesianPoint","fields":{"Coordinates":[0,0]}},
+        {"key":"b","entity":"IfcCartesianPoint","fields":{"Coordinates":[1,0]}},
+        {"key":"c","entity":"IfcCartesianPoint","fields":{"Coordinates":[1,3]}},
+        {"key":"d","entity":"IfcCartesianPoint","fields":{"Coordinates":[0,3]}},
+        {"key":"ring","entity":"IfcPolyline","fields":{
+            "Points":[{"ref":"a"},{"ref":"b"},{"ref":"c"},{"ref":"d"},{"ref":"a"}]}},
+        {"key":"surface","entity":"IfcCurveBoundedPlane","fields":{
+            "BasisSurface":{"ref":"plane"},"OuterBoundary":{"ref":"ring"},"InnerBoundaries":[]}},
+        {"key":"connection","entity":"IfcConnectionSurfaceGeometry","fields":{
+            "SurfaceOnRelatingElement":{"ref":"surface"}}}
+    ]);
+    model
+}
+
+fn raw_fields<'a>(model: &'a mut Value, key: &str) -> &'a mut Value {
+    &mut model["ifc_records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|record| record["key"] == key)
+        .unwrap()["fields"]
+}
+
+fn step_row<'a>(wire: &'a str, id: &str, cls: &str) -> (&'a str, Vec<&'a str>) {
+    let token = format!("={cls}('{id}',");
+    let (row, fields) = wire
+        .lines()
+        .find_map(|line| line.split_once(&token))
+        .unwrap();
+    (row, fields.trim_end_matches(");").split(',').collect())
+}
+
+#[test]
+fn second_level_attachment_reuses_the_existing_space_side_and_keeps_the_authored_counterpart() {
+    let model = existing_second_level_surface();
+    let wire = export(model).unwrap();
+    let (a, a_fields) = step_row(&wire, BOUNDARY, "IFCRELSPACEBOUNDARY2NDLEVEL");
+    let (b, b_fields) = step_row(&wire, OTHER_BOUNDARY, "IFCRELSPACEBOUNDARY2NDLEVEL");
+    assert_eq!(a_fields[9], b);
+    assert_eq!(b_fields[9], a);
+    assert_eq!(a_fields[2], "'2a'");
+    assert_eq!(b_fields[5], "$");
+    assert_eq!(a_fields[3], step_row(&wire, SPACE, "IFCSPACE").0);
+    assert_eq!(a_fields[4], step_row(&wire, WALL, "IFCWALL").0);
+    let relation = wire
+        .lines()
+        .find(|line| line.starts_with(&format!("{}=IFCCONNECTIONSURFACEGEOMETRY(", a_fields[5])))
+        .unwrap();
+    let tail = relation.split_once('(').unwrap().1;
+    let (surface, absent) = tail.split_once(',').unwrap();
+    assert_eq!(absent, "$);");
+    assert!(wire.contains(&format!("{surface}=IFCCURVEBOUNDEDPLANE(")));
+    assert_eq!(wire.matches("=IFCPOLYLINE(").count(), 1);
+    assert_eq!(wire.matches("=IFCCURVEBOUNDEDPLANE(").count(), 1);
+}
+
+#[test]
+fn second_level_logical_omission_keeps_both_counterparts_and_the_unbound_surface() {
+    for optional in [None, Some(Value::Null)] {
+        let mut model = existing_second_level_surface();
+        if let Some(value) = optional {
+            model["space_boundaries"][0]["connection_geometry_ref"] = value;
+        } else {
+            model["space_boundaries"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("connection_geometry_ref");
+        }
+        let wire = export(model).unwrap();
+        let (_, a_fields) = step_row(&wire, BOUNDARY, "IFCRELSPACEBOUNDARY2NDLEVEL");
+        let (b, b_fields) = step_row(&wire, OTHER_BOUNDARY, "IFCRELSPACEBOUNDARY2NDLEVEL");
+        assert_eq!(a_fields[5], "$");
+        assert_eq!(b_fields[5], "$");
+        assert_eq!(a_fields[9], b);
+        assert_eq!(wire.matches("=IFCCURVEBOUNDEDPLANE(").count(), 1);
+    }
+}
+
+#[test]
+fn second_level_attachment_rejects_nonplanar_outer_rings_and_nonspace_roles() {
+    let base = existing_second_level_surface();
+    for (key, attr, value, path, msg) in [
+        (
+            "ring",
+            "Points",
+            json!([{"ref":"a"},{"ref":"b"},{"ref":"c"},{"ref":"d"}]),
+            ".OuterBoundary.Points",
+            "must explicitly close",
+        ),
+        (
+            "ring",
+            "Points",
+            json!([{"ref":"a"},{"ref":"c"},{"ref":"b"},{"ref":"d"},{"ref":"a"}]),
+            ".OuterBoundary.Points",
+            "self-intersecting planar outline",
+        ),
+        (
+            "a",
+            "Coordinates",
+            json!([0, 0, 0]),
+            ".OuterBoundary.Points",
+            "exactly two finite coordinates",
+        ),
+        (
+            "surface",
+            "InnerBoundaries",
+            json!([{"ref":"ring"}]),
+            ".InnerBoundaries",
+            "requires an explicit empty",
+        ),
+        (
+            "connection",
+            "SurfaceOnRelatedElement",
+            json!({"ref":"surface"}),
+            ".SurfaceOnRelatedElement",
+            "only the authored relating space-side",
+        ),
+    ] {
+        let mut input = base.clone();
+        raw_fields(&mut input, key)[attr] = value;
+        let err = export(input).unwrap_err();
+        assert!(err.contains(path) && err.contains(msg), "{err}");
+    }
+    let mut conflict = base;
+    conflict["space_boundaries"][0]["surface_on_related_element"] = related();
+    let err = export(conflict).unwrap_err();
+    assert!(
+        err.contains("connection_geometry_ref cannot combine"),
+        "{err}"
+    );
+}

@@ -751,15 +751,16 @@ pub(crate) fn export(
         records.bind_shape_aspect_owner(key, owner, &at)?;
     }
     for boundary in deferred_boundaries {
-        let conn = records.first_level_authored_connection(
+        let conn = records.authored_space_boundary_connection(
             boundary.key,
             &boundary.at,
             boundary.kind,
+            boundary.level,
             IfcLength::for_model(scene.unit),
         )?;
         out.entity_at(
             boundary.id,
-            "IFCRELSPACEBOUNDARY1STLEVEL",
+            boundary.entity,
             format_args!("{},{conn},{}", boundary.prefix, boundary.suffix),
         );
     }
@@ -1708,6 +1709,8 @@ fn apertures(
 
 struct DeferredBoundary<'data> {
     id: Id,
+    entity: &'static str,
+    level: SpaceBoundaryLevel,
     key: &'data str,
     kind: crate::BoundaryKind,
     at: String,
@@ -1817,13 +1820,17 @@ fn boundaries<'data>(
         }
         if let Some(reference) = &b.connection_geometry_ref {
             let at = format!("space_boundaries[{row}].connection_geometry_ref");
-            if b.level != Some(SpaceBoundaryLevel::First) || level != SpaceBoundaryLevel::First {
-                return Err(invalid(format!("{at} requires explicit level: first")));
+            if !matches!(level, SpaceBoundaryLevel::First | SpaceBoundaryLevel::Second)
+                || b.level != Some(level)
+            {
+                return Err(invalid(format!("{at} requires explicit level: first or second")));
             }
             // Only the explicit alias path waits for the authored record pass.
             // Its stable STEP ID is already available to other boundary links.
             deferred.push(DeferredBoundary {
                 id: *rel,
+                entity,
+                level,
                 key: &reference.r#ref,
                 kind: b.kind,
                 at,
