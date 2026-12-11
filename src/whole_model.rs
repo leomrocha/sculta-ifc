@@ -34,6 +34,7 @@ struct PendingShape<'a> {
     box_key: Option<&'a str>,
     reference_key: Option<&'a str>,
     footprint_key: Option<&'a str>,
+    annotation_fill: Option<(&'a str, Id)>,
     swept_solid_key: Option<&'a str>,
     swept_disk_key: Option<&'a str>,
     clearance_surfaces: Option<&'a [AuthoredGeometryReference]>,
@@ -322,6 +323,19 @@ pub(crate) fn export(
             .data
             .and_then(|m| m.reference_swept_disk_solid.as_ref())
             .map(|value| value.r#ref.as_str());
+        let annotation_fill_key = p
+            .data
+            .and_then(|m| m.annotation_fill_area_ref.as_ref())
+            .map(|value| value.r#ref.as_str());
+        if annotation_fill_key.is_some() {
+            let at = format!("occurrence '{}'.annotation_fill_area_ref", p.guid);
+            if p.class != "IfcAnnotation" {
+                return Err(invalid(format!("{at} requires an authored IfcAnnotation")));
+            }
+            if p.at.is_none() || p.data.and_then(|m| m.placement.as_ref()).is_none() {
+                return Err(invalid(format!("{at} requires an authored annotation placement")));
+            }
+        }
         let clearance_surfaces = p.data.and_then(|m| m.clearance_surfaces.as_deref());
         if clearance_surfaces.is_some() {
             let path = format!("occurrence '{}'.clearance_surfaces", p.guid);
@@ -493,11 +507,17 @@ pub(crate) fn export(
                 }
             }
         }
+        let annotation_fill = annotation_fill_key.map(|key| {
+            let representation = out.reserve();
+            reps.push(representation);
+            (key, representation)
+        });
         let definition = if box_key.is_some()
             || reference_key.is_some()
             || footprint_key.is_some()
             || swept_solid_key.is_some()
             || swept_disk_key.is_some()
+            || annotation_fill.is_some()
             || clearance_surfaces.is_some()
         {
             // Keep the existing PDS ID allocation and late raw-record
@@ -509,6 +529,7 @@ pub(crate) fn export(
                 box_key,
                 reference_key,
                 footprint_key,
+                annotation_fill,
                 swept_solid_key,
                 swept_disk_key,
                 clearance_surfaces,
@@ -565,6 +586,9 @@ pub(crate) fn export(
             authored_shapes.insert(guid, vec![s.representation]);
         } else if !reps.is_empty() {
             authored_shapes.insert(guid, reps);
+        }
+        if let Some((_, representation)) = annotation_fill {
+            authored_shapes.entry(guid).or_default().push(representation);
         }
         if let Some(node) = p.node {
             if p.data
@@ -767,6 +791,7 @@ fn write_shape_attachments(
 ) -> Result<(), ExportError> {
     let mut box_context = None;
     let mut clearance_context = None;
+    let mut annotation_context = None;
     for mut item in pending {
         if let Some(key) = item.box_key {
             let path = format!("occurrence '{}'.bounding_box.ref", item.owner);
@@ -840,6 +865,20 @@ fn write_shape_attachments(
                 "IFCSHAPEREPRESENTATION",
                 format_args!("{context},'Reference','AdvancedSweptSolid',({geometry})"),
             ));
+        }
+        if let Some((key, representation)) = item.annotation_fill {
+            let path = format!("occurrence '{}'.annotation_fill_area_ref", item.owner);
+            let area = records.annotation_fill_area(key, &path, project_length)?;
+            let plan = ctx
+                .plan
+                .ok_or_else(|| invalid("Annotation fill requires a plan context"))?;
+            let context = *annotation_context
+                .get_or_insert_with(|| subcontext(out, plan, "Annotation", "Plan", ".PLAN_VIEW."));
+            out.entity_at(
+                representation,
+                "IFCSHAPEREPRESENTATION",
+                format_args!("{context},'Annotation','Annotation2D',({area})"),
+            );
         }
         if let Some(surfaces) = item.clearance_surfaces {
             let mut items = Vec::with_capacity(surfaces.len());

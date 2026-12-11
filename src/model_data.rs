@@ -156,6 +156,8 @@ pub struct ObjectData {
     pub reference_polyline: Option<AuthoredGeometryReference>,
     /// Alias of an authored 2D IfcPolyline attached in the FootPrint plan context.
     pub footprint_polyline: Option<AuthoredGeometryReference>,
+    /// Existing authored 2D fill area for this explicitly placed IfcAnnotation.
+    pub annotation_fill_area_ref: Option<AuthoredGeometryReference>,
     /// Alias of an authored extrusion attached as a separate Reference shape.
     pub reference_swept_solid: Option<AuthoredGeometryReference>,
     /// Alias of an exact authored straight or single-arc swept disk in the local frame.
@@ -1729,7 +1731,14 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         .objects
         .iter()
         .filter_map(|obj| obj.reference_swept_solid.as_ref());
-    if disk_attachments.clone().next().is_none() && solid_attachments.clone().next().is_none() {
+    let fill_attachments = data
+        .objects
+        .iter()
+        .filter_map(|obj| obj.annotation_fill_area_ref.as_ref());
+    if disk_attachments.clone().next().is_none()
+        && solid_attachments.clone().next().is_none()
+        && fill_attachments.clone().next().is_none()
+    {
         return Ok(());
     }
     let by_key = data
@@ -1819,6 +1828,32 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             for reference in points {
                 if let Some((index, _)) = resolve(reference, "IfcCartesianPoint") {
                     fields.insert((index, "Coordinates"));
+                }
+            }
+        }
+    }
+    for attachment in fill_attachments {
+        let Some((_, area)) = by_key
+            .get(attachment.r#ref.as_str())
+            .filter(|(_, row)| row.entity == "IfcAnnotationFillArea")
+        else {
+            continue;
+        };
+        let inner = area.fields.get("InnerBoundaries").and_then(Value::as_array);
+        for curve in area
+            .fields
+            .get("OuterBoundary")
+            .into_iter()
+            .chain(inner.into_iter().flatten())
+        {
+            if let Some(points) = resolve(curve, "IfcPolyline")
+                .and_then(|(_, curve)| curve.fields.get("Points"))
+                .and_then(Value::as_array)
+            {
+                for reference in points {
+                    if let Some((index, _)) = resolve(reference, "IfcCartesianPoint") {
+                        fields.insert((index, "Coordinates"));
+                    }
                 }
             }
         }
@@ -2155,6 +2190,18 @@ impl ModelData {
                 }
                 if object.select.is_none() {
                     return err(format!("{at}.{field} requires an occurrence selector"));
+                }
+            }
+            if let Some(reference) = &object.annotation_fill_area_ref {
+                let field = format!("{at}.annotation_fill_area_ref");
+                if reference.r#ref.trim().is_empty() {
+                    return err(format!("{field}.ref must not be blank"));
+                }
+                if object.ifc_class.as_deref() != Some("IfcAnnotation") {
+                    return err(format!("{field} requires an authored IfcAnnotation"));
+                }
+                if object.placement.is_none() {
+                    return err(format!("{field} requires an authored annotation placement"));
                 }
             }
             if let Some(surfaces) = &object.clearance_surfaces {

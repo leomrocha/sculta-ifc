@@ -152,7 +152,9 @@ pub(crate) fn context_with(
         || meta
             .objects
             .iter()
-            .any(|object| object.footprint_polyline.is_some());
+            .any(|object| {
+                object.footprint_polyline.is_some() || object.annotation_fill_area_ref.is_some()
+            });
     let plan = needs_plan.then(|| {
         let point = out.entity("IFCCARTESIANPOINT", "(0.0,0.0)");
         let frame = out.entity("IFCAXIS2PLACEMENT2D", format_args!("{point},$"));

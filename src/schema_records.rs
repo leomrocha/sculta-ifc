@@ -950,6 +950,38 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
+    /// Verify the supplied fill boundary rings without creating or changing any IFC records.
+    pub(crate) fn annotation_fill_area(
+        &self,
+        key: &str,
+        path: &str,
+        project_length: IfcLength,
+    ) -> Result<Id, ExportError> {
+        let (id, area) = self.exact_authored_record(key, "IfcAnnotationFillArea", path)?;
+        let outer = self.read_closed_polygon(
+            area.fields.get("OuterBoundary"),
+            &format!("{path}.OuterBoundary"),
+        )?;
+        let inner_at = format!("{path}.InnerBoundaries");
+        if let Some(inner) = supplied_field(area, "InnerBoundaries") {
+            let curves = inner
+                .as_array()
+                .filter(|curves| !curves.is_empty())
+                .ok_or_else(|| {
+                    invalid(&inner_at, "requires a nonempty authored set of inner curves")
+                })?;
+            let inner = curves
+                .iter()
+                .enumerate()
+                .map(|(i, curve)| {
+                    self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            check_profile_voids(&outer, &inner, project_length.context_precision(), &inner_at)?;
+        }
+        Ok(id)
+    }
+
     /// Validate the Box Geometry contract without changing or copying the
     /// authored record. Lengths are already in the project's IFC units.
     pub(crate) fn bounding_box(&self, key: &str, path: &str) -> Result<Id, ExportError> {
