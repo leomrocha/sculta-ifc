@@ -10,9 +10,10 @@
 
 | IFC field | Input |
 |---|---|
-| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the unfilleted polygonal attachment. All use occurrence-local 3D coordinates. |
+| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the polygonal attachment. All use occurrence-local 3D coordinates. |
 | `Radius` | Required finite outer radius greater than zero. |
 | `InnerRadius` | Optional finite radius greater than zero and less than the outer radius. An omitted or null value leaves a solid disk. |
+| `FilletRadius` | Optional, for a polygonal attachment with a plain `IfcPolyline` only. Keep it omitted or null for an indexed attachment. |
 | `StartParam`, `EndParam` | Omit or set to null. The start and end of the bounded Directrix supply the sweep bounds. |
 
 Coordinates and radii use the **IFC project length unit**, not the Sculta input unit where the two differ. If the project uses millimetres, a radius of 8 means 8 mm. Supply all dimensions directly; the exporter does not derive radii, hollowing, paths, or flow data. It refuses to attach a linked decimal that would change value in the output.
@@ -31,12 +32,13 @@ Supply an `IfcPolyline` with two distinct authored `IfcCartesianPoint` endpoints
 
 4. Specify a disk `Radius` smaller than the radius of the circle defined by those points. Omit `SelfIntersect`, use null, or set it to false. The exporter keeps the supplied indices, coordinates, and optional point tags; it does not construct an arc or change any geometry.
 
-### Unfilleted polygonal Directrix
+### Polygonal Directrix
 
-- Supply an authored [IfcSweptDiskSolidPolygonal](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolidPolygonal.htm). Keep `FilletRadius` omitted or null for this attachment.
+- Supply an authored [IfcSweptDiskSolidPolygonal](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolidPolygonal.htm). Omit `FilletRadius` or use null when the model specifies no fillet.
 - A plain `IfcPolyline` refers to at least three finite local 3D Cartesian points in their authored order. The existing three-point route still checks an open bend at IFC context precision (`1e-8 m`). Longer paths keep every point and its original decimal value. This open route does not accept a repeated vertex, closed path or consecutive points coincident at that precision. It does not test arbitrary sweep intersections or miters.
 - The indexed route references an authored `IfcCartesianPointList3D` with at least two finite local 3D points. IFC implicitly joins the points in their supplied order when `Segments` is omitted or null. The writer emits no indices, does not copy the point list, and preserves optional tags and unset/null/false `SelfIntersect`. An explicit true flag, repeated vertex, closed path or consecutive points coincident at the context precision are outside this open attachment. The checks do not qualify arbitrary sweep intersections or miters.
-- The original raw resource, Body, Axis, pose and relationships are retained. The exporter constructs no arcs or fillets. Other paths (including explicit fillets) can still use [schema-driven records](schema-records.md) under the released IFC rules. In the earlier fillet fixture, IfcOpenShell 0.9.0.post1 read the authored fillet and passed EXPRESS validation but did not display the Reference. That is a reader observation for that fixture, not an IFC rule.
+- On a plain `IfcPolyline`, an explicitly supplied `FilletRadius` must be a nonnegative length that is at least `Radius` (EXPRESS `CorrectRadii`). The released IFC §8.8.3.44.1 also requires it not to exceed either end segment length or half any inner segment length. Equality is allowed at each limit. These are checks on the supplied values, in the IFC project length unit.
+- The original raw resource, Body, Axis, pose and relationships are retained. The exporter writes the supplied radius without changing coordinates or constructing fillet geometry. Other paths may use [schema-driven records](schema-records.md) under the released IFC rules. IfcOpenShell 0.9.0.post1 read the fillet and passed EXPRESS validation on the tested fixture but did not render its Reference. That reader result applies to the fixture.
 
 Other curve forms and explicit trims remain outside this attachment.
 The schema-driven IFC record path remains available.

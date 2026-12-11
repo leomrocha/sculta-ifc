@@ -233,6 +233,42 @@ fn compare_decimal_sum(
     result
 }
 
+// Compare |end - start|² with (multiplier * radius)², using the
+// authored IFC decimals. The difference is a sum of ten decimal products:
+// three start squares, three end squares, three cross terms and the bound.
+fn disk_segment_shorter_than_fillet(
+    start: [ScaledRatio; 3],
+    end: [ScaledRatio; 3],
+    radius: ScaledRatio,
+    multiplier: i32,
+) -> bool {
+    let mut digits = BTreeMap::<i32, i32>::new();
+    let mut add = |a: ScaledRatio, b: ScaledRatio, coefficient: i32| {
+        let (negative, mut significand, mut exponent) = a.product(b);
+        let sign = if negative { -coefficient } else { coefficient };
+        while significand != 0 {
+            *digits.entry(exponent).or_default() += sign * (significand % 10) as i32;
+            significand /= 10;
+            exponent += 1;
+        }
+    };
+    for (a, b) in start.into_iter().zip(end) {
+        add(a, a, 1);
+        add(b, b, 1);
+        add(a, b, -2);
+    }
+    add(radius, radius, -(multiplier * multiplier));
+    let Some((&lowest, _)) = digits.first_key_value() else {
+        return false;
+    };
+    let highest = *digits.last_key_value().expect("known nonempty terms").0;
+    let mut carry = 0;
+    for place in lowest..=highest {
+        carry = (carry + digits.get(&place).copied().unwrap_or_default()).div_euclid(10);
+    }
+    carry < 0
+}
+
 /// Compare the supplied infinite axis with the annular section's interior.
 /// Any line closer than the outer radius crosses the annulus, even if it
 /// also crosses the central void. Equality is a boundary touch, not a cut.
@@ -1300,7 +1336,7 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
-    /// Validate a straight, single-arc or unfilleted polygonal Reference sweep.
+    /// Validate a straight, single-arc or supported polygonal Reference sweep.
     /// The graph writer retains the original item and local coordinates.
     pub(crate) fn reference_swept_disk_solid(
         &self,
@@ -1314,12 +1350,6 @@ impl<'data> PreparedRecords<'data, '_> {
             path,
         )?;
         let polygonal = solid.entity == "IfcSweptDiskSolidPolygonal";
-        if polygonal && supplied_field(solid, "FilletRadius").is_some() {
-            return Err(invalid(
-                &format!("{path}.FilletRadius"),
-                "this polygonal Reference attachment retains only an unfilleted sweep; use schema-driven records for a supplied FilletRadius",
-            ));
-        }
         let radius = positive_length(solid, "Radius", path)?;
         let outer = ScaledRatio::from_number(radius).ok_or_else(|| {
             invalid(
@@ -1353,9 +1383,27 @@ impl<'data> PreparedRecords<'data, '_> {
                 &directrix_at,
             )?;
             if directrix.entity == "IfcIndexedPolyCurve" {
+                if supplied_field(solid, "FilletRadius").is_some() {
+                    return Err(invalid(
+                        &format!("{path}.FilletRadius"),
+                        "the indexed polygonal Reference attachment supports only an unfilleted sweep",
+                    ));
+                }
                 self.validate_indexed_polygonal_disk_line(directrix, &directrix_at, project_length)?;
             } else {
                 self.validate_polygonal_disk_line(directrix, &directrix_at, project_length)?;
+                if let Some(fillet) =
+                    optional_nonnegative_decimal_length(solid, "FilletRadius", path)?
+                {
+                    let fillet_at = format!("{path}.FilletRadius");
+                    if fillet.parameter_cmp(outer) == Ordering::Less {
+                        return Err(invalid(
+                            &fillet_at,
+                            "IfcSweptDiskSolidPolygonal.CorrectRadii requires FilletRadius >= Radius",
+                        ));
+                    }
+                    self.validate_plain_disk_fillet(directrix, &directrix_at, fillet, &fillet_at)?;
+                }
             }
             return Ok(id);
         }
@@ -1474,6 +1522,54 @@ impl<'data> PreparedRecords<'data, '_> {
                 "polygonal Directrix must remain open and noncollinear within IFC context precision (1e-8 m)",
             )
         })?;
+        Ok(())
+    }
+
+    fn validate_plain_disk_fillet(
+        &self,
+        polyline: &AuthoredRecord,
+        directrix_at: &str,
+        fillet: ScaledRatio,
+        fillet_at: &str,
+    ) -> Result<(), ExportError> {
+        let points = polyline.fields["Points"]
+            .as_array()
+            .expect("validated polygonal Directrix points");
+        let mut previous = None;
+        for (index, point) in points.iter().enumerate() {
+            let at = format!("{directrix_at}.Points[{index}]");
+            let values = self.authored_point_coordinates(Some(point), &at, PointDimension::Three)?;
+            let mut xyz = [ScaledRatio::ZERO; 3];
+            for (slot, value) in xyz.iter_mut().zip(values) {
+                *slot = value
+                    .as_number()
+                    .and_then(ScaledRatio::from_number)
+                    .ok_or_else(|| {
+                        invalid(&format!("{at}.Coordinates"), "cannot recover exact IFC coordinate")
+                    })?;
+            }
+            if let Some(start) = previous {
+                // §8.8.3.44.1 Informal Proposition, separate from CorrectRadii.
+                // Compare without rounding or modifying the supplied radius.
+                let endpoint = index == 1 || index + 1 == points.len();
+                let multiplier = if endpoint { 1 } else { 2 };
+                if disk_segment_shorter_than_fillet(start, xyz, fillet, multiplier) {
+                    let limit = if endpoint {
+                        "the end segment length"
+                    } else {
+                        "half the inner segment length"
+                    };
+                    return Err(invalid(
+                        fillet_at,
+                        format_args!(
+                            "IfcSweptDiskSolidPolygonal §8.8.3.44.1 requires FilletRadius <= {limit} at Directrix segment {} (zero-based)",
+                            index - 1
+                        ),
+                    ));
+                }
+            }
+            previous = Some(xyz);
+        }
         Ok(())
     }
 

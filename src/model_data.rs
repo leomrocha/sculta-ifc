@@ -1911,6 +1911,9 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue;
         };
         if let Some((_, polyline)) = resolve(directrix, "IfcPolyline") {
+            if disk.entity == "IfcSweptDiskSolidPolygonal" {
+                fields.insert((i, "FilletRadius"));
+            }
             if let Some(points) = polyline.fields.get("Points").and_then(Value::as_array) {
                 for reference in points.iter().take(point_count.unwrap_or(points.len())) {
                     if let Some((j, _)) = resolve(reference, "IfcCartesianPoint") {
