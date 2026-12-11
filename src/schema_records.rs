@@ -907,6 +907,12 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
+    /// Resolve only the exact existing concrete classification reference.
+    pub(crate) fn classification_reference(&self, alias: &str, path: &str) -> Result<Id, ExportError> {
+        self.exact_authored_record(alias, "IfcClassificationReference", path)
+            .map(|(id, _)| id)
+    }
+
     pub(crate) fn interference_connection_volume(
         &self,
         key: &str,

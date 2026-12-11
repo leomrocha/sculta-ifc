@@ -5,6 +5,7 @@ use crate::geometry::IfcLength;
 use crate::model_data::{ModelData, QuantityData, QuantityKind, TypeData};
 use crate::occurrence::{self, Class};
 use crate::schema_records::PreparedRecords;
+use crate::schema_values::Schema;
 use crate::spf::{Id, Quoted, Real, Writer};
 use crate::whole::{list, optional_id, optional_text, Context, Ids};
 use crate::wide_properties::{self, MaterialMeasureUnitReuse, TypePropertySets};
@@ -69,6 +70,7 @@ pub(crate) fn write(
     let mut units = Units::default();
     write_georeferencing(out, data, context, unit, &mut units)?;
     write_classifications(out, ids, data, by_id)?;
+    write_classification_associations(out, ids, data, records)?;
     let mut type_properties = write_quantities(out, ids, data, unit, by_id, classes, &mut units)?;
     for (target, properties) in wide_properties::write(
         out,
@@ -228,6 +230,46 @@ fn write_classifications(
         out.entity(
             "IFCRELASSOCIATESCLASSIFICATION",
             format_args!("{},$,$,$,{},{}", Quoted(&rel), list(&target), reference),
+        );
+    }
+    Ok(())
+}
+
+/// Associate the exact authored reference without interpreting its source tree.
+fn write_classification_associations(
+    out: &mut Writer,
+    ids: &mut Ids,
+    data: &ModelData,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    let Some(rows) = data.classification_associations.as_deref() else {
+        return Ok(());
+    };
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let schema = Schema::load()?;
+    for (i, row) in rows.iter().enumerate() {
+        let at = format!("classification_associations[{i}]");
+        let reference = records.classification_reference(
+            &row.reference_ref.r#ref,
+            &format!("{at}.reference_ref.ref"),
+        )?;
+        let target_path = format!("{at}.object_ids");
+        for id in &row.object_ids {
+            typed_reference(
+                records.native_classes(),
+                id,
+                "an existing native IfcProduct occurrence",
+                |class| schema.is_subtype(class, "IfcProduct"),
+                &target_path,
+            )?;
+        }
+        let targets = refs(records.native_ids(), &row.object_ids, &target_path)?;
+        let guid = key(ids, row.id.as_deref().unwrap_or_default());
+        out.entity(
+            "IFCRELASSOCIATESCLASSIFICATION",
+            format_args!("{},$,$,$,{},{}", Quoted(&guid), list(&targets), reference),
         );
     }
     Ok(())

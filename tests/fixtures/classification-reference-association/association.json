@@ -1,0 +1,76 @@
+{
+  "classifications": [
+    {
+      "system": "Synthetic finish register",
+      "source": "Fixture author",
+      "identification": "FASCIA-01",
+      "name": "Fascia witness",
+      "relationship_id": "0r00000000000000000066",
+      "object_ids": [
+        "0r00000000000000000007"
+      ]
+    }
+  ],
+  "ifc_records": [
+    {
+      "key": "retained-envelope",
+      "entity": "IfcClassificationReference",
+      "fields": {
+        "Identification": "ENV.RETAINED",
+        "Name": "Éléments d’enveloppe conservés",
+        "ReferencedSource": {
+          "ref": "envelope-group"
+        },
+        "Description": "Synthetic inventory entry for retained fabric",
+        "Sort": "03",
+        "Location": "https://example.invalid/catalog/envelope/retained"
+      }
+    },
+    {
+      "key": "review-envelope",
+      "entity": "IfcClassificationReference",
+      "fields": {
+        "Identification": "ENV.REVIEW",
+        "Name": "Review separately",
+        "ReferencedSource": {
+          "ref": "envelope-group"
+        },
+        "Sort": "04"
+      }
+    },
+    {
+      "key": "envelope-group",
+      "entity": "IfcClassificationReference",
+      "fields": {
+        "Identification": "ENV",
+        "Name": "Envelope families",
+        "ReferencedSource": {
+          "ref": "survey-catalog"
+        },
+        "Sort": "10"
+      }
+    },
+    {
+      "key": "survey-catalog",
+      "entity": "IfcClassification",
+      "fields": {
+        "Source": "Synthetic fixture author",
+        "Edition": "2026-01",
+        "Name": "Synthetic renovation inventory",
+        "Specification": "https://example.invalid/catalog"
+      }
+    }
+  ],
+  "classification_associations": [
+    {
+      "id": "0r00000000000000000065",
+      "reference_ref": {
+        "ref": "retained-envelope"
+      },
+      "object_ids": [
+        "0r00000000000000000004",
+        "0r00000000000000000009"
+      ]
+    }
+  ]
+}
