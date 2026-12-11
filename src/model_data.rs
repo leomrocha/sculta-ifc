@@ -1647,10 +1647,12 @@ fn visit_recoverable_profile_decimals<'a>(
         }
     }
     for attachment in attachments {
-        let Some(sweep) = records
-            .get(&attachment.r#ref)
-            .filter(|record| record.entity == "IfcExtrudedAreaSolid")
-        else {
+        let Some(sweep) = records.get(&attachment.r#ref).filter(|record| {
+            matches!(
+                record.entity.as_str(),
+                "IfcExtrudedAreaSolid" | "IfcFixedReferenceSweptAreaSolid"
+            )
+        }) else {
             continue;
         };
         let Some(profile_ref) = sweep
@@ -1661,6 +1663,9 @@ fn visit_recoverable_profile_decimals<'a>(
             continue;
         };
         let Some(profile) = records.get(&profile_ref.r#ref).filter(|record| {
+            if sweep.entity == "IfcFixedReferenceSweptAreaSolid" {
+                return record.entity == "IfcRectangleHollowProfileDef";
+            }
             matches!(
                 record.entity.as_str(),
                 "IfcRoundedRectangleProfileDef"
@@ -2245,7 +2250,9 @@ impl ModelData {
             .filter(|(_, record)| {
                 matches!(
                     record.entity.as_str(),
-                    "IfcExtrudedAreaSolid" | "IfcRevolvedAreaSolid"
+                    "IfcExtrudedAreaSolid"
+                        | "IfcFixedReferenceSweptAreaSolid"
+                        | "IfcRevolvedAreaSolid"
                 ) || !reference_profile_decimal_fields(&record.entity).is_empty()
             })
             .filter_map(|(index, record)| record.key.as_deref().map(|key| (key, (index, record))))
@@ -2258,6 +2265,7 @@ impl ModelData {
                 "IfcExtrudedAreaSolid" => {
                     !reference_profile_decimal_fields(&profile.entity).is_empty()
                 }
+                "IfcFixedReferenceSweptAreaSolid" => profile.entity == "IfcRectangleHollowProfileDef",
                 "IfcRevolvedAreaSolid" => profile.entity == "IfcCircleHollowProfileDef",
                 _ => false,
             };

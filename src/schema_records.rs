@@ -1690,8 +1690,10 @@ impl<'data> PreparedRecords<'data, '_> {
         let revolved = solid.entity == "IfcRevolvedAreaSolid";
         let profile_at = format!("{path}.SweptArea");
         let profile_key = authored_ref_key(solid.fields.get("SweptArea"), &profile_at)?;
-        let start_classes: &[&str] = if tapered || fixed_reference {
+        let start_classes: &[&str] = if tapered {
             &["IfcRectangleProfileDef"]
+        } else if fixed_reference {
+            &["IfcRectangleProfileDef", "IfcRectangleHollowProfileDef"]
         } else if revolved {
             &["IfcRectangleProfileDef", "IfcCircleHollowProfileDef"]
         } else {

@@ -87,9 +87,16 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 
 - To attach a curved rectangular reference, supply an exact
   [IfcFixedReferenceSweptAreaSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFixedReferenceSweptAreaSolid.htm).
-  Its `SweptArea` is an authored `IfcRectangleProfileDef` with `ProfileType: "AREA"`,
-  finite positive dimensions and an optional 2D placement. The solid's 3D
-  placement is also optional.
+  Supply an exact `IfcRectangleProfileDef` or
+  [`IfcRectangleHollowProfileDef`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRectangleHollowProfileDef.htm)
+  as `SweptArea` with `ProfileType: "AREA"`, positive dimensions and an optional
+  2D placement. The solid's 3D placement is also optional.
+- A hollow section preserves the supplied `WallThickness` and optional
+  `InnerFilletRadius` and `OuterFilletRadius`. The same released wall and fillet
+  rules as for straight hollow profiles apply. An explicit zero radius remains
+  zero; omitted and null radii remain unset. These fields use the project
+  length unit and must retain the authored decimal values. The exporter
+  neither derives the wall or fillets nor generates a new profile.
 - `Directrix` references one `IfcIndexedPolyCurve` with a 3D point list and
   exactly one typed `IfcArcIndex`. Its three authored indices define an
   arc in a coordinate plane. Supply a nonzero `FixedReference` along the

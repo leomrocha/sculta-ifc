@@ -207,3 +207,158 @@ fn refuses_lost_decimals_only_for_native_fixed_reference_input() {
         );
     }
 }
+
+fn hollow_metadata() -> Value {
+    let mut m = metadata();
+    m["ifc_records"][1]["entity"] = json!("IfcRectangleHollowProfileDef");
+    let profile = m["ifc_records"][1]["fields"].as_object_mut().unwrap();
+    profile.insert("ProfileName".into(), json!("Authored hollow rectangle"));
+    profile.insert("WallThickness".into(), json!(1.125));
+    profile.insert("InnerFilletRadius".into(), json!(0.375));
+    profile.insert("OuterFilletRadius".into(), json!(1.5));
+    m
+}
+
+fn hollow_record(wire: &str) -> (&str, Vec<&str>) {
+    let (id, fields) = wire
+        .lines()
+        .find_map(|line| line.split_once("=IFCRECTANGLEHOLLOWPROFILEDEF("))
+        .expect("one hollow profile");
+    (id, fields.trim_end_matches(");").split(',').collect())
+}
+
+#[test]
+fn attaches_the_authored_hollow_profile_without_rebuilding_body_or_directrix() {
+    let file = export(&source(&hollow_metadata())).unwrap();
+    let (profile, fields) = hollow_record(&file);
+    assert_eq!(&fields[..2], [".AREA.", "'Authored hollow rectangle'"]);
+    assert!(fields[2].starts_with('#'));
+    assert_eq!(&fields[3..], ["14.5", "6.25", "1.125", "0.375", "1.5"]);
+    let (sweep, sweep_fields) = file
+        .lines()
+        .find_map(|line| line.split_once("=IFCFIXEDREFERENCESWEPTAREASOLID("))
+        .unwrap();
+    assert!(sweep_fields.starts_with(&format!("{profile},#")));
+    assert!(file.contains(&format!(",'Reference','AdvancedSweptSolid',({sweep}));")));
+    assert!(file.contains("'Body','Tessellation'"));
+    assert!(file.contains("'Axis','Curve3D'"));
+    assert!(file.contains("IFCARCINDEX((3,1,2))"));
+    assert!(file.contains("=IFCDIRECTION((0.0,0.0,2.0));"));
+    assert!(file.contains("=IFCCARTESIANPOINT((1.25,-2.0));"));
+}
+
+#[test]
+fn hollow_profile_keeps_zero_distinct_from_unset_and_uses_existing_frame_omission() {
+    let mut m = hollow_metadata();
+    m["ifc_records"][0]["fields"]["Position"] = Value::Null;
+    let profile = m["ifc_records"][1]["fields"].as_object_mut().unwrap();
+    profile.remove("Position");
+    profile.insert("InnerFilletRadius".into(), json!(0));
+    profile.insert("OuterFilletRadius".into(), Value::Null);
+    let file = export(&source(&m)).unwrap();
+    let (_, fields) = hollow_record(&file);
+    assert_eq!(fields[2], "$");
+    assert_eq!(&fields[3..], ["14.5", "6.25", "1.125", "0.0", "$"]);
+
+    m["ifc_records"][1]["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("InnerFilletRadius");
+    let file = export(&source(&m)).unwrap();
+    let (_, fields) = hollow_record(&file);
+    assert_eq!(&fields[6..], ["$", "$"]);
+    m["objects"][0]["reference_swept_solid"] = Value::Null;
+    let raw = export(&source(&m)).unwrap();
+    assert!(raw.contains("=IFCFIXEDREFERENCESWEPTAREASOLID("));
+    assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
+fn hollow_profile_respects_only_the_released_independent_wall_and_fillet_limits() {
+    let mut edge = hollow_metadata();
+    edge["ifc_records"][1]["fields"]["InnerFilletRadius"] = json!(2.0);
+    edge["ifc_records"][1]["fields"]["OuterFilletRadius"] = json!(3.125);
+    let file = export(&source(&edge)).unwrap();
+    assert_eq!(&hollow_record(&file).1[6..], ["2.0", "3.125"]);
+
+    for (field, value, why) in [
+        ("WallThickness", json!(3.125), "ValidWallThickness"),
+        ("InnerFilletRadius", json!(2.00001), "ValidInnerRadius"),
+        ("OuterFilletRadius", json!(3.12501), "ValidOuterRadius"),
+        ("InnerFilletRadius", json!(-0.25), ".InnerFilletRadius"),
+        ("ProfileType", json!("CURVE"), "requires AREA"),
+    ] {
+        let mut m = hollow_metadata();
+        m["ifc_records"][1]["fields"][field] = value;
+        let error = export(&source(&m)).unwrap_err();
+        assert!(error.contains(why), "{field}: {error}");
+    }
+}
+
+#[test]
+fn hollow_profile_checks_the_same_fixed_arc_contract_and_does_not_widen_taper() {
+    let mut planar = hollow_metadata();
+    planar["ifc_records"][2]["fields"]["DirectionRatios"] = json!([1, 0, 0]);
+    let error = export(&source(&planar)).unwrap_err();
+    assert!(error.contains("perpendicular coordinate plane"), "{error}");
+    let mut wrong_profile = hollow_metadata();
+    wrong_profile["ifc_records"][1]["entity"] = json!("IfcCircleHollowProfileDef");
+    let error = export(&source(&wrong_profile)).unwrap_err();
+    assert!(
+        error.contains("SweptArea") && error.contains("expected authored IfcRectangleProfileDef"),
+        "{error}"
+    );
+    let mut taper = hollow_metadata();
+    taper["ifc_records"][0]["entity"] = json!("IfcExtrudedAreaSolidTapered");
+    taper["ifc_records"][0]["fields"] = json!({
+        "SweptArea":{"ref":"section"},
+        "EndSweptArea":{"ref":"section"},
+        "ExtrudedDirection":{"ref":"normal"},
+        "Depth":20
+    });
+    let error = export(&source(&taper)).unwrap_err();
+    assert!(
+        error.contains("SweptArea") && error.contains("expected authored IfcRectangleProfileDef"),
+        "{error}"
+    );
+}
+
+#[test]
+fn hollow_fixed_reference_reuses_scoped_exact_profile_decimal_handling() {
+    let fixture = source(&hollow_metadata());
+    let exact = fixture.replace("\"XDim\":14.5", "\"XDim\":9007199254740993e0");
+    assert_ne!(exact, fixture);
+    let wire = export(&exact).unwrap();
+    assert_eq!(hollow_record(&wire).1[3], "9007199254740993.0");
+    let recovered = fixture.replace(
+        "\"WallThickness\":1.125",
+        "\"WallThickness\":239999999999999960000000000000e-30",
+    );
+    assert_ne!(recovered, fixture);
+    assert_eq!(
+        hollow_record(&export(&recovered).unwrap()).1[5],
+        "0.23999999999999996"
+    );
+
+    for (field, token) in [
+        ("WallThickness", "1.12500000000000000001"),
+        ("InnerFilletRadius", "1e-400"),
+        ("OuterFilletRadius", "1.50000000000000000001"),
+    ] {
+        let before = match field {
+            "WallThickness" => "1.125",
+            "InnerFilletRadius" => "0.375",
+            _ => "1.5",
+        };
+        let changed = fixture.replace(
+            &format!("\"{field}\":{before}"),
+            &format!("\"{field}\":{token}"),
+        );
+        assert_ne!(changed, fixture);
+        let error = export(&changed).unwrap_err();
+        assert!(
+            error.contains(field) && error.contains("authored decimal"),
+            "{error}"
+        );
+    }
+}
