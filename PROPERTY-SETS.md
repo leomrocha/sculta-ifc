@@ -37,7 +37,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
 `mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`,
-`linear_velocity`, and `sound_pressure`. Logical values use the strings
+`linear_velocity`, `sound_pressure`, and `ph`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
 
@@ -136,6 +136,27 @@ The exporter retains the supplied paired-value order, values, and owner.
 - Existing `pressure` or `real` values keep their IFC types. The
   wrapper is explicit; naming a property does not change its value
   or unit. Standard table rules still apply to both authored columns.
+
+## Authored pH sensor property
+
+Use `{"type":"ph","value":6.875}` for an explicitly authored
+[`IfcPHMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPHMeasure.htm)
+such as the bounded `SetPointPH` in
+[`Pset_SensorTypePHSensor`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_SensorTypePHSensor.htm).
+The IFC measure accepts values from 0 to 14 inclusive (WR21). This
+range applies only to the explicit `ph` wrapper; `real` keeps its
+existing IFC type and behavior.
+
+- Supply only the existing authored `upper`, `lower`, or
+  `set_point` values. Omitted or null slots stay unset. An authored
+  zero is not omitted. The exporter derives no value or bound.
+- Omit `unit` or set it to null for the native pH wrapper. No
+  property or project unit is created. If your source explicitly
+  provides a PHUNIT record, keep the unit and property together in
+  the existing [schema-driven records](schema-records.md) route.
+- An occurrence retains its authored property-set assignment. An
+  authored type retains its own set directly. No sensor, port,
+  system link, reading or control action is produced from the data.
 
 ## Authored pump mass-flow range
 

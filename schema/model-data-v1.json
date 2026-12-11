@@ -5402,6 +5402,24 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "ph"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 14
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "thermal_conductivity"
             },
             "value": {

@@ -177,6 +177,7 @@ pub enum PropertyValue {
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
     SoundPressure(ExactMechanicalReal),
+    Ph(ExactMechanicalReal),
     Energy(f64),
     Power(f64),
     ThermodynamicTemperature(f64),
@@ -422,6 +423,7 @@ impl PropertyValue {
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
             Self::SoundPressure(_) => "IFCSOUNDPRESSUREMEASURE",
+            Self::Ph(_) => "IFCPHMEASURE",
             Self::Energy(_) => "IFCENERGYMEASURE",
             Self::Power(_) => "IFCPOWERMEASURE",
             Self::ThermodynamicTemperature(_) => "IFCTHERMODYNAMICTEMPERATUREMEASURE",
@@ -497,6 +499,7 @@ impl PropertyValue {
             Self::NonNegativeLength(v) => *v >= 0.0,
             Self::NormalisedRatio(v) => (0.0..=1.0).contains(v),
             Self::PositiveRatio(v) => *v > 0.0,
+            Self::Ph(v) => v.as_f64().is_some_and(|n| (0.0..=14.0).contains(&n)),
             Self::DynamicViscosity(value)
             | Self::ThermalExpansionCoefficient(value)
             | Self::IsothermalMoistureCapacity(value)
@@ -517,6 +520,11 @@ impl PropertyValue {
             if matches!(self, Self::PositiveRatio(_)) {
                 return Err(format!(
                     "{field}: IfcPositiveRatioMeasure.WR1 requires a finite value greater than zero"
+                ));
+            }
+            if matches!(self, Self::Ph(_)) {
+                return Err(format!(
+                    "{field}: IfcPHMeasure.WR21 requires a finite value between 0 and 14 inclusive"
                 ));
             }
             return Err(format!(
@@ -558,7 +566,8 @@ impl PropertyValue {
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
-            | Self::SoundPressure(value) => value.to_step(),
+            | Self::SoundPressure(value)
+            | Self::Ph(value) => value.to_step(),
             _ => Real(self.real().expect("real IFC value")).to_string(),
         };
         format!("{token}({data})")

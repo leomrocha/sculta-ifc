@@ -879,6 +879,10 @@ impl PartialEq for ExactMaterialReal {
 }
 
 impl ExactMaterialReal {
+    pub(crate) fn as_f64(&self) -> Option<f64> {
+        self.0.as_f64()
+    }
+
     pub(crate) fn is_finite(&self) -> bool {
         self.0.as_f64().is_some_and(f64::is_finite)
     }
@@ -947,7 +951,8 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "frequency"
         | "rotational_frequency"
         | "linear_velocity"
-        | "sound_pressure" => Some("mechanical"),
+        | "sound_pressure"
+        | "ph" => Some("mechanical"),
         "isothermal_moisture_capacity" | "vapor_permeability" | "moisture_diffusivity" => {
             Some("material")
         }
@@ -971,6 +976,7 @@ fn collect_exact_value<'a>(
     | PropertyValue::RotationalFrequency(real)
     | PropertyValue::LinearVelocity(real)
     | PropertyValue::SoundPressure(real)
+    | PropertyValue::Ph(real)
     | PropertyValue::IsothermalMoistureCapacity(real)
     | PropertyValue::VaporPermeability(real)
     | PropertyValue::MoistureDiffusivity(real) = value
