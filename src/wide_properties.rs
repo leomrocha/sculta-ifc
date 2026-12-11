@@ -176,6 +176,7 @@ pub enum PropertyValue {
     Frequency(ExactMechanicalReal),
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
+    SoundPressure(ExactMechanicalReal),
     Energy(f64),
     Power(f64),
     ThermodynamicTemperature(f64),
@@ -337,7 +338,9 @@ pub enum PropertyUnit {
     RevolutionsPerSecond,
     #[serde(rename = "m/s")]
     MetrePerSecond,
-    // These identities belong to the derived flow unit writer, not the input.
+    // Internal derived-unit identities are selected from explicit typed values.
+    #[serde(skip)]
+    PascalForSoundPressure,
     #[serde(skip)]
     FlowCubicMetrePerSecond,
     #[serde(skip)]
@@ -371,6 +374,8 @@ enum Dimension {
     Frequency,
     RotationalFrequency,
     LinearVelocity,
+    // Same SI dimensions as pressure; a distinct IFC measure and unit role.
+    SoundPressure,
     Energy,
     Power,
     Temperature,
@@ -416,6 +421,7 @@ impl PropertyValue {
             Self::Frequency(_) => "IFCFREQUENCYMEASURE",
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
+            Self::SoundPressure(_) => "IFCSOUNDPRESSUREMEASURE",
             Self::Energy(_) => "IFCENERGYMEASURE",
             Self::Power(_) => "IFCPOWERMEASURE",
             Self::ThermodynamicTemperature(_) => "IFCTHERMODYNAMICTEMPERATUREMEASURE",
@@ -448,6 +454,7 @@ impl PropertyValue {
             Self::Frequency(_) => Frequency,
             Self::RotationalFrequency(_) => RotationalFrequency,
             Self::LinearVelocity(_) => LinearVelocity,
+            Self::SoundPressure(_) => SoundPressure,
             Self::Energy(_) => Energy,
             Self::Power(_) => Power,
             Self::ThermodynamicTemperature(_) => Temperature,
@@ -502,7 +509,8 @@ impl PropertyValue {
             | Self::ElectricVoltage(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
-            | Self::LinearVelocity(value) => value.is_finite(),
+            | Self::LinearVelocity(value)
+            | Self::SoundPressure(value) => value.is_finite(),
             _ => true,
         };
         if !in_domain || self.real().is_some_and(|r| !r.is_finite()) {
@@ -549,7 +557,8 @@ impl PropertyValue {
             | Self::ElectricVoltage(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
-            | Self::LinearVelocity(value) => value.to_step(),
+            | Self::LinearVelocity(value)
+            | Self::SoundPressure(value) => value.to_step(),
             _ => Real(self.real().expect("real IFC value")).to_string(),
         };
         format!("{token}({data})")
@@ -558,12 +567,13 @@ impl PropertyValue {
 
 impl PropertyUnit {
     fn for_value(self, value: Option<&PropertyValue>) -> Self {
-        // This authoring symbol predates the flow measure. Only the exact
-        // typed wrapper changes its role; unknown and absent values do not.
+        // An explicit typed wrapper selects an IFC role for an otherwise
+        // shared unit symbol. Older and absent values keep their original role.
         match (self, value) {
             (Self::CubicMetrePerSecond, Some(PropertyValue::VolumetricFlowRate(_))) => {
                 Self::FlowCubicMetrePerSecond
             }
+            (Self::Pascal, Some(PropertyValue::SoundPressure(_))) => Self::PascalForSoundPressure,
             _ => self,
         }
     }
@@ -609,6 +619,7 @@ impl PropertyUnit {
             Self::Hertz => Frequency,
             Self::RevolutionsPerSecond => RotationalFrequency,
             Self::MetrePerSecond => LinearVelocity,
+            Self::PascalForSoundPressure => SoundPressure,
             Self::Joule | Self::Kilojoule | Self::KilowattHour => Energy,
             Self::Watt | Self::Kilowatt => Power,
             Self::Kelvin | Self::Celsius => Temperature,
@@ -639,6 +650,7 @@ impl PropertyUnit {
             Frequency => "FREQUENCYUNIT",
             RotationalFrequency => "ROTATIONALFREQUENCYUNIT",
             LinearVelocity => "LINEARVELOCITYUNIT",
+            SoundPressure => "SOUNDPRESSUREUNIT",
             Force => "FORCEUNIT",
             Torque => "TORQUEUNIT",
             Energy => "ENERGYUNIT",
@@ -1561,6 +1573,12 @@ impl UnitWriter {
                 let newton = self.emit(out, Newton);
                 let metre = self.emit(out, Metre);
                 Self::derived_elements(out, unit, None, &[(newton, 1), (metre, 1)])
+            }
+            PascalForSoundPressure => {
+                // IfcDerivedUnit.WR1 excludes one element at exponent +1.
+                let newton = self.emit(out, Newton);
+                let metre = self.emit(out, Metre);
+                Self::derived_elements(out, unit, None, &[(newton, 1), (metre, -2)])
             }
             MetrePerSecond => {
                 let metre = self.emit(out, Metre);

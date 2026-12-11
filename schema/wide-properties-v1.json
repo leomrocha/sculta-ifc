@@ -699,6 +699,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "sound_pressure"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "thermal_conductivity"
             },
             "value": {

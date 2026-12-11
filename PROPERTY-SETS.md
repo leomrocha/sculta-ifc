@@ -36,8 +36,8 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_expansion_coefficient`, `energy`, `power`, `thermodynamic_temperature`,
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
-`mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`, and
-`linear_velocity`. Logical values use the strings
+`mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`,
+`linear_velocity`, and `sound_pressure`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
 
@@ -80,6 +80,9 @@ number already uses the IFC project unit for its dimension or no unit applies.
   `ROTATIONALFREQUENCYUNIT` using reciprocal SECOND. The number is unchanged.
 - Linear velocity: `m/s` (metres per second). Writes
   `LINEARVELOCITYUNIT` using METRE and reciprocal SECOND without conversion.
+- Sound pressure: `Pa` with explicit `sound_pressure`. Writes a separate
+  `SOUNDPRESSUREUNIT` from NEWTON × METRE⁻² without changing the number.
+  Ordinary `pressure` with `Pa` still uses `PRESSUREUNIT` and `PASCAL`.
 - Moisture diffusivity: `m3/s`, `m³/s`, `m^3/s`. With the
   `moisture_diffusivity` measure these symbols keep their existing
   `MOISTUREDIFFUSIVITYUNIT` role, distinct from volumetric flow.
@@ -115,6 +118,24 @@ occurrence. No value is copied between them.
 - The exporter passes along the authored finite IFC real. It does not derive
   a flow rate from shape or connections, calculate performance or insert
   a value into any other property.
+
+## Authored damper sound-pressure table
+
+[`Pset_DamperTypeCommon.RegeneratedSoundCurve`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DamperTypeCommon.htm)
+is an [`IfcPropertyTableValue`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPropertyTableValue.htm).
+Use `volumetric_flow_rate` in `defining_values` and `sound_pressure`
+in `defined_values` on the existing authored damper occurrence or type.
+The exporter retains the supplied paired-value order, values, and owner.
+
+- A `defined_unit` of `Pa` with a supplied `sound_pressure` value writes
+  the explicit sound-pressure unit. Omit the unit or set it to `null`
+  to leave it unset. No project unit is added.
+- [`IfcSoundPressureMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSoundPressureMeasure.htm)
+  is pressure in pascals, not decibel sound-pressure level. No
+  conversion, interpolation, or acoustic calculation is performed.
+- Existing `pressure` or `real` values keep their IFC types. The
+  wrapper is explicit; naming a property does not change its value
+  or unit. Standard table rules still apply to both authored columns.
 
 ## Authored pump mass-flow range
 
