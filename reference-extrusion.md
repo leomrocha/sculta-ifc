@@ -122,7 +122,7 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 
 - On the same exact `IfcArbitraryClosedProfileDef`, author one [IfcArcIndex](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArcIndex.htm) with its start, on-arc, and end indices in the 2D point list. The points must be distinct and noncollinear at IFC context precision. Use the existing authored `IfcLineIndex` segments for the return. The segment sequence must be consecutive and the final authored index must equal its first index.
 - Supply either the direct closing chord or a simple connected straight return on the opposite side of the chord from the authored on-arc point. The chord separates the boundaries; it is not inserted into the exported curve. Omit `SelfIntersect`, set it to null, or set it to false. The authoring route does not sample the arc or replace it with line segments.
-- The independent syntax records, point and tag order, exact closing index, sweep position, direction and depth remain authored. This attachment is separate `Reference/SweptSolid`, not a new Body, opening or cut. Multiple arcs, other curved returns, and curved voided profiles stay outside this typed slice. The raw IFC record path remains unchanged.
+- The independent syntax records, point and tag order, exact closing index, sweep position, direction and depth remain authored. This attachment is separate `Reference/SweptSolid`, not a new Body, opening or cut. Multiple arcs and other curved returns stay outside this typed slice. Voids with an explicitly authored untrimmed circle have the separate rule below. The raw IFC record path remains unchanged.
 
 ### Polygon profile with voids
 
@@ -136,16 +136,24 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
   The first and last coordinates must match exactly, and consecutive points
   cannot coincide at IFC context precision. `SelfIntersect` may be left unset
   or explicitly false. Supplied point order and tags are retained.
+- An inner curve may also be an exact untrimmed
+  [`IfcCircle`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCircle.htm)
+  with its authored positive radius and `IfcAxis2Placement2D` on the same
+  profile plane. The exact center and any supplied 2D reference direction are
+  retained. They use the existing profile local XY frame and IFC project length
+  units. The output stays analytic; no point list is generated.
 - Every inner curve lies strictly inside the outer curve. Distinct curve
   boundaries cannot cross or touch at the IFC context precision of `1e-8 m`,
   expressed in IFC project length units. Inner curves cannot enclose each other.
+  A circular hole is checked using its authored center and radius, including
+  against polygon or circular siblings. The exporter never samples it.
 - The exporter retains each loop's coordinates, point references, closure, and
   winding. The IFC `InnerCurves` set retains the supplied serialization order;
   that order has no meaning in IFC. The exporter does not cut the Body or add
   opening objects or relationships. A model opening must already be authored
   separately if the model requires one.
-- Explicit indexed segments, curved or inferred holes, and an indexed outer
-  curve are outside this typed voided attachment. Raw IFC graph serialization
+- Explicit indexed segments, other curved or inferred holes, and an indexed
+  outer curve are outside this typed voided attachment. Raw IFC graph serialization
   is unchanged.
 
 ### Rounded rectangle checks

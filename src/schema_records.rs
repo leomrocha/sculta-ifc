@@ -1,7 +1,9 @@
 //! Additive authored IFC records. Graph keys never select or replace a scene
 //! occurrence. The catalogue determines the legal entity and static STEP order.
 
-use crate::boundary::{check_profile_voids, check_simple_outline};
+use crate::boundary::{
+    check_analytic_profile_voids, check_profile_voids, check_simple_outline, ProfileVoid,
+};
 use crate::geometry::IfcLength;
 use crate::model_data::{canonical_decimal, PortConnectionData, TypeData};
 use crate::occurrence::{type_binding_rule, TypeBindingRule};
@@ -1131,6 +1133,7 @@ impl<'data> PreparedRecords<'data, '_> {
             invalid(&circle_pose_path, "expected an authored IfcAxis2Placement2D")
         })?;
         self.authored_axis2_placement_2d(circle_pose, &circle_pose_path)
+            .map(|_| ())
     }
 
     /// Verify the supplied fill boundary rings without creating or changing any IFC records.
@@ -2065,14 +2068,30 @@ impl<'data> PreparedRecords<'data, '_> {
             .iter()
             .enumerate()
             .map(|(i, curve)| {
+                let at = format!("{inner_at}[{i}]");
+                let key = authored_ref_key(Some(curve), &at)?;
+                if let Some((_, circle)) = self
+                    .aliases
+                    .get(key)
+                    .filter(|(_, row)| row.entity == "IfcCircle")
+                {
+                    let radius = positive_length(circle, "Radius", &at)?.as_f64().unwrap();
+                    let pose_at = format!("{at}.Position");
+                    let pose = circle.fields.get("Position").ok_or_else(|| {
+                        invalid(&pose_at, "expected an authored IfcAxis2Placement2D")
+                    })?;
+                    let center = self.authored_axis2_placement_2d(pose, &pose_at)?;
+                    return Ok(ProfileVoid::Circle { center, radius });
+                }
                 self.read_closed_polygon_curve(
                     Some(curve),
-                    &format!("{inner_at}[{i}]"),
+                    &at,
                     PolygonCurveMode::IndexedImplicit { precision },
                 )
+                .map(ProfileVoid::Polygon)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        check_profile_voids(&outer, &inner, precision, &inner_at)
+        check_analytic_profile_voids(&outer, inner, precision, &inner_at)
     }
 
     fn validate_arbitrary_closed_profile_curve(
@@ -2497,10 +2516,14 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(local)
     }
 
-    fn authored_axis2_placement_2d(&self, reference: &Value, path: &str) -> Result<(), ExportError> {
+    fn authored_axis2_placement_2d(
+        &self,
+        reference: &Value,
+        path: &str,
+    ) -> Result<[f64; 2], ExportError> {
         let (_, position) =
             self.authored_record_reference(Some(reference), "IfcAxis2Placement2D", path)?;
-        self.authored_point(
+        let coordinates = self.authored_point_coordinates(
             position.fields.get("Location"),
             &format!("{path}.Location"),
             PointDimension::Two,
@@ -2508,7 +2531,7 @@ impl<'data> PreparedRecords<'data, '_> {
         if let Some(direction) = supplied_field(position, "RefDirection") {
             self.authored_direction::<2>(Some(direction), &format!("{path}.RefDirection"))?;
         }
-        Ok(())
+        Ok([coordinates[0].as_f64().unwrap(), coordinates[1].as_f64().unwrap()])
     }
 
     fn solid_position(&self, reference: &Value, path: &str) -> Result<(), ExportError> {

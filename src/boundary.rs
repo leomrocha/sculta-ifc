@@ -417,12 +417,31 @@ fn boundaries_intersect(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
     edges(a).any(|(s, t)| edges(b).any(|(u, v)| intersect(s, t, u, v)))
 }
 
+/// Exact authored inner geometry for containment checks only.
+pub(crate) enum ProfileVoid<P> {
+    Polygon(P),
+    Circle { center: [f64; 2], radius: f64 },
+}
+
 /// Check already validated simple outer and inner rings in one IFC XY frame.
-/// Context precision applies between distinct curves; the source points and
-/// authored winding are not changed.
 pub(crate) fn check_profile_voids(
     outer: &[[f64; 2]],
     inner: &[Vec<[f64; 2]>],
+    precision: f64,
+    context: &str,
+) -> Result<(), ExportError> {
+    check_analytic_profile_voids(
+        outer,
+        inner.iter().map(ProfileVoid::Polygon),
+        precision,
+        context,
+    )
+}
+
+/// Compare closed authored regions without sampling circles or changing wire data.
+pub(crate) fn check_analytic_profile_voids<P: AsRef<[[f64; 2]]>>(
+    outer: &[[f64; 2]],
+    inner: impl IntoIterator<Item = ProfileVoid<P>>,
     precision: f64,
     context: &str,
 ) -> Result<(), ExportError> {
@@ -435,35 +454,78 @@ pub(crate) fn check_profile_voids(
         .fold(0.0, f64::max);
     // The simple-ring check already proved a finite, nonzero extent about
     // this origin. Normalize pairwise arithmetic and keep the same origin.
-    let normalize = |points: &[[f64; 2]]| {
-        points
-            .iter()
-            .map(|&p| offset(p).map(|p| p / extent))
-            .collect::<Vec<_>>()
-    };
+    let point = |p| offset(p).map(|p| p / extent);
+    let normalize =
+        |points: &[[f64; 2]]| points.iter().copied().map(point).collect::<Vec<_>>();
     let outer = normalize(outer);
     let limit = precision / extent;
-    let mut previous: Vec<Vec<[f64; 2]>> = Vec::new();
-    for (i, ring) in inner.iter().enumerate() {
+    let mut previous: Vec<ProfileVoid<Vec<[f64; 2]>>> = Vec::new();
+    for (i, ring) in inner.into_iter().enumerate() {
         let at = format!("{context}[{i}]");
         let error = |message: &str| ExportError::Geometry(format!("{at}: {message}"));
-        let ring = normalize(ring);
-        if ring.iter().flatten().any(|p| !p.is_finite())
-            || !ring.iter().all(|&p| strictly_inside(p, &outer))
-            || boundaries_within(&ring, &outer, limit)
-        {
-            return Err(error("inner curve must lie within the outer curve without crossing or touching it at IFC context precision"));
-        }
-        if previous.iter().any(|earlier| {
-            boundaries_within(&ring, earlier, limit)
-                || strictly_inside(ring[0], earlier)
-                || strictly_inside(earlier[0], &ring)
+        let outside = || {
+            error("inner curve must lie within the outer curve without crossing or touching it at IFC context precision")
+        };
+        let ring = match ring {
+            ProfileVoid::Polygon(ring) => {
+                let ring = normalize(ring.as_ref());
+                if ring.iter().flatten().any(|p| !p.is_finite())
+                    || !ring.iter().all(|&p| strictly_inside(p, &outer))
+                    || boundaries_within(&ring, &outer, limit)
+                {
+                    return Err(outside());
+                }
+                ProfileVoid::Polygon(ring)
+            }
+            ProfileVoid::Circle { center, radius } => {
+                let center = point(center);
+                let radius = radius / extent;
+                if !center.iter().all(|p| p.is_finite())
+                    || !radius.is_finite()
+                    || !strictly_inside(center, &outer)
+                    || circle_reaches_boundary(center, radius, &outer, limit)
+                {
+                    return Err(outside());
+                }
+                ProfileVoid::Circle { center, radius }
+            }
+        };
+        if previous.iter().any(|earlier| match (&ring, earlier) {
+            (ProfileVoid::Polygon(a), ProfileVoid::Polygon(b)) => {
+                boundaries_within(a, b, limit)
+                    || strictly_inside(a[0], b)
+                    || strictly_inside(b[0], a)
+            }
+            (
+                ProfileVoid::Circle { center, radius },
+                ProfileVoid::Polygon(polygon),
+            )
+            | (
+                ProfileVoid::Polygon(polygon),
+                ProfileVoid::Circle { center, radius },
+            ) => {
+                strictly_inside(*center, polygon)
+                    || circle_reaches_boundary(*center, *radius, polygon, limit)
+            }
+            (
+                ProfileVoid::Circle { center: a, radius: r },
+                ProfileVoid::Circle { center: b, radius: s },
+            ) => (a[0] - b[0]).hypot(a[1] - b[1]) <= r + s + limit,
         }) {
             return Err(error("inner curves must not cross, touch at IFC context precision, or enclose one another"));
         }
         previous.push(ring);
     }
     Ok(())
+}
+
+fn circle_reaches_boundary(
+    center: [f64; 2],
+    radius: f64,
+    polygon: &[[f64; 2]],
+    precision: f64,
+) -> bool {
+    edges(polygon).any(|(a, b)| point_segment_distance(center, a, b) <= radius + precision)
 }
 
 fn boundaries_within(a: &[[f64; 2]], b: &[[f64; 2]], limit: f64) -> bool {

@@ -1994,6 +1994,26 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         let outer = profile.fields.get("OuterCurve").map(|curve| (curve, false));
         let inner = inner.into_iter().flatten().map(|curve| (curve, true));
         for (curve, inner_void) in outer.into_iter().chain(inner) {
+            if let Some((index, circle)) =
+                resolve(curve, "IfcCircle").filter(|_| inner_void)
+            {
+                fields.insert((index, "Radius"));
+                if let Some((_, frame)) = circle.fields.get("Position")
+                    .and_then(|at| resolve(at, "IfcAxis2Placement2D"))
+                {
+                    if let Some((i, _)) = frame.fields.get("Location")
+                        .and_then(|at| resolve(at, "IfcCartesianPoint"))
+                    {
+                        fields.insert((i, "Coordinates"));
+                    }
+                    if let Some((i, _)) = frame.fields.get("RefDirection")
+                        .and_then(|at| resolve(at, "IfcDirection"))
+                    {
+                        fields.insert((i, "DirectionRatios"));
+                    }
+                }
+                continue;
+            }
             if let Some((_, indexed)) = resolve(curve, "IfcIndexedPolyCurve").filter(|(_, row)| {
                 ordinary_closed || (inner_void && row.fields.get("Segments").is_none_or(Value::is_null))
             }) {
