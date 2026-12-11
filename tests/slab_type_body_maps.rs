@@ -43,7 +43,11 @@ impl Drop for Scratch {
 }
 
 fn model() -> (&'static str, Value) {
-    let (scene, comments) = SOURCE.split_once(START).expect("fixture metadata header");
+    fixture(SOURCE)
+}
+
+fn fixture(source: &'static str) -> (&'static str, Value) {
+    let (scene, comments) = source.split_once(START).expect("fixture metadata header");
     let payload = comments
         .lines()
         .take_while(|line| *line != END)
@@ -255,11 +259,124 @@ fn validates_authored_member_and_preserves_a_non_slab_class_gate() {
         "must be an authored member of occurrence_ids",
     );
     data["types"][0]["body_map_from_occurrence"] = json!(FIRST);
-    data["types"][0]["ifc_class"] = json!("IfcRoofType");
+    data["types"][0]["ifc_class"] = json!("IfcWallType");
     refuses(
         scene,
         &data,
-        &dir.file("roof"),
+        &dir.file("unsupported-wall"),
         "support this Body map binding",
     );
+}
+
+fn roof_model() -> (&'static str, Value) {
+    fixture(include_str!("fixtures/roof-type-body-map/model.sculta"))
+}
+
+fn roof_type_record(wire: &str) -> &str {
+    wire.lines()
+        .find(|line| line.contains("=IFCROOFTYPE('0P00000000000000000030'"))
+        .expect("authored native IfcRoofType")
+}
+
+fn roof_map_slot(wire: &str) -> &str {
+    roof_type_record(wire)
+        .split(',')
+        .nth(6)
+        .expect("roof RepresentationMaps slot")
+}
+
+#[test]
+fn roof_explicitly_links_only_the_already_shared_map() {
+    let dir = Scratch::new();
+    let (scene, mut data) = roof_model();
+    let first = succeeds(scene, &data, &dir.file("roof-first"));
+    let map = roof_map_slot(&first)
+        .strip_prefix('(')
+        .and_then(|value| value.strip_suffix(')'))
+        .expect("one exact roof map binding");
+    assert_eq!(
+        first
+            .matches(&format!("{map}=IFCREPRESENTATIONMAP("))
+            .count(),
+        1
+    );
+    assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+
+    data["types"][0]["body_map_from_occurrence"] = json!(SECOND);
+    let second = succeeds(scene, &data, &dir.file("roof-second"));
+    assert_eq!(entries(&first), entries(&second));
+
+    omit(&mut data);
+    let omitted = succeeds(scene, &data, &dir.file("roof-omitted"));
+    assert_eq!(roof_map_slot(&omitted), "$");
+    assert_eq!(
+        entries(&first.replace(roof_type_record(&first), roof_type_record(&omitted))),
+        entries(&omitted)
+    );
+    data["types"][0]["body_map_from_occurrence"] = Value::Null;
+    let null = succeeds(scene, &data, &dir.file("roof-null"));
+    assert_eq!(entries(&omitted), entries(&null));
+}
+
+#[test]
+fn roof_map_refuses_a_distinct_resource_without_forcing_an_omitted_binding() {
+    let dir = Scratch::new();
+    let (scene, mut data) = roof_model();
+    occurrence_mut(&mut data, SECOND)["placement"]["rotation_deg"] = json!(180);
+    refuses(
+        scene,
+        &data,
+        &dir.file("roof-different-map"),
+        "must already use the same native Body map",
+    );
+    omit(&mut data);
+    let legacy = succeeds(scene, &data, &dir.file("roof-different-legacy"));
+    assert_eq!(roof_map_slot(&legacy), "$");
+    assert_eq!(legacy.matches("=IFCREPRESENTATIONMAP(").count(), 2);
+}
+
+#[test]
+fn roof_map_cannot_be_inferred_from_an_ordinary_direct_body() {
+    let dir = Scratch::new();
+    let (scene, mut data) = roof_model();
+    let authored = "inst(panel_stock,at=[(3,1,2.5),(6,2,3.375)],name=\"panel\",group=\"building/repeated-floor-panels\")";
+    let direct = "plain_roof=box(1.5,.75,.25,z0=0) | move(3,1,2.5)\ninst(panel_stock,at=[(6,2,3.375)],name=\"panel\",group=\"building/repeated-floor-panels\")";
+    assert!(scene.contains(authored));
+    let scene = scene.replace(authored, direct);
+    occurrence_mut(&mut data, FIRST)["select"] = json!({"kind":"part","name":"plain_roof"});
+    occurrence_mut(&mut data, SECOND)["select"]["name"] = json!("panel");
+    refuses(
+        &scene,
+        &data,
+        &dir.file("roof-direct-map"),
+        "has no existing native mapped Body",
+    );
+    omit(&mut data);
+    let direct_export = succeeds(&scene, &data, &dir.file("roof-direct-unbound"));
+    assert_eq!(roof_map_slot(&direct_export), "$");
+    assert_eq!(direct_export.matches("=IFCMAPPEDITEM(").count(), 1);
+}
+
+#[test]
+fn roof_map_requires_an_explicit_assigned_member_and_is_discoverable() {
+    let dir = Scratch::new();
+    let (scene, mut data) = roof_model();
+    data["types"][0]["body_map_from_occurrence"] = json!(STOCK);
+    refuses(
+        scene,
+        &data,
+        &dir.file("roof-unassigned-stock"),
+        "must be an authored member of occurrence_ids",
+    );
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let ty = &schema["$defs"]["typeAssignment"];
+    assert!(ty["properties"]["body_map_from_occurrence"]["description"]
+        .as_str()
+        .unwrap()
+        .contains("IfcRoof"));
+    assert!(ty["allOf"][0]["then"]["properties"]["ifc_class"]["pattern"]
+        .as_str()
+        .unwrap()
+        .contains("[Rr][Oo][Oo][Ff]"));
 }

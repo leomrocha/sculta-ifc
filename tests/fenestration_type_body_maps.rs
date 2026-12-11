@@ -118,7 +118,7 @@ fn only_an_exact_existing_map_of_assigned_occurrences_can_be_bound() {
         "incompatible map identities matter only when a map is requested"
     );
     let mut data = model();
-    data["types"][0]["ifc_class"] = json!("IfcRoofType");
+    data["types"][0]["ifc_class"] = json!("IfcWallType");
     let reason = export(data).unwrap_err();
     assert!(reason.contains("types[0].body_map_from_occurrence"));
     assert!(reason.contains("support this Body map binding"));

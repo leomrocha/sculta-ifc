@@ -3917,6 +3917,7 @@ impl ModelData {
                     "IfcBeamType",
                     "IfcColumnType",
                     "IfcSlabType",
+                    "IfcRoofType",
                     "IfcSanitaryTerminalType",
                     "IfcShadingDeviceType",
                     "IfcAirTerminalType",

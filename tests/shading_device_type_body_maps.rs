@@ -156,7 +156,7 @@ fn rejects_different_existing_map_identities_even_where_source_solids_look_equal
 #[test]
 fn unrelated_type_and_occurrence_pairing_remain_scoped() {
     let (_, mut meta) = fixture();
-    meta["types"][0]["ifc_class"] = json!("IfcRoofType");
+    meta["types"][0]["ifc_class"] = json!("IfcWallType");
     refuses("", meta, PATH, "support this Body map binding");
     let (_, mut meta) = fixture();
     let a = meta["objects"]
