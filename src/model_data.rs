@@ -1977,15 +1977,13 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         let inner = (profile.entity == "IfcArbitraryProfileDefWithVoids")
             .then(|| profile.fields.get("InnerCurves").and_then(Value::as_array))
             .flatten();
-        for curve in profile
-            .fields
-            .get("OuterCurve")
-            .into_iter()
-            .chain(inner.into_iter().flatten())
-        {
-            if let Some((_, indexed)) = resolve(curve, "IfcIndexedPolyCurve")
-                .filter(|_| profile.entity == "IfcArbitraryClosedProfileDef")
-            {
+        let ordinary_closed = profile.entity == "IfcArbitraryClosedProfileDef";
+        let outer = profile.fields.get("OuterCurve").map(|curve| (curve, false));
+        let inner = inner.into_iter().flatten().map(|curve| (curve, true));
+        for (curve, inner_void) in outer.into_iter().chain(inner) {
+            if let Some((_, indexed)) = resolve(curve, "IfcIndexedPolyCurve").filter(|(_, row)| {
+                ordinary_closed || (inner_void && row.fields.get("Segments").is_none_or(Value::is_null))
+            }) {
                 if let Some((index, _)) = indexed
                     .fields
                     .get("Points")
@@ -1993,9 +1991,11 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 {
                     fields.insert((index, "CoordList"));
                 }
-                if indexed.fields.get("Segments").and_then(Value::as_array).is_some_and(|steps| {
-                    steps.iter().any(|step| step.get("as").and_then(Value::as_str) == Some("IfcArcIndex"))
-                }) {
+                if ordinary_closed
+                    && indexed.fields.get("Segments").and_then(Value::as_array).is_some_and(|steps| {
+                        steps.iter().any(|step| step.get("as").and_then(Value::as_str) == Some("IfcArcIndex"))
+                    })
+                {
                     fields.insert((solid_index, "Depth"));
                     if let Some((i, _)) = solid.fields.get("ExtrudedDirection")
                         .and_then(|at| resolve(at, "IfcDirection"))

@@ -190,3 +190,211 @@ fn checks_nested_exact_point_decimals_without_changing_raw_records() {
         .unwrap()
         .contains("=IFCARBITRARYPROFILEDEFWITHVOIDS("));
 }
+
+const INDEXED_HOUSE: &str = include_str!("fixtures/indexed-void-profile/model.sculta");
+
+fn indexed_row(wire: &str, name: &str) -> String {
+    let line = wire
+        .lines()
+        .find(|row| row.contains(name))
+        .unwrap_or_else(|| panic!("missing {name} row"));
+    line.split_once('=').unwrap().0.to_owned()
+}
+
+fn put_indexed(data: &mut Value, hole: usize, points: &[[f64; 2]], flag: Option<Value>) {
+    let rows = data["ifc_records"].as_array_mut().unwrap();
+    let curve_key = format!("ring-{hole}");
+    let list_key = format!("{curve_key}-list");
+    let tags = (0..points.len())
+        .map(|i| format!("edge-{i}"))
+        .collect::<Vec<_>>();
+    rows.push(json!({"entity":"IfcCartesianPointList2D","key":list_key,
+        "fields":{"CoordList":points,"TagList":tags}}));
+    let curve = rows.iter_mut().find(|row| row["key"] == curve_key).unwrap();
+    *curve = json!({"entity":"IfcIndexedPolyCurve","key":curve_key,
+        "fields":{"Points":{"ref":list_key}}});
+    if let Some(flag) = flag {
+        curve["fields"]["SelfIntersect"] = flag;
+    }
+}
+
+fn indexed_mut<'a>(data: &'a mut Value, key: &str) -> &'a mut Value {
+    data["ifc_records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["key"] == key)
+        .unwrap()
+}
+
+#[test]
+fn attaches_the_exact_mixed_hole_house_without_another_cut() {
+    let wire = export(INDEXED_HOUSE).unwrap();
+    let list = indexed_row(
+        &wire,
+        "=IFCCARTESIANPOINTLIST2D(((0.0,-2.0),(0.5,-2.0),(0.5,-2.25),(0.0,-2.25),(0.0,-2.0))",
+    );
+    let indexed = indexed_row(&wire, &format!("=IFCINDEXEDPOLYCURVE({list},$,.F.)"));
+    let profile = wire
+        .lines()
+        .find(|row| row.contains("=IFCARBITRARYPROFILEDEFWITHVOIDS("))
+        .unwrap();
+    assert!(profile.ends_with(&format!(",{indexed}));")), "{profile}");
+    assert_eq!(wire.matches("'Reference','SweptSolid'").count(), 2);
+    assert_eq!(wire.matches("=IFCRELVOIDSELEMENT(").count(), 3);
+    assert_eq!(wire.matches("=IFCRELFILLSELEMENT(").count(), 2);
+    assert_eq!(wire.matches("'Axis','Curve3D'").count(), 1);
+    assert!(wire.contains("IFCSLAB('0h00000000000000000004',"));
+    assert!(wire.contains("'fermeture'"));
+}
+
+#[test]
+fn supports_multiple_indexed_inner_curves_across_units_and_keeps_flags() {
+    for (unit, scale) in [("m", 1.0), ("mm", 1_000.0)] {
+        let scale_points =
+            |p: &[[f64; 2]]| p.iter().map(|xy| xy.map(|v| v * scale)).collect::<Vec<_>>();
+        let outer = scale_points(&OUTER);
+        let a = scale_points(&rect(1.0, 1.0, 2.0, 2.0));
+        let mut b = scale_points(&rect(4.0, 2.0, 1.0, 1.0));
+        b.reverse();
+        let mut data = authored(scale.recip(), &outer, &[&a, &b]);
+        put_indexed(&mut data, 1, &a, None);
+        put_indexed(&mut data, 2, &b, Some(Value::Null));
+        indexed_mut(&mut data, "ring-2")["fields"]["Segments"] = Value::Null;
+        let wire = export(&source(unit, &data)).unwrap();
+        assert_eq!(wire.matches("=IFCINDEXEDPOLYCURVE(").count(), 2);
+        let optional = wire.lines().filter(|r| r.contains("=IFCINDEXEDPOLYCURVE("));
+        assert!(optional.into_iter().all(|r| r.ends_with(",$,$);")));
+        assert!(wire.contains("'Reference','SweptSolid'"));
+        assert!(!wire.contains("=IFCOPENINGELEMENT("));
+        assert!(!wire.contains("=IFCRELVOIDSELEMENT("));
+    }
+}
+
+#[test]
+fn rejects_wrong_geometry_at_the_new_role_only() {
+    let a = rect(1.0, 1.0, 2.0, 2.0);
+    let b = rect(4.0, 2.0, 1.0, 1.0);
+    let mut good = authored(1.0, &OUTER, &[&a, &b]);
+    put_indexed(&mut good, 2, &b, Some(json!(false)));
+    for (key, field, value, reason) in [
+        (
+            "ring-2",
+            "Segments",
+            json!([{"as":"IfcLineIndex","value":[1,2,3,4,5]}]),
+            "indexed inner void requires omitted or null Segments",
+        ),
+        (
+            "ring-2",
+            "SelfIntersect",
+            json!(true),
+            "cannot declare SelfIntersect true",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!(b[..4]),
+            "must explicitly close",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!([
+                [4., 2.],
+                [4.000000001, 2.],
+                [5., 2.],
+                [5., 3.],
+                [4., 3.],
+                [4., 2.]
+            ]),
+            "consecutive indexed inner void points coincide",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!([[4., 2.], [5., 3.], [4., 3.], [5., 2.], [4., 2.]]),
+            "self-intersecting planar outline",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!([[0., 2.], [1., 2.], [1., 3.], [0., 3.], [0., 2.]]),
+            "inner curve must lie within",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!([[3., 2.], [4., 2.], [4., 3.], [3., 3.], [3., 2.]]),
+            "inner curves must not cross",
+        ),
+        (
+            "ring-2-list",
+            "CoordList",
+            json!([
+                [1.25, 1.25],
+                [1.5, 1.25],
+                [1.5, 1.5],
+                [1.25, 1.5],
+                [1.25, 1.25]
+            ]),
+            "inner curves must not cross",
+        ),
+    ] {
+        let mut bad = good.clone();
+        indexed_mut(&mut bad, key)["fields"][field] = value;
+        let error = export(&source("m", &bad)).unwrap_err();
+        assert!(
+            error.contains("SweptArea.InnerCurves[1]") && error.contains(reason),
+            "{error}"
+        );
+    }
+    let mut bad = good.clone();
+    let points = indexed_mut(&mut bad, "ring-2-list");
+    points["entity"] = json!("IfcCartesianPointList3D");
+    points["fields"]["CoordList"] = json!(b.map(|[x, y]| [x, y, 0.0]));
+    let error = export(&source("m", &bad)).unwrap_err();
+    assert!(
+        error.contains("SweptArea.InnerCurves[1].Points")
+            && error.contains("IfcCartesianPointList2D"),
+        "{error}"
+    );
+}
+
+#[test]
+fn keeps_raw_explicit_segments_and_refuses_a_typed_indexed_outer_loop() {
+    let a = rect(1.0, 1.0, 2.0, 2.0);
+    let mut raw = authored(1.0, &OUTER, &[&a]);
+    put_indexed(&mut raw, 1, &a, None);
+    indexed_mut(&mut raw, "ring-1")["fields"]["Segments"] =
+        json!([{"as":"IfcLineIndex","value":[1,2,3,4,1]}]);
+    raw["objects"][0]["reference_swept_solid"] = Value::Null;
+    let wire = export(&source("m", &raw)).unwrap();
+    assert!(wire.contains("IFCLINEINDEX((1,2,3,4,1))"));
+    assert!(!wire.contains("'Reference','SweptSolid'"));
+
+    let mut outer = authored(1.0, &OUTER, &[&a]);
+    put_indexed(&mut outer, 0, &OUTER, None);
+    let error = export(&source("m", &outer)).unwrap_err();
+    assert!(
+        error.contains("SweptArea.OuterCurve") && error.contains("expected authored IfcPolyline"),
+        "{error}"
+    );
+}
+
+#[test]
+fn refuses_a_changed_decimal_only_for_the_typed_new_points() {
+    let needle = "[0.5,-2.25]";
+    let lossy = "[0.5000000000000000000000001,-2.25]";
+    assert_eq!(INDEXED_HOUSE.matches(needle).count(), 1);
+    let changed = INDEXED_HOUSE.replace(needle, lossy);
+    let error = export(&changed).unwrap_err();
+    assert!(
+        error.contains("CoordList[2][0]")
+            && error.contains("authored decimal cannot be written without changing its value"),
+        "{error}"
+    );
+    let legacy_raw = changed.replace(",\"reference_swept_solid\":{\"ref\":\"floor-sweep\"}", "");
+    let wire = export(&legacy_raw).unwrap();
+    assert_eq!(wire.matches("'Reference','SweptSolid'").count(), 1);
+    assert!(wire.contains("=IFCINDEXEDPOLYCURVE("));
+}

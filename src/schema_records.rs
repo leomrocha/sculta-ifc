@@ -59,6 +59,13 @@ enum PointDimension {
     Three,
 }
 
+#[derive(Clone, Copy)]
+enum PolygonCurveMode {
+    Polyline,
+    IndexedStraight,
+    IndexedImplicit { precision: f64 },
+}
+
 /// A ratio as a signed significand times a power of ten, matching the IFC
 /// decimal token. Used only to compare cross-product minors.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1925,7 +1932,13 @@ impl<'data> PreparedRecords<'data, '_> {
         let inner = inner
             .iter()
             .enumerate()
-            .map(|(i, curve)| self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]")))
+            .map(|(i, curve)| {
+                self.read_closed_polygon_curve(
+                    Some(curve),
+                    &format!("{inner_at}[{i}]"),
+                    PolygonCurveMode::IndexedImplicit { precision },
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
         check_profile_voids(&outer, &inner, precision, &inner_at)
     }
@@ -1969,7 +1982,7 @@ impl<'data> PreparedRecords<'data, '_> {
                 );
             }
         }
-        self.read_closed_polygon_curve(reference, curve_at, true)?;
+        self.read_closed_polygon_curve(reference, curve_at, PolygonCurveMode::IndexedStraight)?;
         Ok(())
     }
 
@@ -2089,24 +2102,42 @@ impl<'data> PreparedRecords<'data, '_> {
         reference: Option<&Value>,
         curve_at: &str,
     ) -> Result<Vec<[f64; 2]>, ExportError> {
-        self.read_closed_polygon_curve(reference, curve_at, false)
+        self.read_closed_polygon_curve(reference, curve_at, PolygonCurveMode::Polyline)
     }
 
     fn read_closed_polygon_curve(
         &self,
         reference: Option<&Value>,
         curve_at: &str,
-        allow_indexed: bool,
+        mode: PolygonCurveMode,
     ) -> Result<Vec<[f64; 2]>, ExportError> {
-        let classes: &[&str] = if allow_indexed {
-            &["IfcPolyline", "IfcIndexedPolyCurve"]
-        } else {
+        let classes: &[&str] = if matches!(mode, PolygonCurveMode::Polyline) {
             &["IfcPolyline"]
+        } else {
+            &["IfcPolyline", "IfcIndexedPolyCurve"]
         };
         let key = authored_ref_key(reference, curve_at)?;
         let (_, curve) = self.exact_authored_record_for_classes(key, classes, curve_at)?;
         let points_at = format!("{curve_at}.Points");
         if curve.entity == "IfcIndexedPolyCurve" {
+            let implicit_precision = if let PolygonCurveMode::IndexedImplicit { precision } = mode
+            {
+                if supplied_field(curve, "Segments").is_some() {
+                    return Err(invalid(
+                        &format!("{curve_at}.Segments"),
+                        "an indexed inner void requires omitted or null Segments",
+                    ));
+                }
+                if curve.fields.get("SelfIntersect").and_then(Value::as_bool) == Some(true) {
+                    return Err(invalid(
+                        &format!("{curve_at}.SelfIntersect"),
+                        "an indexed inner void cannot declare SelfIntersect true",
+                    ));
+                }
+                Some(precision)
+            } else {
+                None
+            };
             let (_, list) = self.authored_record_reference(
                 curve.fields.get("Points"),
                 "IfcCartesianPointList2D",
@@ -2121,12 +2152,27 @@ impl<'data> PreparedRecords<'data, '_> {
                     &at,
                 );
             }
-            return self.check_closed_polygon_samples(
+            let points = self.check_closed_polygon_samples(
                 list.fields.get("CoordList"),
                 &at,
                 &curve.entity,
                 Self::finite_indexed_profile_point,
-            );
+            )?;
+            if let Some(precision) = implicit_precision {
+                for (i, (&a, &b)) in points
+                    .iter()
+                    .zip(points.iter().cycle().skip(1))
+                    .enumerate()
+                {
+                    if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
+                        return Err(invalid(
+                            &format!("{at}[{}]", i + 1),
+                            "consecutive indexed inner void points coincide at IFC context precision",
+                        ));
+                    }
+                }
+            }
+            return Ok(points);
         }
         self.check_closed_polygon_samples(
             curve.fields.get("Points"),

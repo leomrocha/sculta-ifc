@@ -111,7 +111,7 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 - For `IfcPolyline` or implicit `IfcIndexedPolyCurve` (`Segments` omitted or null), repeat the exact first coordinates at the end. Implicit indexed curves follow `CoordList` order.
 - For an explicit straight indexed outline, supply a nonempty `Segments` list of [`IfcLineIndex`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcLineIndex.htm) values. Each supplies at least two one-based indices into `CoordList`. The start index of each later segment equals the preceding end index. The final index equals the first index. Equal coordinates stored at different indices do not close this explicit curve.
 - Use the solid's local XY plane and IFC project length units. Both windings and all explicitly stored points and indices remain on the wire, including any unused point. The traversed loop cannot repeat consecutive vertices, overlap, cross itself or have zero area.
-- 3D points and indexed loops in a voided profile stay outside these typed outline forms. The exporter does not close an outline, infer boundaries, or change the Body, Axis, placement, or occurrence selection.
+- 3D points stay outside these typed outline forms. Indexed inner voids have the separately scoped rules below. The exporter does not close an outline, infer boundaries, or change the Body, Axis, placement, or occurrence selection.
 
 ### One indexed circular arc with a straight return
 
@@ -123,7 +123,14 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
 
 - An exact [IfcArbitraryProfileDefWithVoids](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArbitraryProfileDefWithVoids.htm)
   accepts the same simple, explicitly closed 2D `IfcPolyline` for its
-  `OuterCurve` and an authored `InnerCurves` set with at least one such curve.
+  `OuterCurve` and at least one explicitly authored `InnerCurves` member.
+- Inner curves may mix the existing 2D `IfcPolyline` with
+  [`IfcIndexedPolyCurve`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIndexedPolyCurve.htm)
+  over an exact `IfcCartesianPointList2D`. For an indexed hole, omit `Segments`
+  or set it to null so the supplied points trace consecutive straight edges.
+  The first and last coordinates must match exactly, and consecutive points
+  cannot coincide at IFC context precision. `SelfIntersect` may be left unset
+  or explicitly false. Supplied point order and tags are retained.
 - Every inner curve lies strictly inside the outer curve. Distinct curve
   boundaries cannot cross or touch at the IFC context precision of `1e-8 m`,
   expressed in IFC project length units. Inner curves cannot enclose each other.
@@ -132,8 +139,9 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
   that order has no meaning in IFC. The exporter does not cut the Body or add
   opening objects or relationships. A model opening must already be authored
   separately if the model requires one.
-- Non-polyline, curved, or inferred hole outlines are outside the typed
-  attachment. Raw IFC graph serialization is unchanged.
+- Explicit indexed segments, curved or inferred holes, and an indexed outer
+  curve are outside this typed voided attachment. Raw IFC graph serialization
+  is unchanged.
 
 ### Rounded rectangle checks
 
