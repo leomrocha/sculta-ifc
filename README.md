@@ -165,7 +165,13 @@ Extract the Git checkpoint ZIP. It contains the `.git` directory and the
 tracked source files. Keep `.git` and do not run `git init` again.
 
 1. Run `git rev-parse HEAD`. It must match the patch's base commit.
-2. Run `git am /path/to/update.patch`. Apply updates in order.
+2. Apply updates in order. To reproduce the published commit IDs, use:
+
+   ```sh
+   git -c user.name=Codex -c user.email=codex@openai.com am --committer-date-is-author-date /path/to/update.patch
+   ```
+
+   These options apply only to this command. They do not change your Git configuration.
 3. Run `cargo test --locked` from the repository root.
 
 If `git am` reports a conflict, abort with `git am --abort` before using a
