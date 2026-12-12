@@ -772,6 +772,7 @@ pub(crate) fn export(
             &boundary.at,
             boundary.kind,
             boundary.level,
+            boundary.standalone,
             IfcLength::for_model(scene.unit),
         )?;
         out.entity_at(
@@ -1885,6 +1886,7 @@ struct DeferredBoundary<'data> {
     id: Id,
     entity: &'static str,
     level: SpaceBoundaryLevel,
+    standalone: bool,
     key: &'data str,
     kind: crate::BoundaryKind,
     at: String,
@@ -2005,6 +2007,10 @@ fn boundaries<'data>(
                 id: *rel,
                 entity,
                 level,
+                standalone: parent.is_none()
+                    && other.is_none()
+                    && !parents.contains(b.id.as_str())
+                    && !partners.contains(b.id.as_str()),
                 key: &reference.r#ref,
                 kind: b.kind,
                 at,

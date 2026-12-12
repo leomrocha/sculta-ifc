@@ -2260,9 +2260,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue;
         };
         let outer = bounded.fields.get("OuterBoundary");
-        if !inner.is_empty()
-            && (level != crate::SpaceBoundaryLevel::First
-                || outer.and_then(|at| resolve(at, "IfcPolyline")).is_none())
+        if !inner.is_empty() && outer.and_then(|at| resolve(at, "IfcPolyline")).is_none()
         {
             continue;
         }

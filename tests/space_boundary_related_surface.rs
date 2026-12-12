@@ -310,7 +310,11 @@ fn entity_row<'a>(wire: &'a str, id: &str, kind: &str) -> &'a str {
 }
 
 fn attached_voids(wire: &str) -> Vec<Vec<&str>> {
-    let (_, relation) = step_row(wire, BOUNDARY, "IFCRELSPACEBOUNDARY1STLEVEL");
+    attached_voids_for_level(wire, "IFCRELSPACEBOUNDARY1STLEVEL")
+}
+
+fn attached_voids_for_level<'a>(wire: &'a str, class: &str) -> Vec<Vec<&'a str>> {
+    let (_, relation) = step_row(wire, BOUNDARY, class);
     assert_eq!(relation[8], "$");
     let pair = entity_row(wire, relation[5], "IFCCONNECTIONSURFACEGEOMETRY");
     let (surface, related) = pair.split_once(',').unwrap();
@@ -495,4 +499,172 @@ fn first_level_refuses_unclosed_wrong_rank_and_rounded_inner_coordinates() {
             && why.contains("cannot be written without changing its value"),
         "{why}"
     );
+}
+
+
+const SECOND_LEVEL_RELATION: &str = "IFCRELSPACEBOUNDARY2NDLEVEL";
+
+fn standalone_second_level_voids() -> Value {
+    let mut model = first_level_voids();
+    model["space_boundaries"][0]["level"] = json!("second");
+    model
+}
+
+#[test]
+fn standalone_second_level_preserves_exact_inner_references_order_and_winding() {
+    let mut model = standalone_second_level_voids();
+    let native = export(model.clone()).unwrap();
+    let (_, rel) = step_row(&native, BOUNDARY, SECOND_LEVEL_RELATION);
+    assert_eq!(&rel[8..], &["$", "$"]);
+    assert_eq!(rel[1], "'2ndLevel'");
+    let mut first = model.clone();
+    first["space_boundaries"][0]["level"] = json!("first");
+    let first_wire = export(first).unwrap();
+    let authored = attached_voids(&first_wire);
+    assert_eq!(attached_voids_for_level(&native, SECOND_LEVEL_RELATION), authored);
+
+    raw_fields(&mut model, "surface")["InnerBoundaries"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    raw_fields(&mut model, "hole-a")["Points"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    let reordered = export(model.clone()).unwrap();
+    let mut expected = authored;
+    expected[0].reverse();
+    expected.reverse();
+    assert_eq!(
+        attached_voids_for_level(&reordered, SECOND_LEVEL_RELATION),
+        expected
+    );
+
+    model["space_boundaries"].as_array_mut().unwrap().clear();
+    model["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelSpaceBoundary2ndLevel","fields":{
+            "GlobalId":BOUNDARY,"Name":"2ndLevel","RelatingSpace":{"ref":SPACE},
+            "RelatedBuildingElement":{"ref":WALL},"ConnectionGeometry":{"ref":"connection"},
+            "PhysicalOrVirtualBoundary":"PHYSICAL","InternalOrExternalBoundary":"INTERNAL"
+        }
+    }));
+    let raw = export(model).unwrap();
+    assert_eq!(
+        attached_voids_for_level(&raw, SECOND_LEVEL_RELATION),
+        expected
+    );
+    assert_eq!(
+        native.matches("=IFCPOLYGONALFACESET(").count(),
+        raw.matches("=IFCPOLYGONALFACESET(").count()
+    );
+}
+
+#[test]
+fn second_level_inner_ring_route_refuses_existing_incoming_and_outgoing_links() {
+    let base = standalone_second_level_voids();
+    for field in ["parent_boundary_id", "corresponding_id"] {
+        for is_incoming in [true, false] {
+            let mut model = base.clone();
+            model["space_boundaries"].as_array_mut().unwrap().push(json!({
+                "id":OTHER_BOUNDARY,"space_id":SPACE,"element_id":WALL,
+                "kind":"PHYSICAL","exposure":"INTERNAL","level":"second"
+            }));
+            let (index, related) = if is_incoming {
+                (1, BOUNDARY)
+            } else {
+                (0, OTHER_BOUNDARY)
+            };
+            model["space_boundaries"][index][field] = json!(related);
+            let why = export(model).unwrap_err();
+            assert!(
+                why.contains(".InnerBoundaries") && why.contains("boundary is standalone"),
+                "{why}"
+            );
+        }
+    }
+}
+
+#[test]
+fn second_level_inner_ring_route_checks_the_authored_straight_region() {
+    let base = standalone_second_level_voids();
+    for (key, field, value, path, marker) in [
+        (
+            "hole-a",
+            "Points",
+            json!([{"ref":"hole-a-0"},{"ref":"hole-a-1"},{"ref":"hole-a-2"},{"ref":"hole-a-3"}]),
+            ".InnerBoundaries[0].Points",
+            "must explicitly close",
+        ),
+        (
+            "hole-a-0",
+            "Coordinates",
+            json!([0.25, 0.5, 0.0]),
+            ".InnerBoundaries[0].Points",
+            "exactly two finite coordinates",
+        ),
+        (
+            "surface",
+            "InnerBoundaries",
+            json!([{"ref":"hole-a"},{"ref":"hole-a"}]),
+            ".InnerBoundaries[1]",
+            "must not cross, touch",
+        ),
+        (
+            "surface",
+            "InnerBoundaries",
+            json!([{"ref":"plane"}]),
+            ".InnerBoundaries[0]",
+            "expected authored IfcPolyline",
+        ),
+    ] {
+        let mut model = base.clone();
+        raw_fields(&mut model, key)[field] = value;
+        let why = export(model).unwrap_err();
+        assert!(why.contains(path) && why.contains(marker), "{why}");
+    }
+    let mut contacts = base.clone();
+    raw_fields(&mut contacts, "hole-a-0")["Coordinates"] = json!([0.0, 0.5]);
+    raw_fields(&mut contacts, "hole-a-1")["Coordinates"] = json!([0.0, 1.0]);
+    let why = export(contacts).unwrap_err();
+    assert!(
+        why.contains(".InnerBoundaries[0]") && why.contains("within the outer curve"),
+        "{why}"
+    );
+
+    let mut wrong_outer = base;
+    wrong_outer["ifc_records"].as_array_mut().unwrap().extend([
+        json!({"entity":"IfcCartesianPointList2D","key":"outer-bank","fields":{
+            "CoordList":[[0,0],[1,0],[1,3],[0,3],[0,0]]
+        }}),
+        json!({"entity":"IfcIndexedPolyCurve","key":"outer-indexed","fields":{
+            "Points":{"ref":"outer-bank"}
+        }}),
+    ]);
+    raw_fields(&mut wrong_outer, "surface")["OuterBoundary"] = json!({"ref":"outer-indexed"});
+    let why = export(wrong_outer).unwrap_err();
+    assert!(
+        why.contains(".OuterBoundary") && why.contains("expected authored IfcPolyline"),
+        "{why}"
+    );
+}
+
+#[test]
+fn second_level_selected_inner_coordinates_keep_their_exact_decimal_values() {
+    let mut model = standalone_second_level_voids();
+    raw_fields(&mut model, "hole-a-0")["Coordinates"][0] = json!("B213_EXACT_DECIMAL");
+    let input = |doc: &Value, authored: &str| {
+        let value = doc.to_string().replace("\"B213_EXACT_DECIMAL\"", authored);
+        format!("# sculta-ifc:begin v1\n# {value}\n# sculta-ifc:end\n")
+    };
+    for literal in ["0.250000000000000001", "1e-400"] {
+        let error = parse_model_data(&input(&model, literal)).unwrap_err();
+        assert!(
+            error.message.contains(".fields.Coordinates[0]")
+                && error.message.contains("without changing its value"),
+            "{error}"
+        );
+    }
+    assert!(parse_model_data(&input(&model, "250e-3")).is_ok());
+    model["space_boundaries"][0]["connection_geometry_ref"] = Value::Null;
+    assert!(parse_model_data(&input(&model, "0.250000000000000001")).is_ok());
 }

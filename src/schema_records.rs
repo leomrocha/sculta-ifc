@@ -1155,6 +1155,7 @@ impl<'data> PreparedRecords<'data, '_> {
         path: &str,
         boundary_kind: crate::BoundaryKind,
         level: crate::SpaceBoundaryLevel,
+        standalone: bool,
         project_length: IfcLength,
     ) -> Result<Id, ExportError> {
         let (id, connection) = self.exact_authored_record(key, "IfcConnectionSurfaceGeometry", path)?;
@@ -1171,7 +1172,7 @@ impl<'data> PreparedRecords<'data, '_> {
         let at = format!("{path}.SurfaceOnRelatingElement");
         let surface_key = authored_ref_key(connection.fields.get("SurfaceOnRelatingElement"), &at)?;
         if level == crate::SpaceBoundaryLevel::Second {
-            self.second_level_bounded_plane(surface_key, &at, project_length)?;
+            self.second_level_bounded_plane(surface_key, &at, standalone, project_length)?;
             return Ok(id);
         }
         let (_, surface) = self.exact_authored_record_for_classes(
@@ -1260,20 +1261,7 @@ impl<'data> PreparedRecords<'data, '_> {
         self.authored_bounded_plane_basis(surface, path)?;
 
         if polyline {
-            let outer = self.read_closed_polygon(outer, &outer_at)?;
-            if !inner.is_empty() {
-                let holes = inner
-                    .iter()
-                    .enumerate()
-                    .map(|(i, curve)| {
-                        self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                // These are authored surface UV values in IFC project units;
-                // test the rings without reordering, rescaling, or writing them.
-                check_profile_voids(&outer, &holes, project_length.context_precision(), &inner_at)?;
-            }
-            return Ok(());
+            return self.authored_polyline_plane_region(outer, inner, path, project_length);
         }
         if indexed {
             return self.indexed_space_boundary_outer(outer, &outer_at, project_length);
@@ -1289,10 +1277,35 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|_| ())
     }
 
+    /// Validate loops for the existing straight region without changing its IFC graph.
+    fn authored_polyline_plane_region(
+        &self,
+        outer: Option<&Value>,
+        inner: &[Value],
+        path: &str,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
+        let outer = self.read_closed_polygon(outer, &format!("{path}.OuterBoundary"))?;
+        if inner.is_empty() {
+            return Ok(());
+        }
+        let inner_at = format!("{path}.InnerBoundaries");
+        let holes = inner
+            .iter()
+            .enumerate()
+            .map(|(i, curve)| {
+                self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        // Work in authored surface UVs and IFC project units. Do not re-encode them.
+        check_profile_voids(&outer, &holes, project_length.context_precision(), &inner_at)
+    }
+
     fn second_level_bounded_plane(
         &self,
         key: &str,
         path: &str,
+        standalone: bool,
         project_length: IfcLength,
     ) -> Result<(), ExportError> {
         // Keep the rejection of the old first-level-only resource routes.
@@ -1308,20 +1321,31 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         let (_, plane) = self.exact_authored_record(key, "IfcCurveBoundedPlane", path)?;
-        if !plane
+        let inner_at = format!("{path}.InnerBoundaries");
+        let inner = plane
             .fields
             .get("InnerBoundaries")
             .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty)
-        {
-            return Err(invalid(
-                &format!("{path}.InnerBoundaries"),
-                "the second-level authored polygonal plane requires an explicit empty InnerBoundaries list",
-            ));
-        }
-        self.authored_bounded_plane_basis(plane, path)?;
+            .ok_or_else(|| {
+                invalid(
+                    &inner_at,
+                    "the second-level authored polygonal plane requires an explicit InnerBoundaries list",
+                )
+            })?;
         let outer = plane.fields.get("OuterBoundary");
         let at = format!("{path}.OuterBoundary");
+        if !inner.is_empty() {
+            if !standalone {
+                return Err(invalid(
+                    &inner_at,
+                    "this native second-level route requires an explicit empty InnerBoundaries list unless the boundary is standalone (no parent, child, or corresponding links)",
+                ));
+            }
+            self.authored_record_reference(outer, "IfcPolyline", &at)?;
+            self.authored_bounded_plane_basis(plane, path)?;
+            return self.authored_polyline_plane_region(outer, inner, path, project_length);
+        }
+        self.authored_bounded_plane_basis(plane, path)?;
         let key = authored_ref_key(outer, &at)?;
         match self.aliases.get(key).map(|(_, row)| row.entity.as_str()) {
             Some("IfcCircle") => Err(invalid(
