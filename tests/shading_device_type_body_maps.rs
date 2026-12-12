@@ -130,6 +130,24 @@ fn rejects_an_unassigned_or_unmapped_source_without_selecting_any_replacement() 
         "must be an authored member of occurrence_ids",
     );
     meta["types"][0]["occurrence_ids"] = json!([guid(10)]);
+    refuses(
+        "",
+        meta.clone(),
+        "types[].occurrence_ids",
+        "must omit its occurrence predefined_type",
+    );
+    let id = guid(10);
+    let occurrence = meta["objects"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|obj| obj["id"].as_str() == Some(id.as_str()))
+        .unwrap();
+    assert!(occurrence
+        .as_object_mut()
+        .unwrap()
+        .remove("predefined_type")
+        .is_some());
     refuses("", meta, PATH, "has no existing native mapped Body");
 }
 
