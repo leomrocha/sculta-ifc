@@ -378,6 +378,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - Use `kind: "enumerated"` for `OperationType` and `PanelPosition`. Give the enumeration its exact published name, [`PEnum_WindowPanelOperationEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_WindowPanelOperationEnum.htm) or [`PEnum_WindowPanelPositionEnum`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/PEnum_WindowPanelPositionEnum.htm). Provide the full list of exact IFC labels from the [Annex A catalog](annex-a.md) without a unit. Put only the authored selections in the property-level `values` field. Both orders are preserved.
 - Omit a member or its nominal value or selection when the model does not provide it. Custom member names keep the generic property behavior. This route does not create window panels, change geometry, choose an operation or position, or write the deprecated `IfcWindowPanelProperties` entity.
 
+### Door type and operation
+
+- An untyped [IfcDoor](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDoor.htm) may supply its own `predefined_type` and `door_operation_type`. Both values may be omitted. An operation of `USERDEFINED` may carry `user_defined_operation_type` if authored.
+- For an authored [IfcDoorType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDoorType.htm), supply both `types[].predefined_type` and `types[].operation_type`. The latter writes IFC's `OperationType`. `NOTDEFINED` is written only if supplied. `USERDEFINED` classification requires `element_type`; `USERDEFINED` operation permits an optional `user_defined_operation_type`. These are separate fields.
+- When the native door has an assigned `IfcDoorType`, leave its occurrence classification, operation, and user operation label unset. This applies to native and schema-record type assignments to native doors. See [Table 6.1.3.16.J](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDoor.htm#Table-6.1.3.16.J). Width, height, geometry, material, and host and opening links remain as authored.
+
 ### Window type and partitioning
 
 - An untyped [IfcWindow](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWindow.htm) may supply `objects[].predefined_type` and `objects[].window_partitioning_type`. The optional `objects[].user_defined_partitioning_type` applies only to `USERDEFINED` partitioning. A window does not require a type.

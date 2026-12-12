@@ -12,7 +12,7 @@ fn model() -> Value {
     json!({
         "objects":[{"id":DOOR,"ifc_class":"IfcDoor","select":{"kind":"part","name":"door"}}],
         "types":[{
-            "id":TYPE,"ifc_class":"IfcDoorType","name":"T","operation_type":"SINGLE_SWING_LEFT",
+            "id":TYPE,"ifc_class":"IfcDoorType","predefined_type":"NOTDEFINED","name":"T","operation_type":"SINGLE_SWING_LEFT",
             "occurrence_ids":[DOOR],
             "door_lining":{
                 "id":LINING,"name":"Authored door lining","description":"Moulding",

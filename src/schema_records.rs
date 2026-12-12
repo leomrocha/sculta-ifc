@@ -904,6 +904,13 @@ impl<'data> PreparedRecords<'data, '_> {
             .filter(|ob| ob.predefined_type.is_some())
             .filter_map(|ob| ob.id.as_deref())
             .collect::<BTreeSet<_>>();
+        let door_operations = native_objects
+            .iter()
+            .filter(|ob| {
+                ob.door_operation_type.is_some() || ob.user_defined_operation_type.is_some()
+            })
+            .filter_map(|ob| ob.id.as_deref())
+            .collect::<BTreeSet<_>>();
         let window_partitions = native_objects
             .iter()
             .filter(|ob| {
@@ -926,6 +933,12 @@ impl<'data> PreparedRecords<'data, '_> {
                 return Err(invalid(path, format_args!(
                     "{} '{id}' must omit its occurrence predefined_type when assigned an {}{condition} (IFC 4.3.2.0 Table {})",
                     rule.subject, rule.type_class, rule.occurrence_table
+                )));
+            }
+            if rule.type_class == "IfcDoorType" && door_operations.contains(id) {
+                return Err(invalid(path, format_args!(
+                    "door '{id}' must omit its occurrence door_operation_type and user_defined_operation_type when assigned an IfcDoorType (IFC 4.3.2.0 Table {})",
+                    rule.occurrence_table
                 )));
             }
             if rule.type_class == "IfcWindowType" && window_partitions.contains(id) {

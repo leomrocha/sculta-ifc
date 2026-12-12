@@ -994,6 +994,11 @@ fn write_types(
                     "{label}.operation_type: required for IfcWindowType PartitioningType; supply an explicit IFC enum"
                 )));
             }
+            if expected_class == "IfcDoor" && type_data.operation_type.is_none() {
+                return Err(error(format!(
+                    "{label}.operation_type: required for IfcDoorType OperationType; supply an explicit IFC enum"
+                )));
+            }
             let defined = token(
                 if expected_class == "IfcDoor" {
                     DOOR_OPERATION
@@ -1004,14 +1009,6 @@ fn write_types(
                 true,
                 &format!("{label}.operation_type"),
             )?;
-            if expected_class == "IfcDoor"
-                && defined == ".USERDEFINED."
-                && type_data.user_defined_operation_type.is_none()
-            {
-                return Err(error(format!(
-                    "{label}.user_defined_operation_type: required for USERDEFINED"
-                )));
-            }
             let precedence = match type_data.parameter_takes_precedence {
                 None => "$",
                 Some(true) => ".T.",

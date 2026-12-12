@@ -35,7 +35,7 @@ fn model() -> Value {
         "types":[
             {"id":WTYPE,"ifc_class":"IfcWindowType","name":"Window type","predefined_type":"NOTDEFINED","operation_type":"SINGLE_PANEL",
              "occurrence_ids":[WIN_A,WIN_B],"body_map_from_occurrence":WIN_B},
-            {"id":DTYPE,"ifc_class":"IfcDoorType","name":"Door type","operation_type":"SINGLE_SWING_LEFT",
+            {"id":DTYPE,"ifc_class":"IfcDoorType","predefined_type":"NOTDEFINED","name":"Door type","operation_type":"SINGLE_SWING_LEFT",
              "occurrence_ids":[DOOR_A,DOOR_B],"body_map_from_occurrence":DOOR_A}
         ],
         "property_sets":[{"name":"Existing type property set","object_ids":[WTYPE],

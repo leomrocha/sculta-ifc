@@ -21,7 +21,7 @@ fn model() -> Value {
             {"id":WALL,"ifc_class":"IfcWall","select":{"kind":"part","name":"wall"}}
         ],
         "types":[
-            {"id":TYPE,"ifc_class":"IfcDoorType","operation_type":"SINGLE_SWING_LEFT",
+            {"id":TYPE,"ifc_class":"IfcDoorType","predefined_type":"NOTDEFINED","operation_type":"SINGLE_SWING_LEFT",
              "name":"Door A","occurrence_ids":[DOOR],
              "door_lining":{"id":LEGACY,"name":"Compatibility set","lining_thickness":0.05}},
             {"id":MEMBER_TYPE,"ifc_class":"IfcMemberType","name":"Member A","occurrence_ids":[MEMBER]}
