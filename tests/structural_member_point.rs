@@ -261,3 +261,85 @@ fn compiled_schema_discovers_the_typed_point_relation_without_restricting_other_
         .unwrap();
     assert_eq!(clause["then"]["properties"]["related_ids"]["maxItems"], 1);
 }
+fn raw_condition(key: &str, class: &str, name: &str) -> Value {
+    json!({"key":key,"entity":class,"fields":{"Name":name}})
+}
+
+#[test]
+fn writes_the_explicit_point_link_condition_without_replacing_the_node_condition() {
+    let (_, mut input) = fixture();
+    let raw = input["ifc_records"].as_array_mut().unwrap();
+    raw.iter_mut()
+        .find(|r| r["key"] == "analytical-record-start")
+        .unwrap()["fields"]["AppliedCondition"] = json!({"ref":"node-condition"});
+    raw.push(raw_condition(
+        "node-condition",
+        "IfcBoundaryNodeCondition",
+        "Independent node support",
+    ));
+    raw.push(raw_condition(
+        "link-condition",
+        "IfcBoundaryNodeConditionWarping",
+        "Independent link warping",
+    ));
+    row(&mut input)["applied_condition_ref"] = json!({"ref":"link-condition"});
+    let wire = run(&input).expect("write the authored condition on the point link");
+    let (a, _) = record(&wire, "IFCSTRUCTURALCURVEMEMBER", 80);
+    let (b, node) = record(&wire, "IFCSTRUCTURALPOINTCONNECTION", 81);
+    let (_, link) = record(&wire, "IFCRELCONNECTSSTRUCTURALMEMBER", 83);
+    let key = |name: &str| {
+        wire.lines()
+            .find(|r| r.contains(name))
+            .unwrap()
+            .split_once('=')
+            .unwrap()
+            .0
+    };
+    let node_condition = key("=IFCBOUNDARYNODECONDITION('Independent node support'");
+    let link_condition = key("=IFCBOUNDARYNODECONDITIONWARPING('Independent link warping'");
+    assert_ne!(node_condition, link_condition);
+    assert!(node.contains(&format!(",{node_condition},")), "{node}");
+    assert!(
+        link.ends_with(&format!(",$,$,$,{a},{b},{link_condition},$,$,$);")),
+        "{link}"
+    );
+
+    row(&mut input)["applied_condition_ref"] = Value::Null;
+    let wire = run(&input).expect("explicit null leaves the link slot unset");
+    link_unset(&wire);
+}
+
+fn link_unset(wire: &str) {
+    link(wire, 83, 80, 81);
+    assert!(wire.contains("=IFCBOUNDARYNODECONDITION('Independent node support'"));
+}
+
+#[test]
+fn point_link_condition_checks_reference_role_and_keeps_the_raw_route() {
+    let (_, mut input) = fixture();
+    row(&mut input)["applied_condition_ref"] = json!({"ref":"MissingCondition"});
+    rejects(
+        &input,
+        &[
+            "applied_condition_ref",
+            "unknown authored IFC record reference",
+        ],
+    );
+    row(&mut input)["applied_condition_ref"] = json!({"ref":"analytical-up"});
+    rejects(
+        &input,
+        &[
+            "applied_condition_ref",
+            "IfcDirection",
+            "IfcBoundaryNodeCondition",
+        ],
+    );
+    row(&mut input)["kind"] = json!("connects_structural_member_to_curve");
+    rejects(
+        &input,
+        &[
+            "applied_condition_ref",
+            "only connects_structural_member_to_point",
+        ],
+    );
+}

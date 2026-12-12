@@ -406,6 +406,8 @@ pub struct RelationshipData {
     pub operation: Option<String>,
     /// Existing authored IfcMeasureWithUnit for that task assignment only.
     pub quantity_in_process_ref: Option<PropertyReference>,
+    /// Existing authored IfcBoundaryNodeCondition for this point link only.
+    pub applied_condition_ref: Option<PropertyReference>,
 }
 
 /// A JSON number serialized as an exact IFC REAL without a binary float.
@@ -3217,6 +3219,13 @@ impl ModelData {
             {
                 return err(format!(
                     "{at}.quantity_in_process_ref: only assigns_products_to_task accepts an authored process quantity"
+                ));
+            }
+            if relation.kind != RelationshipKind::ConnectsStructuralMemberToPoint
+                && relation.applied_condition_ref.is_some()
+            {
+                return err(format!(
+                    "{at}.applied_condition_ref: only connects_structural_member_to_point accepts an authored point condition"
                 ));
             }
             if relation.kind == RelationshipKind::AssignsHistoryToEquipment {

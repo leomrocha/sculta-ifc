@@ -1566,10 +1566,25 @@ fn write_structural_member_connections(
         )?;
         let connection =
             records.entity_reference(connection_id, class, &format!("{at}.related_ids[0]"))?;
+        let condition = row
+            .applied_condition_ref
+            .as_ref()
+            .map(|reference| {
+                records.entity_reference(
+                    &reference.ref_key,
+                    "IfcBoundaryNodeCondition",
+                    &format!("{at}.applied_condition_ref"),
+                )
+            })
+            .transpose()?;
         let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
         out.entity(
             "IFCRELCONNECTSSTRUCTURALMEMBER",
-            format_args!("{},$,$,$,{member},{connection},$,$,$,$", Quoted(&guid)),
+            format_args!(
+                "{},$,$,$,{member},{connection},{},$,$,$",
+                Quoted(&guid),
+                whole::optional_id(condition),
+            ),
         );
     }
     Ok(())
