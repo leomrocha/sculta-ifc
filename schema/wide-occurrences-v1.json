@@ -1860,7 +1860,8 @@
           "USERDEFINED",
           "NOTDEFINED"
         ],
-        "requiredInIfc": true
+        "requiredInIfc": true,
+        "requiredInModelData": true
       }
     },
     "IfcDuctSilencerType": {
