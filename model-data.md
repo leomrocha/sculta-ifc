@@ -576,7 +576,8 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 ### Distribution port connections
 
 - Add `port_connections[]` only for an authored connection between two existing `IfcDistributionPort` occurrences. Supply the distinct, case-sensitive GlobalIds in `relating_port_id` and `related_port_id`. Export writes [`IfcRelConnectsPorts`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPorts.htm) in that order. It does not derive the roles from `port_flow_direction`.
-- If an authored `IfcElement` realizes that connection, supply its GlobalId as `realizing_element_id`. Optional `id`, `name`, and `description` refer to the connection. OwnerHistory is unset on this route. An omitted or null field does not add a value.
+- If an authored `IfcElement` realizes that connection, supply its exact GlobalId as `realizing_element_id`. Use `objects[].id` for a native element or `ifc_records[].fields.GlobalId` for a schema-driven element. A raw record key alone is not accepted. The exporter references that existing item and keeps its placement, geometry, and other links. Omit the field or use null to leave the IFC attribute unset.
+- Optional `id`, `name`, and `description` refer to the connection. OwnerHistory is unset on this route.
 - A port has at most one connection in each role: `ConnectedTo` for the first endpoint and `ConnectedFrom` for the second. One of each is allowed. A schema-driven row and a native row cannot occupy the same role for the same port. The exporter reports a conflict and leaves both authored records unchanged.
 - Express authored port ownership separately with `relationships[].kind: "nests"` and the existing owner and ordered port IDs. No ports, ownership, placements, connectivity, or geometry are inferred from this connection.
 

@@ -153,3 +153,89 @@ fn preserves_ordinary_native_port_errors_and_rejects_long_label() {
         .unwrap_err()
         .contains("IfcLabel allows at most 255 characters"));
 }
+
+const RAW_FITTING: &str = "0R00000000000000000008";
+const RAW_TYPE: &str = "0R00000000000000000009";
+
+fn existing_raw_pipe_connector(id: &str) -> Value {
+    json!({"entity":"IfcPipeFitting", "key":"raw-pipe-connector", "fields":{
+        "GlobalId":id, "Name":"Authored coupling", "PredefinedType":"CONNECTOR"
+    }})
+}
+
+#[test]
+fn reuses_the_exact_raw_ifc_element_as_native_port_connection_realizer() {
+    let raw = existing_raw_pipe_connector(RAW_FITTING);
+    let with_endpoint = |value: Option<Value>| {
+        let mut connection = native_port_link();
+        if let Some(value) = value {
+            connection["realizing_element_id"] = value;
+        }
+        export(&[connection], std::slice::from_ref(&raw)).unwrap()
+    };
+    let spf = with_endpoint(Some(json!(RAW_FITTING)));
+    let (a, _) = row(&spf, FIRST, "IFCDISTRIBUTIONPORT");
+    let (b, _) = row(&spf, SECOND, "IFCDISTRIBUTIONPORT");
+    let (f, fitting) = row(&spf, RAW_FITTING, "IFCPIPEFITTING");
+    let (relation, args) = row(&spf, RELATION, "IFCRELCONNECTSPORTS");
+    assert_eq!(args, format!("$,$,$,{a},{b},{f});"));
+    assert!(fitting.contains("'Authored coupling'") && fitting.ends_with(",.CONNECTOR.);"));
+    assert_eq!(spf.matches("=IFCPIPEFITTING(").count(), 1);
+    assert_eq!(spf.matches("=IFCDISTRIBUTIONPORT(").count(), 4);
+    assert_eq!(spf.matches("=IFCRELNESTS(").count(), 2);
+
+    let no_realizer = format!("$,$,$,{a},{b},$);");
+    for other in [with_endpoint(None), with_endpoint(Some(Value::Null))] {
+        assert_eq!(
+            row(&other, RELATION, "IFCRELCONNECTSPORTS"),
+            (relation, no_realizer.as_str())
+        );
+        assert_eq!(row(&other, RAW_FITTING, "IFCPIPEFITTING"), (f, fitting));
+    }
+}
+
+#[test]
+fn checks_raw_realizer_global_id_class_uniqueness_and_existing_port_roles() {
+    let mut connection = native_port_link();
+    let raw = existing_raw_pipe_connector(RAW_FITTING);
+    for unknown in ["raw-pipe-connector", "0R00000000000000000010"] {
+        connection["realizing_element_id"] = json!(unknown);
+        let problem = export(
+            std::slice::from_ref(&connection),
+            std::slice::from_ref(&raw),
+        )
+        .unwrap_err();
+        assert!(
+            problem.contains("realizing_element_id") && problem.contains("unknown object"),
+            "{problem}"
+        );
+    }
+
+    connection["realizing_element_id"] = json!(RAW_TYPE);
+    let non_element = json!({"entity":"IfcPipeFittingType", "fields":{
+        "GlobalId":RAW_TYPE, "Name":"Authored type", "PredefinedType":"CONNECTOR"
+    }});
+    let problem = export(std::slice::from_ref(&connection), &[non_element]).unwrap_err();
+    assert!(
+        problem.contains("realizing_element_id")
+            && problem.contains("IfcPipeFittingType")
+            && problem.contains("expected IfcElement"),
+        "{problem}"
+    );
+
+    connection["realizing_element_id"] = json!(FITTING);
+    let duplicate = existing_raw_pipe_connector(FITTING);
+    let problem = export(std::slice::from_ref(&connection), &[duplicate]).unwrap_err();
+    assert!(
+        problem.contains("duplicates GlobalId") && problem.contains(FITTING),
+        "{problem}"
+    );
+
+    connection["realizing_element_id"] = json!(RAW_FITTING);
+    let overlap = raw_port_link(FIRST, FOURTH);
+    let problem = export(&[connection], &[raw, overlap]).unwrap_err();
+    assert!(
+        problem.contains("fields.RelatingPort") && problem.contains("ConnectedTo"),
+        "{problem}"
+    );
+}

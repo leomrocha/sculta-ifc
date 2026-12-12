@@ -106,7 +106,7 @@ pub(crate) fn write<'data>(
         classes,
         &type_properties,
     )?;
-    write_distribution(out, ids, data, by_id, classes)?;
+    write_distribution(out, ids, data, records)?;
     for aspect in map_aspects {
         records.bind_shape_aspect_owner(
             aspect.alias,
@@ -1189,9 +1189,10 @@ fn write_distribution(
     out: &mut Writer,
     ids: &mut Ids,
     data: &ModelData,
-    by_id: &BTreeMap<&str, Id>,
-    classes: &BTreeMap<&str, &str>,
+    records: &PreparedRecords<'_, '_>,
 ) -> Result<(), ExportError> {
+    let by_id = records.native_ids();
+    let classes = records.native_classes();
     for (i, system) in data.systems.iter().enumerate() {
         let field = format!("systems[{i}]");
         let predefined = occurrence::lookup("IfcDistributionSystem")?
@@ -1290,6 +1291,13 @@ fn write_distribution(
             .realizing_element_id
             .as_deref()
             .map(|endpoint| {
+                if !by_id.contains_key(endpoint) {
+                    return records.entity_reference(
+                        endpoint,
+                        "IfcElement",
+                        &format!("{field}.realizing_element_id"),
+                    );
+                }
                 typed_reference(
                     classes,
                     endpoint,

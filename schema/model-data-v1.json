@@ -7209,7 +7209,10 @@
         "description": {"type": ["string", "null"]},
         "relating_port_id": {"$ref": "#/$defs/globalId"},
         "related_port_id": {"$ref": "#/$defs/globalId"},
-        "realizing_element_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]}
+        "realizing_element_id": {
+          "description": "Optional exact GlobalId of an existing IfcElement in objects or ifc_records. A raw record key alone is not accepted. Omit or use null for no realizing element.",
+          "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]
+        }
       },
       "required": ["relating_port_id", "related_port_id"]
     }

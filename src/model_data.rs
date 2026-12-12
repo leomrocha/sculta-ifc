@@ -4506,6 +4506,7 @@ impl ModelData {
                 }
             }
         }
+        let mut raw_realizer_ids = None;
         for (i, connection) in self.port_connections.iter().enumerate() {
             opt_ifc_label_literal(connection.name.as_deref(), || {
                 format!("port_connections[{i}].name")
@@ -4516,8 +4517,24 @@ impl ModelData {
             if connection.relating_port_id == connection.related_port_id {
                 return err("port_connections[] must connect distinct ports");
             }
-            if let Some(id) = &connection.realizing_element_id {
-                product_class(objects, id, &[], "port_connections[].realizing_element_id")?;
+            if let Some(id) = connection
+                .realizing_element_id
+                .as_deref()
+                .filter(|id| !objects.contains_key(id))
+            {
+                // Only an explicit GlobalId may identify a raw realizer here.
+                // The IFC writer checks its class using the released schema.
+                let authored = raw_realizer_ids.get_or_insert_with(|| {
+                    self.ifc_records
+                        .iter()
+                        .filter_map(AuthoredRecord::authored_global_id)
+                        .collect::<BTreeSet<_>>()
+                });
+                if !authored.contains(id) {
+                    return err(format!(
+                        "port_connections[].realizing_element_id references unknown object '{id}'"
+                    ));
+                }
             }
         }
         Ok(())
