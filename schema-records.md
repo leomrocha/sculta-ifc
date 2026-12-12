@@ -94,3 +94,19 @@ added to the authored value to work around that reader behavior.
   and value fixture with IfcOpenShell installed.
 - The [pinned IFC release](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/)
   defines the underlying semantics.
+
+### Storey aggregation of native rooms
+
+An authored `IfcRelAggregates` with a native `IfcBuildingStorey` as
+`RelatingObject` and native `IfcSpace` members in `RelatedObjects` supplies
+the rooms' decomposition. Use the authored object GlobalIds as `ref` values.
+The exporter writes the relationship as supplied and omits its generated
+project aggregation for those rooms. The raw record does not change the
+rooms' placement. An unassigned room keeps the existing project fallback.
+
+If a room already has an authored aggregate on the native or this raw route,
+a second record for that room reports the conflicting member. IFC allows at
+most one aggregate through `IfcObjectDefinition.Decomposes`.
+
+- [IfcSpace](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpace.htm)
+- [IfcObjectDefinition](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcObjectDefinition.htm)

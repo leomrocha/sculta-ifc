@@ -7,7 +7,7 @@ use crate::{
         PortFrameData, RelationshipKind,
     },
     occurrence,
-    schema_records::{FootprintCurve, PreparedRecords},
+    schema_records::{authored_reference_alias, AuthoredRecord, FootprintCurve, PreparedRecords},
     schema_values::Schema,
     source_appearance,
     spf::{Id, Quoted, Real, Writer},
@@ -16,6 +16,7 @@ use crate::{
     whole_materials, whole_semantics, CurveRole, ExportError, OpeningMode, SpaceBoundaryLevel,
 };
 use sculta_core::{instancing::SceneExportNode, math::Vec3, Scene, Unit};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 struct ModelObject<'s, 'd> {
@@ -142,6 +143,13 @@ pub(crate) fn export(
             add_parent(&mut parents, &plan_index, member, &r.relating_id);
         }
     }
+    // Raw storey-to-room records supply decomposition, not a placement frame.
+    include_raw_room_aggregates(
+        &meta.ifc_records,
+        &plans,
+        &plan_index,
+        &mut qualified_by_aggregate,
+    )?;
     for opening in &meta.openings {
         add_parent(&mut parents, &plan_index, &opening.id, &opening.host_id);
         for filling in opening.authored_fillings() {
@@ -1044,6 +1052,54 @@ fn plan<'s, 'd>(
         world,
         at: None,
     }
+}
+
+fn include_raw_room_aggregates<'a>(
+    records: &'a [AuthoredRecord],
+    plans: &[ModelObject<'_, '_>],
+    indices: &BTreeMap<String, usize>,
+    qualified: &mut BTreeSet<&'a str>,
+) -> Result<(), ExportError> {
+    let has_authored_class = |id: &str, class| {
+        indices.get(id).is_some_and(|&i| {
+            let plan = &plans[i];
+            plan.class == class && plan.data.and_then(|d| d.id.as_deref()) == Some(id)
+        })
+    };
+    for (i, record) in records.iter().enumerate() {
+        if record.entity != "IfcRelAggregates" {
+            continue;
+        }
+        let parent = record
+            .fields
+            .get("RelatingObject")
+            .and_then(authored_reference_alias);
+        if !parent.is_some_and(|id| has_authored_class(id, "IfcBuildingStorey")) {
+            continue;
+        }
+        // The raw writer retains responsibility for field syntax, types, and references.
+        let Some(members) = record
+            .fields
+            .get("RelatedObjects")
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        let mut this_record = BTreeSet::new();
+        for (j, child) in members.iter().enumerate() {
+            if let Some(room) =
+                authored_reference_alias(child).filter(|id| has_authored_class(id, "IfcSpace"))
+            {
+                if this_record.insert(room) && qualified.contains(room) {
+                    return Err(invalid(format!(
+                        "ifc_records[{i}] (IfcRelAggregates).fields.RelatedObjects[{j}]: room '{room}' already has an authored aggregate (IfcObjectDefinition.Decomposes allows at most one)"
+                    )));
+                }
+            }
+        }
+        qualified.extend(this_record);
+    }
+    Ok(())
 }
 
 fn add_parent(

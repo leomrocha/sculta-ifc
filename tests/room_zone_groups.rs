@@ -145,3 +145,105 @@ fn rejects_only_actual_self_or_indirect_zone_cycles() {
     let err = output(looped).unwrap_err();
     assert!(err.contains("IfcZone grouping contains a cycle"), "{err}");
 }
+
+fn room_aggregate(n: u32, parent: u32, members: &[u32]) -> Value {
+    let related = members
+        .iter()
+        .map(|n| json!({"ref": guid(*n)}))
+        .collect::<Vec<_>>();
+    json!({"entity":"IfcRelAggregates","fields":{
+        "GlobalId":guid(n),"Name":"Room grouping","Description":"Keep the room links",
+        "RelatingObject":{"ref":guid(parent)},"RelatedObjects":related
+    }})
+}
+
+#[test]
+fn raw_storey_aggregate_writes_only_its_authored_rooms() {
+    let (_, mut model) = source();
+    model["relationships"].as_array_mut().unwrap().remove(2);
+    model["ifc_records"] = json!([room_aggregate(17, 3, &[4, 5, 6])]);
+    let spf = output(model).unwrap();
+    let (storey, _) = record(&spf, 3, "IFCBUILDINGSTOREY");
+    let (living, _) = record(&spf, 4, "IFCSPACE");
+    let (kitchen, _) = record(&spf, 5, "IFCSPACE");
+    let (studio, _) = record(&spf, 6, "IFCSPACE");
+    assert_eq!(
+        record(&spf, 17, "IFCRELAGGREGATES").1,
+        format!("$,'Room grouping','Keep the room links',{storey},({living},{kitchen},{studio}));")
+    );
+    assert_eq!(spf.matches("=IFCRELAGGREGATES(").count(), 3);
+    assert_eq!(spf.matches(",'Body','Tessellation',").count(), 4);
+}
+
+#[test]
+fn mixed_aggregate_preserves_one_genuinely_unassigned_room() {
+    let (_, mut model) = source();
+    model["relationships"][2]["related_ids"] = json!([guid(4)]);
+    model["ifc_records"] = json!([room_aggregate(24, 3, &[5])]);
+    let spf = output(model).unwrap();
+    let (project, _) = record(&spf, 1, "IFCPROJECT");
+    let (storey, _) = record(&spf, 3, "IFCBUILDINGSTOREY");
+    let (living, _) = record(&spf, 4, "IFCSPACE");
+    let (kitchen, _) = record(&spf, 5, "IFCSPACE");
+    let (studio, _) = record(&spf, 6, "IFCSPACE");
+    assert_eq!(
+        record(&spf, 17, "IFCRELAGGREGATES").1,
+        format!("$,$,$,{storey},({living}));")
+    );
+    assert_eq!(
+        record(&spf, 24, "IFCRELAGGREGATES").1,
+        format!("$,'Room grouping','Keep the room links',{storey},({kitchen}));")
+    );
+    let fallback = format!(",$,$,$,{project},({studio}));");
+    let rows = spf
+        .lines()
+        .filter(|line| line.contains("=IFCRELAGGREGATES("))
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(
+        rows.iter().filter(|line| line.ends_with(&fallback)).count(),
+        1
+    );
+}
+
+#[test]
+fn duplicate_explicit_room_aggregation_reports_the_second_source_slot() {
+    let (_, mut model) = source();
+    model["ifc_records"] = json!([room_aggregate(24, 3, &[5])]);
+    let native_raw = output(model.clone()).unwrap_err();
+    model["relationships"].as_array_mut().unwrap().remove(2);
+    model["ifc_records"] = json!([
+        room_aggregate(17, 3, &[4, 5, 6]),
+        room_aggregate(24, 3, &[5])
+    ]);
+    let raw_raw = output(model.clone()).unwrap_err();
+    for (bad_index, err) in [native_raw, raw_raw].iter().enumerate() {
+        assert!(
+            err.contains(&format!(
+                "ifc_records[{bad_index}] (IfcRelAggregates).fields.RelatedObjects[0]"
+            )) && err.contains(&guid(5))
+                && err.contains("IfcObjectDefinition.Decomposes"),
+            "{err}"
+        );
+    }
+    model["ifc_records"] = json!([room_aggregate(17, 3, &[4, 5, 5, 6])]);
+    let err = output(model).unwrap_err();
+    assert!(err.contains("fields.RelatedObjects[2]"), "{err}");
+    assert!(err.contains("duplicate Set item"), "{err}");
+}
+
+#[test]
+fn raw_room_parent_does_not_bypass_reference_validation() {
+    let (_, mut model) = source();
+    model["relationships"].as_array_mut().unwrap().remove(2);
+    for malformed in [
+        json!({"ref":"missing-room"}),
+        json!({"ref":guid(5),"as":"IfcSpace"}),
+    ] {
+        let mut row = room_aggregate(17, 3, &[4, 5]);
+        row["fields"]["RelatedObjects"][1] = malformed;
+        model["ifc_records"] = json!([row]);
+        let err = output(model.clone()).unwrap_err();
+        assert!(err.contains("fields.RelatedObjects[1]"), "{err}");
+    }
+}

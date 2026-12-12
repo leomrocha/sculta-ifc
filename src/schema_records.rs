@@ -749,13 +749,18 @@ fn validate_asymmetric_i_profile(profile: &AuthoredRecord, path: &str) -> Result
     Ok(())
 }
 
-fn authored_ref_key<'a>(reference: Option<&'a Value>, path: &str) -> Result<&'a str, ExportError> {
+pub(crate) fn authored_reference_alias(reference: &Value) -> Option<&str> {
     reference
-        .and_then(Value::as_object)
+        .as_object()
         .filter(|reference| reference.len() == 1)
         .and_then(|reference| reference.get("ref"))
         .and_then(Value::as_str)
         .filter(|key| !key.is_empty())
+}
+
+fn authored_ref_key<'a>(reference: Option<&'a Value>, path: &str) -> Result<&'a str, ExportError> {
+    reference
+        .and_then(authored_reference_alias)
         .ok_or_else(|| invalid(path, r#"expected exactly {"ref":"id"}"#))
 }
 
