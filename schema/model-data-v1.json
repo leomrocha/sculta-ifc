@@ -5936,7 +5936,7 @@
       }
     },
     "relationship": {
-      "description": "Explicit authored relationships. For groups_by_factor, provide one authored finite ratio and existing IFC group and member GlobalIds. For adheres_to, the relating object is an IfcElement and each related object is an IfcSurfaceFeature attached to that element. For assigns_systems_to_port, relating_id is an authored IfcDistributionPort and related_ids are authored IfcDistributionSystem or IfcDistributionCircuit IDs. For assigns_history_to_equipment, relating_id is an authored IfcPerformanceHistory GlobalId in ifc_records and related_ids identify existing IfcDistributionElement occurrences. For assigns_history_to_spaces, use the same history role and one or more existing native IfcSpace occurrences. These relationships do not create or modify histories, measurements, geometry, or equipment. For assigns_to_product, relating_id is an authored IfcProduct or IfcTypeProduct and related_ids identify existing IfcProduct occurrences. This assignment does not decompose, contain, place, or type the products. For positions_products_by_grid, relating_id is an authored IfcGrid and related_ids identify existing IfcProduct occurrences. This does not change placement. For assigns_products_to_task, relating_id is an authored IfcTask GlobalId in ifc_records and related_ids identify existing native IfcProduct occurrences. Optional operation writes IfcRelAssignsToProcess.Name; optional quantity_in_process_ref references one existing authored IfcMeasureWithUnit. Neither field schedules work or alters products. For connects_structural_member_to_point, supply the existing IfcStructuralCurveMember GlobalId in relating_id and exactly one existing IfcStructuralPointConnection GlobalId in related_ids. For connects_structural_member_to_curve, use the same member role and exactly one existing IfcStructuralCurveConnection GlobalId in related_ids. Both kinds write only the analytical link.",
+      "description": "Explicit authored relationships. For references, optional name and description preserve the IFC relationship text without modifying containment or placement. For groups_by_factor, provide one authored finite ratio and existing IFC group and member GlobalIds. For adheres_to, the relating object is an IfcElement and each related object is an IfcSurfaceFeature attached to that element. For assigns_systems_to_port, relating_id is an authored IfcDistributionPort and related_ids are authored IfcDistributionSystem or IfcDistributionCircuit IDs. For assigns_history_to_equipment, relating_id is an authored IfcPerformanceHistory GlobalId in ifc_records and related_ids identify existing IfcDistributionElement occurrences. For assigns_history_to_spaces, use the same history role and one or more existing native IfcSpace occurrences. These relationships do not create or modify histories, measurements, geometry, or equipment. For assigns_to_product, relating_id is an authored IfcProduct or IfcTypeProduct and related_ids identify existing IfcProduct occurrences. This assignment does not decompose, contain, place, or type the products. For positions_products_by_grid, relating_id is an authored IfcGrid and related_ids identify existing IfcProduct occurrences. This does not change placement. For assigns_products_to_task, relating_id is an authored IfcTask GlobalId in ifc_records and related_ids identify existing native IfcProduct occurrences. Optional operation writes IfcRelAssignsToProcess.Name; optional quantity_in_process_ref references one existing authored IfcMeasureWithUnit. Neither field schedules work or alters products. For connects_structural_member_to_point, supply the existing IfcStructuralCurveMember GlobalId in relating_id and exactly one existing IfcStructuralPointConnection GlobalId in related_ids. For connects_structural_member_to_curve, use the same member role and exactly one existing IfcStructuralCurveConnection GlobalId in related_ids. Both kinds write only the analytical link.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -5944,6 +5944,8 @@
         "id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "relating_id": {"$ref": "#/$defs/globalId"},
         "related_ids": {"$ref": "#/$defs/globalIds"},
+        "name": {"type": ["string", "null"], "maxLength": 255, "description": "Optional exact IfcLabel for the authored references relationship only."},
+        "description": {"type": ["string", "null"], "description": "Optional exact IfcText for the authored references relationship only."},
         "factor": {"type": "number", "description": "Exact authored IfcRatioMeasure for groups_by_factor; no implicit normalization."},
         "operation": {"type": ["string", "null"], "maxLength": 255, "description": "Optional exact IFC Name for assigns_products_to_task only. No value is derived."},
         "quantity_in_process_ref": {"anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}], "description": "Optional exact authored IfcMeasureWithUnit alias for assigns_products_to_task only; no value or unit is generated."},
@@ -5963,7 +5965,9 @@
         {"if": {"properties": {"kind": {"const": "connects_structural_member_to_point"}}},
          "else": {"properties": {"condition_coordinate_system_ref": {"type": "null"}}}},
         {"if": {"properties": {"kind": {"const": "connects_structural_member_to_curve"}}},
-         "then": {"properties": {"related_ids": {"maxItems": 1}}}}
+         "then": {"properties": {"related_ids": {"maxItems": 1}}}},
+        {"if": {"properties": {"kind": {"const": "references"}}},
+         "else": {"properties": {"name": {"type": "null"}, "description": {"type": "null"}}}}
       ]
     },
     "projection": {

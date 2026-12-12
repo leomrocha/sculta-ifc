@@ -787,7 +787,7 @@ fn check_list(
     }
 }
 
-fn check_part21_text(value: Option<&str>, field: &str) -> Result<(), String> {
+pub(crate) fn check_part21_text(value: Option<&str>, field: &str) -> Result<(), String> {
     // ISO 10303-21 §6.4.3.5 limits the encoded string, including delimiters.
     const MAX_STRING_OCTETS: usize = 32_769;
     if let Some(text) = value {

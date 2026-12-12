@@ -187,6 +187,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - A port can originate more than one authored group. The assignment adds no port, port ownership, connection, member, system, or inferred operating state. It is separate from group membership and `port_connections`.
 - See [IfcDistributionSystem assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionSystem.htm) and [IfcDistributionCircuit assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionCircuit.htm). The broader IFC entity remains available via schema-driven `ifc_records`; this native relationship kind handles only system or circuit origins at a distribution port.
 
+### Authored spatial reference text
+
+- Use `relationships[].kind: "references"` to reference an existing product or group from an existing spatial element, separate from containment. For example, a stair contained in the lower storey can have a reference from the upper storey. Put the referencing spatial element in `relating_id` and the referenced members in `related_ids`.
+- On that row, `name` and `description` supply the optional [`IfcRoot.Name` and `.Description`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoot.htm) of the existing [`IfcRelReferencedInSpatialStructure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelReferencedInSpatialStructure.htm). Name is an `IfcLabel` of up to 255 Unicode characters. Description is `IfcText`, within the standard Part 21 limit for the encoded string. Omission or null leaves that slot unset; an empty string stays empty. The text does not name either endpoint. It does not move, recontain, or reshape any member. The raw IFC, automatic zone references, and separate system service routes are unchanged.
+- Existing model-data JSON remains valid without these fields. Rust callers constructing `model_data::RelationshipData` with a struct literal must supply the two new fields (for example, `name: None, description: None`).
+
 ### Authored grid positioning dependency
 
 - Use `relationships[].kind: "positions_products_by_grid"` to write [`IfcRelPositions`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelPositions.htm). Put the existing authored [`IfcGrid`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcGrid.htm) GlobalId in `relating_id`. This is IFC `RelatingPositioningElement`.

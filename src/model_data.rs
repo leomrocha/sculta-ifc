@@ -410,6 +410,10 @@ pub struct RelationshipData {
     pub id: Option<String>,
     pub relating_id: String,
     pub related_ids: Vec<String>,
+    /// Optional IfcRoot.Name for an authored spatial reference.
+    pub name: Option<String>,
+    /// Optional IfcRoot.Description for an authored spatial reference.
+    pub description: Option<String>,
     #[serde(default, deserialize_with = "group_factor")]
     pub factor: Option<GroupFactor>,
     /// Optional authored IfcRelAssignsToProcess.Name for a task assignment.
@@ -3226,6 +3230,25 @@ impl ModelData {
                     endpoints
                 }
             };
+            if relation.kind == RelationshipKind::References {
+                opt_ifc_label_literal(relation.name.as_deref(), || format!("{at}.name"))?;
+                crate::wide_properties::check_part21_text(
+                    relation.description.as_deref(),
+                    &format!("{at}.description"),
+                )
+                .map_err(ModelDataError::new)?;
+            } else {
+                if relation.name.is_some() {
+                    return err(format!(
+                        "{at}.name: only references accepts an authored spatial reference name"
+                    ));
+                }
+                if relation.description.is_some() {
+                    return err(format!(
+                        "{at}.description: only references accepts an authored spatial reference description"
+                    ));
+                }
+            }
             if relation.kind == RelationshipKind::AssignsProductsToTask {
                 if !authored_tasks
                     .as_ref()

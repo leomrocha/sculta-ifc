@@ -688,6 +688,8 @@ pub(crate) fn export(
                 &ids.provided_or_new(&zone.reference_id),
                 *target,
                 &related,
+                None,
+                None,
             );
         }
     }
@@ -1242,10 +1244,23 @@ fn aggregate(out: &mut Writer, guid: &str, relating: Id, related: &[Id]) {
     );
 }
 
-fn reference(out: &mut Writer, guid: &str, relating: Id, related: &[Id]) {
+fn reference(
+    out: &mut Writer,
+    guid: &str,
+    relating: Id,
+    related: &[Id],
+    name: Option<&str>,
+    description: Option<&str>,
+) {
     out.entity(
         "IFCRELREFERENCEDINSPATIALSTRUCTURE",
-        format_args!("{},$,$,$,{},{relating}", Quoted(guid), whole::list(related)),
+        format_args!(
+            "{},$,{},{},{},{relating}",
+            Quoted(guid),
+            whole::optional_text(name),
+            whole::optional_text(description),
+            whole::list(related),
+        ),
     );
 }
 
@@ -1434,7 +1449,14 @@ fn relations(
                     format_args!("{},$,$,$,{child_list},{parent}", Quoted(&guid)),
                 );
             }
-            RelationshipKind::References => reference(out, &guid, parent, &children),
+            RelationshipKind::References => reference(
+                out,
+                &guid,
+                parent,
+                &children,
+                r.name.as_deref(),
+                r.description.as_deref(),
+            ),
             RelationshipKind::Groups => {
                 out.entity(
                     "IFCRELASSIGNSTOGROUP",
