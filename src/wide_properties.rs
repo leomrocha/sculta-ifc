@@ -185,6 +185,7 @@ pub enum PropertyValue {
     ThermodynamicTemperature(f64),
     ThermalTransmittance(f64),
     ThermalConductivity(f64),
+    ThermalResistance(ExactMechanicalReal),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -319,6 +320,8 @@ pub enum PropertyUnit {
     WattPerSquareMetreKelvin,
     #[serde(rename = "W/(m*K)", alias = "W/(m·K)")]
     WattPerMetreKelvin,
+    #[serde(rename = "m2*K/W", alias = "m²·K/W")]
+    SquareMetreKelvinPerWatt,
     #[serde(rename = "m3/kg", alias = "m³/kg", alias = "m^3/kg")]
     CubicMetrePerKilogram,
     #[serde(rename = "kg/(s*m*Pa)", alias = "kg/(s·m·Pa)")]
@@ -387,6 +390,7 @@ enum Dimension {
     Temperature,
     ThermalTransmittance,
     ThermalConductivity,
+    ThermalResistance,
 }
 
 impl PropertyValue {
@@ -436,6 +440,7 @@ impl PropertyValue {
             Self::ThermodynamicTemperature(_) => "IFCTHERMODYNAMICTEMPERATUREMEASURE",
             Self::ThermalTransmittance(_) => "IFCTHERMALTRANSMITTANCEMEASURE",
             Self::ThermalConductivity(_) => "IFCTHERMALCONDUCTIVITYMEASURE",
+            Self::ThermalResistance(_) => "IFCTHERMALRESISTANCEMEASURE",
         }
     }
 
@@ -470,6 +475,7 @@ impl PropertyValue {
             Self::ThermodynamicTemperature(_) => Temperature,
             Self::ThermalTransmittance(_) => ThermalTransmittance,
             Self::ThermalConductivity(_) => ThermalConductivity,
+            Self::ThermalResistance(_) => ThermalResistance,
             _ => return None,
         })
     }
@@ -523,7 +529,8 @@ impl PropertyValue {
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
-            | Self::SoundPressure(value) => value.is_finite(),
+            | Self::SoundPressure(value)
+            | Self::ThermalResistance(value) => value.is_finite(),
             _ => true,
         };
         if !in_domain || self.real().is_some_and(|r| !r.is_finite()) {
@@ -584,7 +591,8 @@ impl PropertyValue {
             | Self::LinearVelocity(value)
             | Self::SoundPressure(value)
             | Self::PositivePlaneAngle(value)
-            | Self::Ph(value) => value.to_step(),
+            | Self::Ph(value)
+            | Self::ThermalResistance(value) => value.to_step(),
             _ => Real(self.real().expect("real IFC value")).to_string(),
         };
         format!("{token}({data})")
@@ -652,6 +660,7 @@ impl PropertyUnit {
             Self::Kelvin | Self::Celsius => Temperature,
             Self::WattPerSquareMetreKelvin => ThermalTransmittance,
             Self::WattPerMetreKelvin => ThermalConductivity,
+            Self::SquareMetreKelvinPerWatt => ThermalResistance,
         }
     }
 
@@ -686,6 +695,7 @@ impl PropertyUnit {
             Temperature => "THERMODYNAMICTEMPERATUREUNIT",
             ThermalTransmittance => "THERMALTRANSMITTANCEUNIT",
             ThermalConductivity => "USERDEFINED",
+            ThermalResistance => "THERMALRESISTANCEUNIT",
         }
     }
 }
@@ -1553,6 +1563,12 @@ impl UnitWriter {
             Foot | Inch | SquareFoot | SquareInch | CubicFoot | CubicInch | Pound | Minute
             | Hour | Day | Degree | KilowattHour => self.conversion(out, unit),
             WattPerSquareMetreKelvin | WattPerMetreKelvin => self.derived(out, unit),
+            SquareMetreKelvinPerWatt => {
+                let metre = self.emit(out, Metre);
+                let kelvin = self.emit(out, Kelvin);
+                let watt = self.emit(out, Watt);
+                Self::derived_elements(out, unit, None, &[(metre, 2), (kelvin, 1), (watt, -1)])
+            }
             PascalSecond => {
                 let pascal = self.emit(out, Pascal);
                 let second = self.emit(out, Second);

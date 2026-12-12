@@ -79,6 +79,8 @@
         "W/(m²·K)",
         "W/(m*K)",
         "W/(m·K)",
+        "m2*K/W",
+        "m²·K/W",
         "m3/kg",
         "m³/kg",
         "m^3/kg",
@@ -768,6 +770,22 @@
           "properties": {
             "type": {
               "const": "thermal_conductivity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "thermal_resistance"
             },
             "value": {
               "type": "number"

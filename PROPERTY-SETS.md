@@ -199,6 +199,24 @@ Use `{"type":"heat_flux_density","value":...}` to write
   neither derives values from area nor transfers values between a room
   and a zone. An existing explicit `real` value remains `IfcReal`.
 
+## Authored tube bundle fouling factor
+
+Use a `single` property named `FoulingFactor` in
+[`Pset_TubeBundleTypeCommon`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_TubeBundleTypeCommon.htm).
+Use `{"type":"thermal_resistance","value":...}` to write
+[`IfcThermalResistanceMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcThermalResistanceMeasure.htm).
+
+- Supply `m2*K/W` or `m²·K/W` to write the explicit IFC property unit.
+  Omit the unit or use `null` to leave it unset. No project unit is added.
+- An authored type property remains on the existing `IfcTubeBundleType`.
+  An authored occurrence property remains attached to the existing `IfcTubeBundle`.
+  The exporter adds no property or value on its own.
+- The exporter preserves the authored decimal, including zero or a negative
+  value. It performs no heat-exchanger calculation and does not reinterpret
+  an existing explicit `real`.
+- Rust code that exhaustively matches `PropertyValue` or `PropertyUnit` needs
+  an arm for the new thermal resistance variant.
+
 ## Authored control damper torque
 
 Use `{"type":"torque","value":...}` for
