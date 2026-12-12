@@ -7,7 +7,9 @@ use crate::{
         PortFrameData, RelationshipKind,
     },
     occurrence,
-    schema_records::{authored_reference_alias, AuthoredRecord, FootprintCurve, PreparedRecords},
+    schema_records::{
+        authored_reference_alias, AuthoredRecord, FootprintCurve, PreparedRecords, ShapeAspectOwner,
+    },
     schema_values::Schema,
     source_appearance,
     spf::{Id, Quoted, Real, Writer},
@@ -756,7 +758,11 @@ pub(crate) fn export(
     let mut records =
         crate::schema_records::prepare(&mut out, &mut ids, &meta.ifc_records, &by_id, &classes)?;
     for (key, owner, at) in shape_aspect_owners {
-        records.bind_shape_aspect_owner(key, owner, &at)?;
+        records.bind_shape_aspect_owner(
+            key,
+            ShapeAspectOwner::ProductDefinitionShape(owner),
+            &at,
+        )?;
     }
     for boundary in deferred_boundaries {
         let conn = records.authored_space_boundary_connection(
@@ -814,7 +820,7 @@ pub(crate) fn export(
             unit: scene.unit,
             mapped_bodies: &mapped_bodies,
         },
-        &records,
+        &mut records,
         material_measure_units,
     )?;
     crate::wide_references::write(&mut out, &mut ids, &meta.references, &by_id)?;

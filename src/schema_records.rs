@@ -829,12 +829,28 @@ impl ReferenceSweep {
     }
 }
 
+/// The exact native owner of an explicitly attached IfcShapeAspect.
+#[derive(Clone, Copy)]
+pub(crate) enum ShapeAspectOwner {
+    ProductDefinitionShape(Id),
+    RepresentationMap(Id),
+}
+
+impl ShapeAspectOwner {
+    fn reference(self) -> (Id, &'static str) {
+        match self {
+            Self::ProductDefinitionShape(id) => (id, "IfcProductDefinitionShape"),
+            Self::RepresentationMap(id) => (id, "IfcRepresentationMap"),
+        }
+    }
+}
+
 /// One reference namespace for native property references and graph records.
 /// Native indexes cannot change between reservation and emission.
 pub(crate) struct PreparedRecords<'data, 'index> {
     planned: Vec<PlannedRecord<'data>>,
     aliases: BTreeMap<&'data str, (Id, &'data AuthoredRecord)>,
-    shape_aspect_owners: BTreeMap<&'data str, (Id, &'data AuthoredRecord)>,
+    shape_aspect_owners: BTreeMap<&'data str, (ShapeAspectOwner, &'data AuthoredRecord)>,
     native_ids: &'index BTreeMap<&'data str, Id>,
     native_classes: &'index BTreeMap<&'data str, &'data str>,
 }
@@ -3318,11 +3334,11 @@ impl<'data> PreparedRecords<'data, '_> {
     }
 
     /// Assign only the vacant owner field of an explicitly authored aspect.
-    /// The caller supplies the handle of its actual native product definition.
+    /// The caller supplies a handle to an existing native owner.
     pub(crate) fn bind_shape_aspect_owner(
         &mut self,
         alias: &str,
-        owner: Id,
+        owner: ShapeAspectOwner,
         at: &str,
     ) -> Result<(), ExportError> {
         let (_, aspect) = self.exact_authored_record(alias, "IfcShapeAspect", at)?;
@@ -3461,10 +3477,10 @@ impl<'data> PreparedRecords<'data, '_> {
                     {
                         // This internal reference is resolved only for this one field.
                         // It is not a user-visible raw-record alias.
-                        let key = "native-product-definition-shape";
+                        let key = "native-shape-aspect-owner";
                         let reference = serde_json::json!({"ref":key});
                         fields.push(schema.encode(field, &reference, &at, |name| {
-                            (name == key).then_some((owner, "IfcProductDefinitionShape"))
+                            (name == key).then_some(owner.reference())
                         })?);
                         continue;
                     }

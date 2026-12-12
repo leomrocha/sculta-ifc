@@ -500,6 +500,8 @@ pub struct TypeData {
     pub occurrence_ids: Vec<String>,
     /// An assigned existing occurrence whose native Body mapping is shared by this type.
     pub body_map_from_occurrence: Option<String>,
+    /// Exact authored aspects to attach to this native WindowType's existing Body map.
+    pub body_map_shape_aspects: Option<Vec<AuthoredGeometryReference>>,
     pub operation_type: Option<String>,
     pub user_defined_operation_type: Option<String>,
     pub parameter_takes_precedence: Option<bool>,
@@ -4200,6 +4202,24 @@ impl ModelData {
                 lining.validate(&at).map_err(ModelDataError::new)?;
             }
             entity_name(&data.ifc_class, "types[].ifc_class")?;
+            if let Some(aspects) = data
+                .body_map_shape_aspects
+                .as_deref()
+                .filter(|aspects| !aspects.is_empty())
+            {
+                let at = format!("types[{i}].body_map_shape_aspects");
+                if !data.ifc_class.eq_ignore_ascii_case("IfcWindowType") {
+                    return err(format!("{at} requires a native IfcWindowType"));
+                }
+                if data.body_map_from_occurrence.is_none() {
+                    return err(format!("{at} requires body_map_from_occurrence"));
+                }
+                for (j, aspect) in aspects.iter().enumerate() {
+                    if aspect.r#ref.trim().is_empty() {
+                        return err(format!("{at}[{j}].ref must not be blank"));
+                    }
+                }
+            }
             if let Some(selected) = &data.body_map_from_occurrence {
                 let at = format!("types[{i}].body_map_from_occurrence");
                 let supported = [

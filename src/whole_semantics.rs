@@ -4,7 +4,7 @@
 use crate::geometry::IfcLength;
 use crate::model_data::{ModelData, QuantityData, QuantityKind, TypeData};
 use crate::occurrence::{self, Class};
-use crate::schema_records::PreparedRecords;
+use crate::schema_records::{PreparedRecords, ShapeAspectOwner};
 use crate::schema_values::Schema;
 use crate::spf::{Id, Quoted, Real, Writer};
 use crate::whole::{list, optional_id, optional_text, Context, Ids};
@@ -56,7 +56,7 @@ pub(crate) fn write(
     ids: &mut Ids,
     data: &ModelData,
     context: SemanticContext<'_>,
-    records: &PreparedRecords<'_, '_>,
+    records: &mut PreparedRecords<'_, '_>,
     material_measure_units: MaterialMeasureUnitReuse,
 ) -> Result<(), ExportError> {
     let SemanticContext {
@@ -92,7 +92,7 @@ pub(crate) fn write(
             current.push((name, id));
         }
     }
-    write_types(
+    let map_aspects = write_types(
         out,
         ids,
         data,
@@ -106,6 +106,13 @@ pub(crate) fn write(
         &type_properties,
     )?;
     write_distribution(out, ids, data, by_id, classes)?;
+    for aspect in map_aspects {
+        records.bind_shape_aspect_owner(
+            aspect.alias,
+            ShapeAspectOwner::RepresentationMap(aspect.owner),
+            &aspect.path,
+        )?;
+    }
     Ok(())
 }
 
@@ -901,13 +908,19 @@ struct TypeContext<'a> {
     mapped_bodies: &'a BTreeMap<&'a str, Id>,
 }
 
-fn type_body_maps(
+struct PendingMapAspect<'a> {
+    alias: &'a str,
+    owner: Id,
+    path: String,
+}
+
+fn type_body_map(
     authored: &TypeData,
     mapped_bodies: &BTreeMap<&str, Id>,
     label: &str,
-) -> Result<String, ExportError> {
+) -> Result<Option<Id>, ExportError> {
     let Some(source) = authored.body_map_from_occurrence.as_deref() else {
-        return Ok("$".into());
+        return Ok(None);
     };
     let at = format!("{label}.body_map_from_occurrence");
     let Some(&shared) = mapped_bodies.get(source) else {
@@ -922,20 +935,21 @@ fn type_body_maps(
             )));
         }
     }
-    Ok(list(&[shared]))
+    Ok(Some(shared))
 }
 
-fn write_types(
+fn write_types<'a>(
     out: &mut Writer,
     ids: &mut Ids,
-    data: &ModelData,
+    data: &'a ModelData,
     context: TypeContext<'_>,
     by_id: &BTreeMap<&str, Id>,
     classes: &BTreeMap<&str, &str>,
     type_properties: &TypePropertySets<'_>,
-) -> Result<(), ExportError> {
+) -> Result<Vec<PendingMapAspect<'a>>, ExportError> {
     let mut assigned = BTreeSet::new();
     let mut emitted = Vec::new();
+    let mut map_aspects = Vec::new();
     for (i, type_data) in data.types.iter().enumerate() {
         let label = format!("types[{i}]");
         let expanded = occurrence::reusable_type_spec(&type_data.ifc_class);
@@ -1090,7 +1104,25 @@ fn write_types(
         } else {
             list(&property_ids)
         };
-        let maps = type_body_maps(type_data, context.mapped_bodies, &label)?;
+        let body_map = type_body_map(type_data, context.mapped_bodies, &label)?;
+        let maps = body_map.map_or_else(|| "$".into(), |map| list(&[map]));
+        for (j, aspect) in type_data
+            .body_map_shape_aspects
+            .iter()
+            .flatten()
+            .enumerate()
+        {
+            let owner = body_map.ok_or_else(|| {
+                error(format!(
+                    "{label}.body_map_shape_aspects requires an existing native Body map"
+                ))
+            })?;
+            map_aspects.push(PendingMapAspect {
+                alias: &aspect.r#ref,
+                owner,
+                path: format!("{label}.body_map_shape_aspects[{j}].ref"),
+            });
+        }
         let id = object_record(
             out,
             by_id,
@@ -1148,7 +1180,7 @@ fn write_types(
             ),
         );
     }
-    Ok(())
+    Ok(map_aspects)
 }
 
 fn write_distribution(

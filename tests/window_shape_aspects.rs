@@ -45,6 +45,10 @@ fn record<'a>(m: &'a mut Value, key: &str) -> &'a mut Value {
 
 fn export(data: Value) -> Result<String, String> {
     let (scene, _) = fixture();
+    export_with_scene(scene, data)
+}
+
+fn export_with_scene(scene: &str, data: Value) -> Result<String, String> {
     let source = format!("{scene}{START}# {data}\n{END}\n");
     let metadata = parse_model_data(&source).map_err(|why| why.to_string())?;
     let mut scene = Scene::new();
@@ -72,7 +76,12 @@ fn aspect_fields<'a>(wire: &'a str, label: &str) -> &'a str {
 }
 
 fn rejects(data: Value, field: &str, detail: &str) {
-    let reason = export(data).unwrap_err();
+    let (scene, _) = fixture();
+    rejects_in(scene, data, field, detail);
+}
+
+fn rejects_in(scene: &str, data: Value, field: &str, detail: &str) {
+    let reason = export_with_scene(scene, data).unwrap_err();
     assert!(
         reason.contains(field) && reason.contains(detail),
         "wanted {field:?} / {detail:?}; got {reason}"
@@ -189,4 +198,277 @@ fn scoped_wr11_rejects_another_aspect_product_representation_or_map_owner() {
             .push(competing_shape);
         rejects(meta, "IfcShapeModel.WR11", "glass-a-rep");
     }
+}
+
+const MAP_TYPE: u32 = 24;
+const MAP_RELATION: u32 = 25;
+const MAPPED_A: u32 = 7;
+const MAPPED_B: u32 = 8;
+const MAPPED_UNTYPED: u32 = 9;
+const SHARED_ASPECTS: &str = "body_map_shape_aspects";
+
+fn repeated_fixture() -> (String, Value) {
+    let (scene, mut data) = fixture();
+    let scene = format!(
+        "{scene}window_stock=box(1.25,.125,1,z0=0)\n\
+         inst(window_stock,at=[(4,.5,1),(8,.5,1),(12,.5,1)],name=\"repeat\",group=\"house/windows\")\n"
+    );
+    for (number, x, angle) in [
+        (MAPPED_A, 4, 90),
+        (MAPPED_B, 8, 90),
+        (MAPPED_UNTYPED, 12, 90),
+    ] {
+        data["objects"].as_array_mut().unwrap().push(json!({
+            "id":guid(number),"ifc_class":"IfcWindow","name":format!("Repeated window {number}"),
+            "select":{"kind":"instance","name":format!("repeat_{}", number - MAPPED_A),"group":"house/windows"},
+            "placement":{"origin":[x,0.5,1],"rotation_deg":angle},
+            "overall_height":1.0,"overall_width":1.25
+        }));
+        data["relationships"][2]["related_ids"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(guid(number)));
+    }
+    data["types"] = json!([{
+        "id":guid(MAP_TYPE), "relationship_id":guid(MAP_RELATION), "name":"Repeated window type",
+        "ifc_class":"IfcWindowType","predefined_type":"WINDOW","operation_type":"SINGLE_PANEL",
+        "occurrence_ids":[guid(MAPPED_A),guid(MAPPED_B)],"body_map_from_occurrence":guid(MAPPED_B)
+    }]);
+    for label in ["glass", "frame"] {
+        let mut rep = record(&mut data, &format!("{label}-a-rep")).clone();
+        rep["key"] = json!(format!("map-{label}-rep"));
+        data["ifc_records"].as_array_mut().unwrap().push(rep);
+        let mut aspect = record(&mut data, &format!("{label}-a-aspect")).clone();
+        aspect["key"] = json!(format!("map-{label}-aspect"));
+        aspect["fields"]["Name"] = json!(format!("Map {label}"));
+        aspect["fields"]["ShapeRepresentations"] = json!([{"ref":format!("map-{label}-rep")}]);
+        data["ifc_records"].as_array_mut().unwrap().push(aspect);
+    }
+    (scene, data)
+}
+
+fn map_aliases() -> Value {
+    json!([{"ref":"map-glass-aspect"},{"ref":"map-frame-aspect"}])
+}
+
+fn step_entity<'a>(wire: &'a str, id: &str, entity: &str) -> &'a str {
+    let prefix = format!("{id}={entity}(");
+    wire.lines()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap()
+        .strip_suffix(");")
+        .unwrap()
+}
+
+fn step_root<'a>(wire: &'a str, entity: &str, n: u32) -> (String, &'a str) {
+    let key = format!("={entity}('{}',", guid(n));
+    let (id, fields) = wire.lines().find_map(|line| line.split_once(&key)).unwrap();
+    (id.to_owned(), fields.strip_suffix(");").unwrap())
+}
+
+fn mapped_rep_source(wire: &str, n: u32) -> &str {
+    let (_, fields) = step_root(wire, "IFCWINDOW", n);
+    let pds = fields.split(',').nth(5).unwrap();
+    let pds = step_entity(wire, pds, "IFCPRODUCTDEFINITIONSHAPE");
+    let rep = pds
+        .strip_prefix("$,$,(")
+        .unwrap()
+        .strip_suffix(')')
+        .unwrap();
+    let rep = step_entity(wire, rep, "IFCSHAPEREPRESENTATION");
+    let item = rep
+        .split_once(",'Body','MappedRepresentation',(")
+        .unwrap()
+        .1
+        .strip_suffix(')')
+        .unwrap();
+    step_entity(wire, item, "IFCMAPPEDITEM")
+        .split_once(',')
+        .unwrap()
+        .0
+}
+
+fn map_fields(wire: &str) -> &str {
+    let (_, fields) = step_root(wire, "IFCWINDOWTYPE", MAP_TYPE);
+    fields.split(',').nth(5).unwrap()
+}
+
+#[test]
+fn attaches_only_authored_aspects_to_the_existing_window_map() {
+    let (scene, mut data) = repeated_fixture();
+    let baseline = export_with_scene(&scene, data.clone()).unwrap();
+    data["types"][0][SHARED_ASPECTS] = map_aliases();
+    let bound = export_with_scene(&scene, data).unwrap();
+    let handle = map_fields(&bound).trim_matches(['(', ')']);
+    assert!(handle.starts_with('#'));
+    assert_eq!(map_fields(&bound), map_fields(&baseline));
+    for key in [MAPPED_A, MAPPED_B, MAPPED_UNTYPED] {
+        assert_eq!(mapped_rep_source(&bound, key), handle);
+        assert_eq!(mapped_rep_source(&baseline, key), handle);
+        assert_eq!(
+            step_root(&baseline, "IFCWINDOW", key),
+            step_root(&bound, "IFCWINDOW", key)
+        );
+    }
+    assert_eq!(
+        step_root(&baseline, "IFCRELDEFINESBYTYPE", MAP_RELATION),
+        step_root(&bound, "IFCRELDEFINESBYTYPE", MAP_RELATION)
+    );
+    assert_eq!(
+        step_entity(&baseline, handle, "IFCREPRESENTATIONMAP"),
+        step_entity(&bound, handle, "IFCREPRESENTATIONMAP")
+    );
+    assert_eq!(
+        baseline.matches("=IFCREPRESENTATIONMAP(").count(),
+        bound.matches("=IFCREPRESENTATIONMAP(").count()
+    );
+    assert_eq!(
+        baseline.matches("=IFCSHAPEASPECT(").count(),
+        bound.matches("=IFCSHAPEASPECT(").count()
+    );
+    for (label, logical) in [("Map glass", ".T."), ("Map frame", ".U.")] {
+        let attached = aspect_fields(&bound, label);
+        assert!(attached.ends_with(&format!(",{logical},{handle});")));
+        let unbound = format!(
+            "{},$);",
+            attached.strip_suffix(&format!(",{handle});")).unwrap()
+        );
+        assert_eq!(unbound, aspect_fields(&baseline, label));
+    }
+    for label in ["Glazing", "Frame"] {
+        assert_eq!(
+            aspect_fields(&baseline, label),
+            aspect_fields(&bound, label)
+        );
+    }
+}
+
+#[test]
+fn omitted_null_and_empty_leave_the_map_aspects_unbound() {
+    let (scene, mut data) = repeated_fixture();
+    let original = export_with_scene(&scene, data.clone()).unwrap();
+    for value in [Value::Null, json!([])] {
+        data["types"][0][SHARED_ASPECTS] = value;
+        let candidate = export_with_scene(&scene, data.clone()).unwrap();
+        for label in ["Map glass", "Map frame", "Glazing", "Frame"] {
+            assert_eq!(
+                aspect_fields(&original, label),
+                aspect_fields(&candidate, label)
+            );
+        }
+        assert_eq!(map_fields(&original), map_fields(&candidate));
+    }
+    data["types"][0]["ifc_class"] = json!("IfcDoorType");
+    data["types"][0]["operation_type"] = json!("SINGLE_SWING_LEFT");
+    data["types"][0]["predefined_type"] = json!("DOOR");
+    for number in [MAPPED_A, MAPPED_B] {
+        object(&mut data, number)["ifc_class"] = json!("IfcDoor");
+    }
+    let other_type = export_with_scene(&scene, data).unwrap();
+    assert!(other_type.contains("=IFCDOORTYPE("));
+    assert!(aspect_fields(&other_type, "Map glass").ends_with(",$);"));
+}
+
+#[test]
+fn refuses_missing_or_incompatible_map_selectors_without_an_implicit_map() {
+    let (scene, mut data) = repeated_fixture();
+    data["types"][0][SHARED_ASPECTS] = map_aliases();
+    let mut no_map = data.clone();
+    no_map["types"][0]["body_map_from_occurrence"] = Value::Null;
+    rejects_in(
+        &scene,
+        no_map,
+        SHARED_ASPECTS,
+        "requires body_map_from_occurrence",
+    );
+    let mut door_type = data.clone();
+    door_type["types"][0]["ifc_class"] = json!("IfcDoorType");
+    rejects_in(
+        &scene,
+        door_type,
+        SHARED_ASPECTS,
+        "requires a native IfcWindowType",
+    );
+    let mut untyped = data.clone();
+    untyped["types"][0]["body_map_from_occurrence"] = json!(guid(MAPPED_UNTYPED));
+    rejects_in(
+        &scene,
+        untyped,
+        "body_map_from_occurrence",
+        "authored member of occurrence_ids",
+    );
+    object(&mut data, 5)
+        .as_object_mut()
+        .unwrap()
+        .remove("predefined_type");
+    data["types"][0]["occurrence_ids"] = json!([guid(5)]);
+    data["types"][0]["body_map_from_occurrence"] = json!(guid(5));
+    rejects_in(
+        &scene,
+        data,
+        "body_map_from_occurrence",
+        "has no existing native mapped Body",
+    );
+}
+
+#[test]
+fn refuses_preclaimed_or_duplicate_aspect_without_replacing_either_owner() {
+    let (scene, base) = repeated_fixture();
+    for (aliases, diagnostic) in [
+        (json!([{"ref":"glass-a-aspect"}]), "already attached"),
+        (
+            json!([{"ref":"map-glass-aspect"},{"ref":"map-glass-aspect"}]),
+            "already attached",
+        ),
+        (
+            json!([{"ref":"map-glass-rep"}]),
+            "expected authored IfcShapeAspect",
+        ),
+        (
+            json!([{"ref":"absent-aspect"}]),
+            "unknown authored IFC record reference",
+        ),
+        (json!([{"ref":" \t "}]), "must not be blank"),
+    ] {
+        let mut data = base.clone();
+        data["types"][0][SHARED_ASPECTS] = aliases;
+        rejects_in(&scene, data, SHARED_ASPECTS, diagnostic);
+    }
+    let mut data = base;
+    data["types"][0][SHARED_ASPECTS] = map_aliases();
+    record(&mut data, "map-glass-aspect")["fields"]["PartOfProductDefinitionShape"] =
+        json!({"ref":"explicit-owner"});
+    rejects_in(
+        &scene,
+        data,
+        SHARED_ASPECTS,
+        "already has an authored PartOfProductDefinitionShape",
+    );
+}
+
+#[test]
+fn refuses_duplicate_shape_model_ownership_on_the_attached_map_path() {
+    let (scene, mut data) = repeated_fixture();
+    data["types"][0][SHARED_ASPECTS] = map_aliases();
+    record(&mut data, "map-frame-aspect")["fields"]["ShapeRepresentations"] =
+        json!([{"ref":"map-glass-rep"}]);
+    rejects_in(
+        &scene,
+        data,
+        "IfcShapeModel.WR11",
+        "more than one shape-aspect owner",
+    );
+    let (scene, mut data) = repeated_fixture();
+    data["types"][0][SHARED_ASPECTS] = map_aliases();
+    data["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRepresentationMap","key":"duplicate-map","fields":{
+            "MappingOrigin":{"ref":"axis"},"MappedRepresentation":{"ref":"map-glass-rep"}
+        }
+    }));
+    rejects_in(
+        &scene,
+        data,
+        "IfcShapeModel.WR11",
+        "already belongs to attached IfcShapeAspect",
+    );
 }

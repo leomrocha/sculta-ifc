@@ -408,6 +408,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - For shaped zones, an authored [`IfcSpatialZoneType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpatialZoneType.htm) can reference the Body map that its assigned `IfcSpatialZone` occurrences already share. Their placements and authored room references stay unchanged. This does not infer zones, shapes, heat transfer, or membership. A shape-free `zones[]` entry cannot supply a Body map.
 - For other explicitly authored IFC product-definition or representation-map records, use the separate [schema-record route](schema-records.md). Its behavior is unchanged.
 
+### Authored shape aspects of a shared window Body map
+
+- On an authored [`IfcWindowType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcWindowType.htm), use `body_map_from_occurrence` to select its existing shared Body map. Use `body_map_shape_aspects: [{"ref":"aspect-key"}]` to attach existing authored `IfcShapeAspect` records to that exact [`IfcRepresentationMap`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRepresentationMap.htm). A nonempty list requires both the WindowType and its existing Body map.
+- Keep each aspect's `PartOfProductDefinitionShape` absent or null. The attachment fills that one owner slot. Explicit existing ownership and repeated attachments are refused. Each aspect keeps its authored name, description, logical flag and separate shape representations. See [`IfcProductRepresentationSelect`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcProductRepresentationSelect.htm) and [`IfcShapeModel.WR11`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeModel.htm).
+- The map is the owner, so the attached aspects describe the map shared by all its existing uses. The exporter does not copy aspects onto occurrences or change any mapping, Body, placement, material association or relationship record. This field does not determine appearance, material inheritance, or simulation data.
+- Omit the list or use null or an empty list for the prior behavior. The existing occurrence `shape_aspects` and schema-record routes are unchanged.
+
 ### Roof occurrence and type classification
 
 - For an untyped [IfcRoof](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoof.htm), omit `objects[].predefined_type` or set it to null when no classification is supplied. Export any explicitly supplied [IfcRoofTypeEnum](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRoofTypeEnum.htm) value. Supply `objects[].object_type` for `USERDEFINED`.
