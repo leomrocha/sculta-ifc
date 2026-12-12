@@ -1271,3 +1271,200 @@ fn checks_seeded_rotated_indexed_inner_lengths_without_resampling() {
             .contains("half the inner segment length"));
     }
 }
+
+fn parameter_trimmed_line() -> Value {
+    let mut m = metadata();
+    let rows = m["ifc_records"].as_array_mut().unwrap();
+    rows.truncate(1);
+    rows.extend([
+        json!({"entity":"IfcTrimmedCurve","key":"path","fields":{
+            "BasisCurve":{"ref":"basis"},
+            "Trim1":[{"as":"IfcParameterValue","value":-0.25}],
+            "Trim2":[{"as":"IfcParameterValue","value":1.75}],
+            "SenseAgreement":true,"MasterRepresentation":"PARAMETER"
+        }}),
+        json!({"entity":"IfcLine","key":"basis","fields":{
+            "Pnt":{"ref":"anchor"},"Dir":{"ref":"vector"}
+        }}),
+        json!({"entity":"IfcCartesianPoint","key":"anchor","fields":{"Coordinates":[2,0,4]}}),
+        json!({"entity":"IfcVector","key":"vector","fields":{
+            "Orientation":{"ref":"direction"},"Magnitude":30
+        }}),
+        json!({"entity":"IfcDirection","key":"direction","fields":{"DirectionRatios":[3,4,0]}}),
+    ]);
+    m
+}
+
+#[test]
+fn attaches_authored_forward_parameter_trimmed_line_to_the_separate_disk_reference() {
+    let mut m = parameter_trimmed_line();
+    m["ifc_records"][0]["fields"]["StartParam"] = Value::Null;
+    m["ifc_records"][0]["fields"]["EndParam"] = Value::Null;
+    let spf = export(&source(&m)).unwrap();
+    let linked = |id: &str, class: &str| {
+        let prefix = format!("{id}={class}(");
+        spf.lines()
+            .find_map(|row| row.strip_prefix(&prefix))
+            .unwrap_or_else(|| panic!("missing row {prefix}"))
+    };
+    let (disk, args) = spf
+        .lines()
+        .find(|row| row.contains("=IFCSWEPTDISKSOLID("))
+        .unwrap()
+        .split_once("=IFCSWEPTDISKSOLID(")
+        .unwrap();
+    let (curve, radii) = args.split_once(',').unwrap();
+    assert_eq!(radii, "8.0,4.25,$,$);");
+    let (line, trims) = linked(curve, "IFCTRIMMEDCURVE").split_once(',').unwrap();
+    assert_eq!(
+        trims,
+        "(IFCPARAMETERVALUE(-0.25)),(IFCPARAMETERVALUE(1.75)),.T.,.PARAMETER.);"
+    );
+    let (anchor, vector) = linked(line, "IFCLINE")
+        .trim_end_matches(");")
+        .split_once(',')
+        .unwrap();
+    assert_eq!(linked(anchor, "IFCCARTESIANPOINT"), "(2.0,0.0,4.0));");
+    let (direction, magnitude) = linked(vector, "IFCVECTOR").split_once(',').unwrap();
+    assert_eq!(magnitude, "30.0);");
+    assert_eq!(linked(direction, "IFCDIRECTION"), "(3.0,4.0,0.0));");
+    assert!(spf.contains(&format!(",'Reference','AdvancedSweptSolid',({disk}));")));
+    assert_eq!(
+        spf.matches("'Body','Brep'").count() + spf.matches("'Body','Tessellation'").count(),
+        1
+    );
+    assert_eq!(spf.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(spf.matches("=IFCDISTRIBUTIONPORT(").count(), 1);
+    assert_eq!(spf.matches("=IFCRELNESTS(").count(), 1);
+
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let unattached = export(&source(&m)).unwrap();
+    assert_eq!(unattached.matches("=IFCTRIMMEDCURVE(").count(), 1);
+    assert!(unattached.contains("IFCPARAMETERVALUE(-0.25)"));
+    assert!(!unattached.contains("'AdvancedSweptSolid'"));
+}
+
+#[test]
+fn uses_exact_signed_trim_order_before_writing_the_bounded_line() {
+    let mut m = parameter_trimmed_line();
+    let fields = &mut m["ifc_records"][1]["fields"];
+    fields["Trim1"][0]["value"] = json!(9_007_199_254_740_992_u64);
+    fields["Trim2"][0]["value"] = json!(9_007_199_254_740_993_u64);
+    assert!(export(&source(&m)).unwrap().contains(
+        "(IFCPARAMETERVALUE(9007199254740992.0)),(IFCPARAMETERVALUE(9007199254740993.0))"
+    ));
+
+    let mut m = parameter_trimmed_line();
+    m["ifc_records"][1]["fields"]["Trim2"][0]["value"] = json!(-0.25);
+    let error = export(&source(&m)).unwrap_err();
+    assert!(
+        error.contains(".Directrix.Trim2") && error.contains("Trim1 < Trim2"),
+        "{error}"
+    );
+
+    let text = source(&parameter_trimmed_line())
+        .replace("\"value\":1.75", "\"value\":1.7500000000000000001");
+    let error = export(&text).unwrap_err();
+    assert!(
+        error.contains("fields.Trim2[0].value") && error.contains("authored decimal"),
+        "{error}"
+    );
+}
+
+#[test]
+fn requires_the_scoped_bounded_line_form_and_preserves_other_raw_trim_selections() {
+    for (path, replacement, field, diagnostic) in [
+        (
+            "/ifc_records/1/fields/MasterRepresentation",
+            json!("UNSPECIFIED"),
+            ".Directrix.MasterRepresentation",
+            "requires PARAMETER",
+        ),
+        (
+            "/ifc_records/1/fields/SenseAgreement",
+            json!(false),
+            ".Directrix.SenseAgreement",
+            "requires true",
+        ),
+        (
+            "/ifc_records/1/fields/Trim1",
+            json!([{"as":"IfcParameterValue","value":-0.25},{"ref":"anchor"}]),
+            ".Directrix.Trim1",
+            "exactly one finite IfcParameterValue",
+        ),
+        (
+            "/ifc_records/1/fields/Trim2/0",
+            json!({"ref":"anchor"}),
+            ".Directrix.Trim2",
+            "exactly one finite IfcParameterValue",
+        ),
+        (
+            "/ifc_records/1/fields/BasisCurve",
+            json!({"ref":"anchor"}),
+            ".Directrix.BasisCurve",
+            "expected authored IfcLine",
+        ),
+        (
+            "/ifc_records/3/fields/Coordinates",
+            json!([2, 0]),
+            ".Directrix.BasisCurve.Pnt.Coordinates",
+            "exactly three finite coordinates",
+        ),
+        (
+            "/ifc_records/4/fields/Magnitude",
+            json!(0),
+            ".Directrix.BasisCurve.Dir.Magnitude",
+            "finite length greater than zero",
+        ),
+        (
+            "/ifc_records/5/fields/DirectionRatios",
+            json!([0, 0, 0]),
+            ".Directrix.BasisCurve.Dir.Orientation.DirectionRatios",
+            "MagnitudeGreaterZero",
+        ),
+        (
+            "/ifc_records/5/fields/DirectionRatios",
+            json!([3, 4]),
+            ".Directrix.BasisCurve.Dir.Orientation.DirectionRatios",
+            "expected 3 finite IfcDirection ratios",
+        ),
+        (
+            "/ifc_records/0/entity",
+            json!("IfcSweptDiskSolidPolygonal"),
+            ".Directrix",
+            "expected authored IfcPolyline or IfcIndexedPolyCurve",
+        ),
+    ] {
+        let mut m = parameter_trimmed_line();
+        *m.pointer_mut(path).unwrap() = replacement;
+        let error = export(&source(&m)).unwrap_err();
+        assert!(
+            error.contains(field) && error.contains(diagnostic),
+            "{path}: {error}"
+        );
+    }
+
+    let mut m = parameter_trimmed_line();
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    m["ifc_records"][1]["fields"]["SenseAgreement"] = json!(false);
+    assert!(export(&source(&m)).unwrap().contains(",.F.,.PARAMETER.);"));
+}
+
+#[test]
+fn schema_discovers_the_authored_parameter_only_line_attachment() {
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let description = schema["$defs"]["object"]["properties"]["reference_swept_disk_solid"]
+        ["description"]
+        .as_str()
+        .unwrap();
+    for token in [
+        "IfcTrimmedCurve on an exact 3D IfcLine",
+        "signed IfcParameterValue",
+        "Trim1 < Trim2",
+        "SenseAgreement true",
+        "MasterRepresentation PARAMETER",
+        "StartParam and EndParam",
+    ] {
+        assert!(description.contains(token), "{token}: {description}");
+    }
+}

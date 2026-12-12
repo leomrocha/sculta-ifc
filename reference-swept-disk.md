@@ -10,7 +10,7 @@
 
 | IFC field | Input |
 |---|---|
-| `Directrix` | A two-point `IfcPolyline` or an `IfcIndexedPolyCurve` with one circular arc or the straight-arc-straight form below for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the polygonal attachment. All use occurrence-local 3D coordinates. |
+| `Directrix` | For `IfcSweptDiskSolid`: a two-point `IfcPolyline`, an `IfcIndexedPolyCurve` with one circular arc or the straight-arc-straight form below, or the parameter-trimmed `IfcLine` below. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the polygonal attachment. All use occurrence-local 3D coordinates. |
 | `Radius` | Required finite outer radius greater than zero. |
 | `InnerRadius` | Optional finite radius greater than zero and less than the outer radius. An omitted or null value leaves a solid disk. |
 | `FilletRadius` | Optional for either supported polygonal directrix. Omit it or use null when no fillet was authored. |
@@ -21,6 +21,16 @@ Coordinates and radii use the **IFC project length unit**, not the Sculta input 
 ### Straight Directrix
 
 Supply an `IfcPolyline` with two distinct authored `IfcCartesianPoint` endpoints. The exporter keeps both endpoints and their order.
+
+### Parameter-trimmed line Directrix
+
+1. Supply an [`IfcTrimmedCurve`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTrimmedCurve.htm) with an exact [`IfcLine`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcLine.htm) as `BasisCurve`. The line references a 3D Cartesian point and a vector with a nonzero 3D direction and positive magnitude in the IFC project length unit. Direction ratios do not need to have unit length.
+
+2. Supply `MasterRepresentation: "PARAMETER"` and `SenseAgreement: true`. In `Trim1` and `Trim2`, supply one `{"as":"IfcParameterValue","value":number}` each, with `Trim1 < Trim2`. The signed parameters are dimensionless and have no `[0, 1]` restriction.
+
+3. Keep the solid's own `StartParam` and `EndParam` unset or null. The existing trim resource provides the sweep bounds; the exporter neither computes nor changes them. With line point `P`, vector magnitude `M`, and normalized direction `D`, parameter `u` denotes `P + u × M × D`.
+
+These limits apply to this attachment only. Other trim forms remain available through the schema-driven record path.
 
 ### Circular Directrix
 
@@ -51,7 +61,7 @@ This is the tangent form in [IfcSweptDiskSolid Figure 8.8.3.43.A](https://standa
 - IFC §8.8.3.44.1 states separately for the plain polyline that the radius cannot exceed either end segment length or half any inner segment length. This attachment applies the same check to the implicit straight segments of an indexed polyline. Equality is allowed. A two-point indexed path has one segment and no inner segment or transition. The exporter checks the supplied radius against that segment and writes the radius unchanged.
 - The original raw resource, Body, Axis, pose and relationships are retained. The exporter writes the supplied radius without changing coordinates or constructing fillet geometry. Other paths may use [schema-driven records](schema-records.md) under the released IFC rules. IfcOpenShell 0.9.0.post1 read the fillet and passed EXPRESS validation on the tested fixture but did not render its Reference. That reader result applies to the fixture.
 
-Other curve forms and explicit trims remain outside this attachment.
+Other curve forms and explicit trims on the solid's own `StartParam` and `EndParam` fields remain outside this attachment.
 The schema-driven IFC record path remains available.
 
 Sources: [IfcSweptDiskSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolid.htm), [IfcIndexedPolyCurve](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIndexedPolyCurve.htm), [IfcArcIndex](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcArcIndex.htm), [IFC4X3_ADD2 representation type function](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShapeRepresentationTypes.htm).

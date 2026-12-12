@@ -1863,6 +1863,18 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             for (i, (value, token)) in values.iter().zip(tokens).enumerate() {
                 check_token(token, value, &format!("{path}[{i}]"))?;
             }
+        } else if value.get("as").and_then(Value::as_str) == Some("IfcParameterValue") {
+            if let Some(numeric) = value.get("value") {
+                let tokens: BTreeMap<String, &RawValue> =
+                    serde_json::from_str(raw.get()).map_err(|error| {
+                        ModelDataError::new(format!(
+                            "{path}: cannot read exact parameter token: {error}"
+                        ))
+                    })?;
+                if let Some(token) = tokens.get("value") {
+                    check_token(token, numeric, &format!("{path}.value"))?;
+                }
+            }
         }
         Ok(())
     }
@@ -1985,6 +1997,37 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     && curve.fields.get("Segments").is_none_or(Value::is_null)
                 {
                     fields.insert((i, "FilletRadius"));
+                }
+            }
+        } else if disk.entity == "IfcSweptDiskSolid" {
+            if let Some((j, curve)) = resolve(directrix, "IfcTrimmedCurve") {
+                if let Some((_, line)) = curve
+                    .fields
+                    .get("BasisCurve")
+                    .and_then(|value| resolve(value, "IfcLine"))
+                {
+                    fields.extend([(j, "Trim1"), (j, "Trim2")]);
+                    if let Some((point, _)) = line
+                        .fields
+                        .get("Pnt")
+                        .and_then(|value| resolve(value, "IfcCartesianPoint"))
+                    {
+                        fields.insert((point, "Coordinates"));
+                    }
+                    if let Some((vector_index, vector)) = line
+                        .fields
+                        .get("Dir")
+                        .and_then(|value| resolve(value, "IfcVector"))
+                    {
+                        fields.insert((vector_index, "Magnitude"));
+                        if let Some((direction, _)) = vector
+                            .fields
+                            .get("Orientation")
+                            .and_then(|value| resolve(value, "IfcDirection"))
+                        {
+                            fields.insert((direction, "DirectionRatios"));
+                        }
+                    }
                 }
             }
         }

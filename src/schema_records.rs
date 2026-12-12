@@ -1749,7 +1749,7 @@ impl<'data> PreparedRecords<'data, '_> {
         }
         let (_, directrix) = self.exact_authored_record_for_classes(
             key,
-            &["IfcPolyline", "IfcIndexedPolyCurve"],
+            &["IfcPolyline", "IfcIndexedPolyCurve", "IfcTrimmedCurve"],
             &directrix_at,
         )?;
         if directrix.entity == "IfcIndexedPolyCurve" {
@@ -1766,10 +1766,102 @@ impl<'data> PreparedRecords<'data, '_> {
             } else {
                 self.validate_disk_arc(directrix, &directrix_at, outer, project_length)?;
             }
+        } else if directrix.entity == "IfcTrimmedCurve" {
+            self.validate_trimmed_disk_line(directrix, &directrix_at)?;
         } else {
             self.validate_disk_line(directrix, &directrix_at)?;
         }
         Ok(id)
+    }
+
+    fn validate_trimmed_disk_line(
+        &self,
+        curve: &AuthoredRecord,
+        path: &str,
+    ) -> Result<(), ExportError> {
+        if curve
+            .fields
+            .get("MasterRepresentation")
+            .and_then(Value::as_str)
+            != Some("PARAMETER")
+        {
+            return Err(invalid(
+                &format!("{path}.MasterRepresentation"),
+                "this trimmed line Reference attachment requires PARAMETER",
+            ));
+        }
+        if curve.fields.get("SenseAgreement").and_then(Value::as_bool) != Some(true) {
+            return Err(invalid(
+                &format!("{path}.SenseAgreement"),
+                "this trimmed line Reference attachment requires true",
+            ));
+        }
+        let start = Self::disk_line_parameter(curve, "Trim1", path)?;
+        let end = Self::disk_line_parameter(curve, "Trim2", path)?;
+        if start.parameter_cmp(end) != Ordering::Less {
+            return Err(invalid(
+                &format!("{path}.Trim2"),
+                "this trimmed line Reference attachment requires Trim1 < Trim2",
+            ));
+        }
+        let line_at = format!("{path}.BasisCurve");
+        let (_, line) =
+            self.authored_record_reference(curve.fields.get("BasisCurve"), "IfcLine", &line_at)?;
+        self.authored_point(
+            line.fields.get("Pnt"),
+            &format!("{line_at}.Pnt"),
+            PointDimension::Three,
+        )?;
+        let vector_at = format!("{line_at}.Dir");
+        let (_, vector) =
+            self.authored_record_reference(line.fields.get("Dir"), "IfcVector", &vector_at)?;
+        self.authored_direction::<3>(
+            vector.fields.get("Orientation"),
+            &format!("{vector_at}.Orientation"),
+        )?;
+        if !vector
+            .fields
+            .get("Magnitude")
+            .and_then(Value::as_number)
+            .and_then(ScaledRatio::from_number)
+            .is_some_and(|value| value.parameter_cmp(ScaledRatio::ZERO) == Ordering::Greater)
+        {
+            return Err(invalid(
+                &format!("{vector_at}.Magnitude"),
+                "this trimmed line Reference attachment requires a finite length greater than zero",
+            ));
+        }
+        Ok(())
+    }
+
+    fn disk_line_parameter(
+        curve: &AuthoredRecord,
+        field: &str,
+        path: &str,
+    ) -> Result<ScaledRatio, ExportError> {
+        // Read the exact typed SELECT and compare without converting either
+        // dimensionless parameter into a length or changing the emitted graph.
+        curve
+            .fields
+            .get(field)
+            .and_then(Value::as_array)
+            .and_then(|bounds| match bounds.as_slice() {
+                [bound] => bound.as_object(),
+                _ => None,
+            })
+            .filter(|bound| {
+                bound.len() == 2
+                    && bound.get("as").and_then(Value::as_str) == Some("IfcParameterValue")
+            })
+            .and_then(|bound| bound.get("value"))
+            .and_then(Value::as_number)
+            .and_then(ScaledRatio::from_number)
+            .ok_or_else(|| {
+                invalid(
+                    &format!("{path}.{field}"),
+                    "this trimmed line Reference attachment requires exactly one finite IfcParameterValue",
+                )
+            })
     }
 
     fn disk_polyline_points<const N: usize>(
