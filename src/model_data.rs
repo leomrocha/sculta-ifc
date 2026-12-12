@@ -4165,6 +4165,7 @@ impl ModelData {
                     "IfcTankType",
                     "IfcPipeFittingType",
                     "IfcElementAssemblyType",
+                    "IfcDuctFittingType",
                 ];
                 if !supported
                     .iter()

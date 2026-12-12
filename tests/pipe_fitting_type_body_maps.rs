@@ -66,6 +66,8 @@ fn geometry(file: &str) -> Vec<&str> {
                     "IFCSHAPEREPRESENTATION",
                     "IFCREPRESENTATIONMAP",
                     "IFCMAPPEDITEM",
+                    "IFCCARTESIANTRANSFORMATIONOPERATOR3D",
+                    "IFCPOLYLINE",
                     "IFCPOLYGONALFACESET",
                 ]
                 .iter()
@@ -152,20 +154,321 @@ fn the_map_source_must_be_an_assigned_occurrence_that_already_has_a_map() {
     );
 }
 
-#[test]
-fn adjacent_duct_fitting_type_is_still_outside_the_optional_map_path() {
-    let mut duct = model();
-    duct["types"][0]["ifc_class"] = json!("IfcDuctFittingType");
-    for object in &mut duct["objects"].as_array_mut().expect("objects")[..2] {
+fn duct_model() -> Value {
+    let mut data = model();
+    data["types"][0]["ifc_class"] = json!("IfcDuctFittingType");
+    data["types"][0]["name"] = json!("Authored duct bend type");
+    data["objects"][0]["name"] = json!("Authored duct bend A");
+    data["objects"][1]["name"] = json!("Authored duct bend B");
+    for object in &mut data["objects"].as_array_mut().expect("objects")[..2] {
         object["ifc_class"] = json!("IfcDuctFitting");
     }
-    let error = export(duct.clone(), SCRIPT).expect_err("only the requested family changed");
+    let objects = data["objects"].as_array_mut().expect("objects");
+    for index in [2, 3] {
+        objects.push(json!({"id":gid(index),"ifc_class":"IfcDuctSegment"}));
+    }
+    for (index, direction, origin) in [
+        (11, "SINK", [54, 18, -4]),
+        (12, "SOURCE", [78, 35, -4]),
+        (13, "SOURCE", [53, 18, -4]),
+        (14, "SINK", [79, 35, -4]),
+        (15, "SINK", [76, 26, 22]),
+        (16, "SOURCE", [85, 39, 24]),
+    ] {
+        objects.push(json!({
+            "id":gid(index),"ifc_class":"IfcDistributionPort",
+            "predefined_type":"DUCT","port_flow_direction":direction,
+            "port_system_type":"VENTILATION","placement":{"origin":origin}
+        }));
+    }
+    data["relationships"] = json!([
+        {"kind":"nests","id":gid(21),"relating_id":FIRST,"related_ids":[gid(11),gid(12)]},
+        {"kind":"nests","id":gid(22),"relating_id":gid(2),"related_ids":[gid(13)]},
+        {"kind":"nests","id":gid(23),"relating_id":gid(3),"related_ids":[gid(14)]},
+        {"kind":"nests","id":gid(28),"relating_id":SECOND,"related_ids":[gid(15),gid(16)]}
+    ]);
+    data["port_connections"] = json!([
+        {"id":gid(31),"relating_port_id":gid(13),"related_port_id":gid(11)},
+        {"id":gid(32),"relating_port_id":gid(12),"related_port_id":gid(14)}
+    ]);
+    data["systems"] = json!([{
+        "id":gid(41),"name":"Authored ventilation branch","predefined_type":"VENTILATION",
+        "member_ids":[gid(3),FIRST,gid(2),SECOND],"assignment_id":gid(42)
+    }]);
+    data["curve_representations"] = json!([{
+        "element_id":FIRST,"identifier":"Axis",
+        "curves":[{"kind":"IfcPolyline","points":[[-1,0,0],[2,0,0]]}]
+    }]);
+    data
+}
+
+fn gid(index: u8) -> String {
+    format!("1q{index:020}")
+}
+
+fn authored_row<'a>(file: &'a str, class: &str, guid: &str) -> &'a str {
+    let prefix = format!("={class}('{guid}',");
+    file.lines()
+        .find(|row| row.contains(&prefix))
+        .unwrap_or_else(|| panic!("missing {class} {guid}"))
+}
+
+fn step_id(row: &str) -> &str {
+    row.split_once('=').expect("STEP entity instance").0
+}
+
+fn duct_type_wire(file: &str) -> (&str, &str) {
+    let row = authored_row(file, "IFCDUCTFITTINGTYPE", TYPE);
+    // This fixture's type name has no STEP delimiters.
+    let map = row.split(',').nth(6).expect("type RepresentationMaps");
+    (row, map)
+}
+
+fn duct_graph(file: &str) -> Vec<&str> {
+    let mut rows = vec![
+        authored_row(file, "IFCDUCTFITTING", FIRST),
+        authored_row(file, "IFCDUCTFITTING", SECOND),
+        authored_row(file, "IFCDUCTSEGMENT", &gid(2)),
+        authored_row(file, "IFCDUCTSEGMENT", &gid(3)),
+        authored_row(file, "IFCBUILDINGELEMENTPROXY", STOCK),
+        authored_row(file, "IFCRELDEFINESBYTYPE", TYPING),
+        authored_row(file, "IFCDISTRIBUTIONSYSTEM", &gid(41)),
+        authored_row(file, "IFCRELASSIGNSTOGROUP", &gid(42)),
+    ];
+    let type_id = step_id(duct_type_wire(file).0);
+    let first_id = step_id(rows[0]);
+    let second_id = step_id(rows[1]);
+    let upstream_id = step_id(rows[2]);
+    let downstream_id = step_id(rows[3]);
+    let system_id = step_id(rows[6]);
+    assert!(rows[0].ends_with(",$,$);") && rows[1].ends_with(",$,$);"));
+    assert!(rows[5].ends_with(&format!(",({first_id},{second_id}),{type_id});")));
+    assert!(rows[6].ends_with(",.VENTILATION.);"));
+    assert!(rows[7].ends_with(&format!(
+        ",({downstream_id},{first_id},{upstream_id},{second_id}),$,{system_id});"
+    )));
+
+    let ports: Vec<_> = (11..=16)
+        .map(|index| authored_row(file, "IFCDISTRIBUTIONPORT", &gid(index)))
+        .collect();
+    for (row, direction) in ports
+        .iter()
+        .zip(["SINK", "SOURCE", "SOURCE", "SINK", "SINK", "SOURCE"])
+    {
+        assert!(row.ends_with(&format!(",.{direction}.,.DUCT.,.VENTILATION.);")));
+    }
+    assert_eq!(file.matches("=IFCDISTRIBUTIONPORT(").count(), 6);
+
+    for (index, relating, related) in [(31, 2, 0), (32, 1, 3)] {
+        let row = authored_row(file, "IFCRELCONNECTSPORTS", &gid(index));
+        let relating = step_id(ports[relating]);
+        let related = step_id(ports[related]);
+        assert!(row.ends_with(&format!(",{relating},{related},$);")));
+        rows.push(row);
+    }
+    assert_eq!(file.matches("=IFCRELCONNECTSPORTS(").count(), 2);
+
+    for (index, host, port_indices) in [
+        (21, first_id, &[0, 1][..]),
+        (22, upstream_id, &[2][..]),
+        (23, downstream_id, &[3][..]),
+        (28, second_id, &[4, 5][..]),
+    ] {
+        let related = port_indices
+            .iter()
+            .map(|&i| step_id(ports[i]))
+            .collect::<Vec<_>>()
+            .join(",");
+        let row = authored_row(file, "IFCRELNESTS", &gid(index));
+        assert!(row.ends_with(&format!(",{host},({related}));")));
+        rows.push(row);
+    }
+    rows.extend(ports);
+    rows
+}
+
+#[test]
+fn duct_type_reuses_the_existing_body_map_and_changes_only_the_type_field() {
+    let duct = duct_model();
+    let first = export(duct.clone(), SCRIPT).expect("first assigned duct shares the map");
+    let (type_row, map_list) = duct_type_wire(&first);
+    let map = map_list.trim_matches(['(', ')']);
+    assert!(map.starts_with('#'));
+    assert_eq!(map_list, format!("({map})"));
+    assert!(type_row.ends_with(",.BEND.);"));
+    assert!(first.contains(&format!("{map}=IFCREPRESENTATIONMAP(")));
+    assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+    assert_eq!(first.matches("=IFCCARTESIANTRANSFORMATIONOPERATOR3D(").count(), 2);
+    assert_eq!(first.matches(",'Axis','Curve3D',").count(), 1);
+    assert_eq!(first.matches("=IFCPOLYLINE(").count(), 1);
+    assert!(first.contains("=IFCCARTESIANPOINT((-1.0,0.0,0.0));"));
+    assert!(first.contains("=IFCCARTESIANPOINT((2.0,0.0,0.0));"));
+
+    let mut second = duct.clone();
+    second["types"][0][FIELD] = json!(SECOND);
+    second["types"][0]["ifc_class"] = json!("IfcDUCTFITTINGTYPE");
+    let second = export(second, SCRIPT).expect("second assigned duct shares the same map");
+    assert_eq!(duct_type_wire(&second), (type_row, map_list));
+    assert_eq!(geometry(&first), geometry(&second));
+    assert_eq!(duct_graph(&first), duct_graph(&second));
+
+    let mut unset = duct;
+    unset["types"][0][FIELD] = Value::Null;
+    let null = export(unset.clone(), SCRIPT).expect("null type map request");
+    unset["types"][0]
+        .as_object_mut()
+        .expect("type record")
+        .remove(FIELD);
+    let omitted = export(unset, SCRIPT).expect("omitted type map request");
+    for variant in [null, omitted] {
+        let (row, field) = duct_type_wire(&variant);
+        assert_eq!(field, "$");
+        assert_eq!(type_row.replacen(&format!(",{map_list},"), ",$,", 1), row);
+        assert_eq!(geometry(&first), geometry(&variant));
+        assert_eq!(duct_graph(&first), duct_graph(&variant));
+    }
+}
+
+#[test]
+fn duct_type_refuses_distinct_existing_maps_and_nonmembers() {
+    let needle = "(70,30,16)";
+    let separate_stock = format!(
+        "{SCRIPT}\nother_stock=box(56,15,12,z0=0)\ninst(other_stock,at=[{needle}],rot=(0,0,90),name=\"other_elbow\",group=\"plumbing/bends\")"
+    );
+    let mut separate = duct_model();
+    separate["objects"][1]["select"]["name"] = json!("other_elbow");
+
+    let offset = SCRIPT.replace(needle, "(145,92,16)");
+    let mut moved = duct_model();
+    moved["objects"][1]["placement"]["origin"] = json!([145, 92, 16]);
+    for (data, script) in [(separate, separate_stock), (moved, offset)] {
+        let error = export(data, &script).expect_err("distinct native map identities");
+        assert!(
+            error.contains(FIELD) && error.contains("same native Body map"),
+            "{error}"
+        );
+    }
+
+    let mut unassigned = duct_model();
+    unassigned["types"][0][FIELD] = json!(STOCK);
+    let error = export(unassigned, SCRIPT).expect_err("source is not an assigned duct");
+    assert!(
+        error.contains(FIELD) && error.contains("authored member"),
+        "{error}"
+    );
+
+    let mut direct = duct_model();
+    direct["objects"][0]["select"] = json!({"kind":"part","name":"fitting_a"});
+    let direct_script = format!("{SCRIPT}\nfitting_a=box(56,15,12,z0=0)");
+    let error = export(direct, &direct_script).expect_err("direct part has no mapped Body");
+    assert!(
+        error.contains(FIELD) && error.contains("no existing native mapped Body"),
+        "{error}"
+    );
+}
+
+#[test]
+fn adjacent_duct_segment_type_still_requires_no_requested_native_map() {
+    let mut segment = duct_model();
+    segment["types"][0]["ifc_class"] = json!("IfcDuctSegmentType");
+    segment["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
+    for object in &mut segment["objects"].as_array_mut().expect("objects")[..2] {
+        object["ifc_class"] = json!("IfcDuctSegment");
+    }
+    let error = export(segment.clone(), SCRIPT).expect_err("unsupported native map field");
     assert!(
         error.contains(FIELD) && error.contains("support this Body map binding"),
         "{error}"
     );
-    duct["types"][0][FIELD] = Value::Null;
-    assert!(export(duct, SCRIPT)
-        .expect("ordinary duct fitting type")
-        .contains("=IFCDUCTFITTINGTYPE("));
+    segment["types"][0][FIELD] = Value::Null;
+    assert!(export(segment, SCRIPT)
+        .expect("ordinary duct segment type")
+        .contains("=IFCDUCTSEGMENTTYPE("));
+}
+
+#[test]
+fn raw_duct_map_still_reuses_the_authored_representation_reference() {
+    let source = json!({"ifc_records":[
+        {"entity":"IfcCartesianPoint","key":"zero","fields":{"Coordinates":[0,0,0]}},
+        {"entity":"IfcAxis2Placement3D","key":"origin","fields":{"Location":{"ref":"zero"}}},
+        {"entity":"IfcGeometricRepresentationContext","key":"ctx","fields":{
+            "ContextIdentifier":"Model","ContextType":"Model","CoordinateSpaceDimension":3,
+            "WorldCoordinateSystem":{"ref":"origin"}
+        }},
+        {"entity":"IfcCartesianPointList3D","key":"points","fields":{
+            "CoordList":[[0,0,0],[56,0,0],[0,15,0],[0,0,12]]
+        }},
+        {"entity":"IfcTriangulatedFaceSet","key":"solid","fields":{
+            "Coordinates":{"ref":"points"},"Closed":true,
+            "CoordIndex":[[1,3,2],[1,2,4],[2,3,4],[1,4,3]]
+        }},
+        {"entity":"IfcShapeRepresentation","key":"mapped-body","fields":{
+            "ContextOfItems":{"ref":"ctx"},"RepresentationIdentifier":"Body",
+            "RepresentationType":"Tessellation","Items":[{"ref":"solid"}]
+        }},
+        {"entity":"IfcRepresentationMap","key":"body-map","fields":{
+            "MappingOrigin":{"ref":"origin"},"MappedRepresentation":{"ref":"mapped-body"}
+        }},
+        {"entity":"IfcCartesianTransformationOperator3D","key":"identity","fields":{
+            "LocalOrigin":{"ref":"zero"}
+        }},
+        {"entity":"IfcMappedItem","key":"use-a","fields":{
+            "MappingSource":{"ref":"body-map"},"MappingTarget":{"ref":"identity"}
+        }},
+        {"entity":"IfcMappedItem","key":"use-b","fields":{
+            "MappingSource":{"ref":"body-map"},"MappingTarget":{"ref":"identity"}
+        }},
+        {"entity":"IfcShapeRepresentation","key":"body-a","fields":{
+            "ContextOfItems":{"ref":"ctx"},"RepresentationIdentifier":"Body",
+            "RepresentationType":"MappedRepresentation","Items":[{"ref":"use-a"}]
+        }},
+        {"entity":"IfcShapeRepresentation","key":"body-b","fields":{
+            "ContextOfItems":{"ref":"ctx"},"RepresentationIdentifier":"Body",
+            "RepresentationType":"MappedRepresentation","Items":[{"ref":"use-b"}]
+        }},
+        {"entity":"IfcProductDefinitionShape","key":"shape-a","fields":{
+            "Representations":[{"ref":"body-a"}]
+        }},
+        {"entity":"IfcProductDefinitionShape","key":"shape-b","fields":{
+            "Representations":[{"ref":"body-b"}]
+        }},
+        {"entity":"IfcLocalPlacement","key":"pose-a","fields":{
+            "RelativePlacement":{"ref":"origin"}
+        }},
+        {"entity":"IfcCartesianPoint","key":"second-origin","fields":{"Coordinates":[0,0,21]}},
+        {"entity":"IfcAxis2Placement3D","key":"second-frame","fields":{
+            "Location":{"ref":"second-origin"}
+        }},
+        {"entity":"IfcLocalPlacement","key":"pose-b","fields":{
+            "RelativePlacement":{"ref":"second-frame"}
+        }},
+        {"entity":"IfcDuctFitting","key":"duct-a","fields":{
+            "GlobalId":FIRST,"ObjectPlacement":{"ref":"pose-a"},"Representation":{"ref":"shape-a"}
+        }},
+        {"entity":"IfcDuctFitting","key":"duct-b","fields":{
+            "GlobalId":SECOND,"ObjectPlacement":{"ref":"pose-b"},"Representation":{"ref":"shape-b"}
+        }},
+        {"entity":"IfcDuctFittingType","key":"duct-type","fields":{
+            "GlobalId":TYPE,"PredefinedType":"BEND","RepresentationMaps":[{"ref":"body-map"}]
+        }},
+        {"entity":"IfcRelDefinesByType","key":"bind","fields":{
+            "GlobalId":TYPING,"RelatedObjects":[{"ref":"duct-a"},{"ref":"duct-b"}],
+            "RelatingType":{"ref":"duct-type"}
+        }}
+    ]});
+    let file = export(source, r#"units("mm")"#).expect("unchanged pure raw duct map route");
+    let (type_row, map_list) = duct_type_wire(&file);
+    let map = map_list.trim_matches(['(', ')']);
+    assert_eq!(map_list, format!("({map})"));
+    assert!(map.starts_with('#'));
+    assert!(file.contains(&format!("{map}=IFCREPRESENTATIONMAP(")));
+    assert_eq!(file.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(file.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+
+    let a = step_id(authored_row(&file, "IFCDUCTFITTING", FIRST));
+    let b = step_id(authored_row(&file, "IFCDUCTFITTING", SECOND));
+    let t = step_id(type_row);
+    assert!(authored_row(&file, "IFCRELDEFINESBYTYPE", TYPING)
+        .ends_with(&format!(",({a},{b}),{t});")));
 }
