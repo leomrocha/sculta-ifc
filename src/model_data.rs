@@ -2190,11 +2190,10 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 }
             }
         }
-        // Only a selected fill's implicit indexed inner rings are a new
-        // typed route. Keep raw resources and the outer ring unchanged.
+        // Capture exact indexed inner UVs only for a selected fill. Its
+        // outer ring and unbound raw resources keep their earlier behavior.
         for curve in inner.into_iter().flatten() {
             if let Some((index, _)) = resolve(curve, "IfcIndexedPolyCurve")
-                .filter(|(_, row)| row.fields.get("Segments").is_none_or(Value::is_null))
                 .and_then(|(_, row)| row.fields.get("Points"))
                 .and_then(|points| resolve(points, "IfcCartesianPointList2D"))
             {

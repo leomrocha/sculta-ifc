@@ -352,18 +352,179 @@ fn attaches_the_exact_tagged_indexed_exclusion_with_the_old_outer_and_inner() {
 }
 
 #[test]
-fn indexes_are_not_enabled_on_the_outer_boundary_or_explicit_segments() {
+fn indexed_outer_ring_and_arc_inner_segment_stay_outside_the_attachment() {
     let (_, mut meta) = fixture();
     with_indexed_inner(&mut meta);
     raw(&mut meta, "drawing-fill")["OuterBoundary"] = json!({"ref":"indexed-cutout"});
     rejects(&meta, &["OuterBoundary", "expected authored IfcPolyline"]);
     raw(&mut meta, "drawing-fill")["OuterBoundary"] = json!({"ref":"outline"});
     raw(&mut meta, "indexed-cutout")["Segments"] =
-        json!([{"as":"IfcLineIndex","value":[1,2,3,4,5]}]);
-    rejects(&meta, &["InnerBoundaries[0].Segments", "omitted or null"]);
+        json!([{"as":"IfcArcIndex","value":[1,2,3]},{"as":"IfcLineIndex","value":[3,4,1]}]);
+    rejects(
+        &meta,
+        &[
+            "InnerBoundaries[0].Segments[0]",
+            "only authored straight IfcLineIndex",
+        ],
+    );
 
     annotation(&mut meta)["annotation_fill_area_ref"] = Value::Null;
-    assert!(write(&meta).unwrap().contains("IFCLINEINDEX((1,2,3,4,5))"));
+    assert!(write(&meta)
+        .unwrap()
+        .contains("IFCARCINDEX((1,2,3)),IFCLINEINDEX((3,4,1))"));
+}
+
+fn explicit_groups(a: &[u32], b: &[u32]) -> Value {
+    json!([{"as":"IfcLineIndex","value":a},{"as":"IfcLineIndex","value":b}])
+}
+
+fn with_explicit_indexed_inner(meta: &mut Value) {
+    with_indexed_inner(meta);
+    raw(meta, "indexed-coords")["CoordList"] =
+        json!([[2, 1.5], [19, 23], [2, 1], [1.125, 1], [1.125, 1.5]]);
+    raw(meta, "indexed-coords")["TagList"] =
+        json!(["opposite", "unused", "return", "start", "first edge"]);
+    raw(meta, "indexed-cutout")["Segments"] = explicit_groups(&[4, 5, 1], &[1, 3, 4]);
+}
+
+#[test]
+fn attaches_the_exact_authored_explicit_indexed_exclusion() {
+    let (_, mut input) = fixture();
+    with_explicit_indexed_inner(&mut input);
+    let coords = "((2.0,1.5),(19.0,23.0),(2.0,1.0),(1.125,1.0),(1.125,1.5)),('opposite','unused','return','start','first edge')";
+    for null_flag in [false, true] {
+        if null_flag {
+            raw(&mut input, "indexed-cutout")["SelfIntersect"] = Value::Null;
+        }
+        let wire = write(&input).unwrap();
+        let (bank, _) = record(&wire, "IFCCARTESIANPOINTLIST2D", coords);
+        let flag = if null_flag { "$" } else { ".F." };
+        let (hole, _) = record(
+            &wire,
+            "IFCINDEXEDPOLYCURVE",
+            &format!("({bank},(IFCLINEINDEX((4,5,1)),IFCLINEINDEX((1,3,4))),{flag});"),
+        );
+        let (area, row) = record(&wire, "IFCANNOTATIONFILLAREA", hole);
+        let (outer, inner) = row
+            .split_once("IFCANNOTATIONFILLAREA(")
+            .unwrap()
+            .1
+            .split_once(",(")
+            .unwrap();
+        let slots = inner.trim_end_matches("));").split(',').collect::<Vec<_>>();
+        assert_eq!(slots.len(), 2);
+        assert!(slots.contains(&hole));
+        assert!(wire.contains(&format!("{outer}=IFCPOLYLINE(")));
+        let sibling = slots.into_iter().find(|id| *id != hole).unwrap();
+        assert!(wire.contains(&format!("{sibling}=IFCPOLYLINE(")));
+        let (shape, row) = record(
+            &wire,
+            "IFCSHAPEREPRESENTATION",
+            "'Annotation','Annotation2D'",
+        );
+        assert!(row.ends_with(&format!(",({area}));")));
+        let (owner, _) = record(&wire, "IFCPRODUCTDEFINITIONSHAPE", &format!("({shape})"));
+        let (_, anno) = record(&wire, "IFCANNOTATION", &gid(8));
+        assert!(anno.ends_with(&format!(",{owner},.SYMBOL.);")));
+        assert_eq!(wire.matches("'Body','Tessellation'").count(), 3);
+        assert_eq!(wire.matches("=IFCANNOTATIONFILLAREA(").count(), 1);
+        assert!(!wire.contains("=IFCRELVOIDSELEMENT("));
+        assert!(!wire.contains("=IFCFILLAREASTYLE("));
+    }
+    annotation(&mut input)["annotation_fill_area_ref"] = Value::Null;
+    let unbound = write(&input).unwrap();
+    assert!(unbound.contains("IFCLINEINDEX((4,5,1)),IFCLINEINDEX((1,3,4))"));
+    assert!(!unbound.contains("'Annotation','Annotation2D'"));
+}
+
+#[test]
+fn explicit_inner_rings_validate_the_authored_walk_and_precision() {
+    let (_, mut input) = fixture();
+    with_explicit_indexed_inner(&mut input);
+    for (groups, location, reason) in [
+        (
+            explicit_groups(&[4, 5, 1], &[3, 4]),
+            "InnerBoundaries[0].Segments",
+            "start index differs",
+        ),
+        (
+            explicit_groups(&[4, 5, 1], &[1, 3]),
+            "InnerBoundaries[0].Segments",
+            "final index",
+        ),
+        (
+            explicit_groups(&[4, 0, 1], &[1, 3, 4]),
+            "InnerBoundaries[0].Segments",
+            "indices must be between",
+        ),
+        (
+            explicit_groups(&[4, 1, 5], &[5, 3, 4]),
+            "InnerBoundaries[0].Points.CoordList",
+            "self-intersecting planar outline",
+        ),
+    ] {
+        let mut m = input.clone();
+        raw(&mut m, "indexed-cutout")["Segments"] = groups;
+        rejects(&m, &[location, reason]);
+    }
+    let mut low = input.clone();
+    raw(&mut low, "indexed-coords")["CoordList"][4] = json!([1.125, 1.000000001]);
+    rejects(
+        &low,
+        &[
+            "InnerBoundaries[0].Segments",
+            "coincide at IFC context precision",
+        ],
+    );
+    let mut wrong = input;
+    raw(&mut wrong, "indexed-cutout")["SelfIntersect"] = json!(true);
+    rejects(
+        &wrong,
+        &[
+            "InnerBoundaries[0].SelfIntersect",
+            "indexed inner void cannot declare SelfIntersect true",
+        ],
+    );
+}
+
+#[test]
+fn explicit_inner_walk_stays_inside_and_disjoint_from_existing_holes() {
+    let (_, mut input) = fixture();
+    with_explicit_indexed_inner(&mut input);
+    let mut outer = input.clone();
+    raw(&mut outer, "indexed-coords")["CoordList"][3] = json!([0, 1]);
+    rejects(
+        &outer,
+        &["InnerBoundaries[0]", "without crossing or touching"],
+    );
+    raw(&mut input, "indexed-coords")["CoordList"] = json!([
+        [3.125, 1.375],
+        [19, 23],
+        [3.125, 0.625],
+        [2.625, 0.625],
+        [2.625, 1.375]
+    ]);
+    rejects(&input, &["InnerBoundaries[1]", "enclose one another"]);
+}
+
+#[test]
+fn exact_decimal_capture_is_scoped_to_the_attachment_even_for_an_unused_row() {
+    let (_, mut input) = fixture();
+    with_explicit_indexed_inner(&mut input);
+    let source = |m: &Value| {
+        format!("{}{START}# {m}\n{END}\n", fixture().0).replacen(
+            "[19,23]",
+            "[19.000000000000000000001,23]",
+            1,
+        )
+    };
+    let reason = source_write(&source(&input)).unwrap_err();
+    assert!(
+        reason.contains(".CoordList[1][0]") && reason.contains("without changing its value"),
+        "{reason}"
+    );
+    annotation(&mut input)["annotation_fill_area_ref"] = Value::Null;
+    assert!(source_write(&source(&input)).unwrap().contains("((4,5,1))"));
 }
 
 #[test]

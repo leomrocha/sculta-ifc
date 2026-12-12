@@ -1335,37 +1335,47 @@ impl<'data> PreparedRecords<'data, '_> {
         }
     }
 
-    /// Validate either authored indexed path without rebuilding the point bank.
     fn indexed_space_boundary_outer(
         &self,
         outer: Option<&Value>,
         at: &str,
         project_length: IfcLength,
     ) -> Result<(), ExportError> {
-        let (_, curve) = self.authored_record_reference(outer, "IfcIndexedPolyCurve", at)?;
-        let precision = project_length.context_precision();
+        self.read_indexed_region(
+            outer,
+            at,
+            project_length.context_precision(),
+            "indexed outer boundary",
+        )
+        .map(|_| ())
+    }
+
+    /// Validate an authored 2D indexed ring without rebuilding its point bank.
+    fn read_indexed_region(
+        &self,
+        ring: Option<&Value>,
+        at: &str,
+        precision: f64,
+        subject: &'static str,
+    ) -> Result<Vec<[f64; 2]>, ExportError> {
+        let (_, curve) = self.authored_record_reference(ring, "IfcIndexedPolyCurve", at)?;
         if supplied_field(curve, "Segments").is_none() {
-            return self
-                .read_closed_polygon_curve(
-                    outer,
-                    at,
-                    PolygonCurveMode::IndexedImplicit {
-                        precision,
-                        subject: "indexed outer boundary",
-                    },
-                )
-                .map(|_| ());
+            return self.read_closed_polygon_curve(
+                ring,
+                at,
+                PolygonCurveMode::IndexedImplicit { precision, subject },
+            );
         }
         if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
             return Err(invalid(
                 &format!("{at}.SelfIntersect"),
-                "an indexed outer boundary cannot declare SelfIntersect true",
+                format_args!("an {subject} cannot declare SelfIntersect true"),
             ));
         }
         let polygon =
-            self.read_closed_polygon_curve(outer, at, PolygonCurveMode::IndexedStraight)?;
-        // The checked traversal already joins segment groups and omits only
-        // the closing duplicate. Unreferenced point-bank rows remain on wire.
+            self.read_closed_polygon_curve(ring, at, PolygonCurveMode::IndexedStraight)?;
+        // The scratch traversal joins segment groups and drops only the closing
+        // duplicate. The original groups and every point-bank row stay on wire.
         for (i, (&a, &b)) in polygon
             .iter()
             .zip(polygon.iter().cycle().skip(1))
@@ -1374,11 +1384,14 @@ impl<'data> PreparedRecords<'data, '_> {
             if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
                 return Err(invalid(
                     &format!("{at}.Segments"),
-                    format_args!("indexed outer boundary edge {} has endpoints that coincide at IFC context precision", i + 1),
+                    format_args!(
+                        "{subject} edge {} has endpoints that coincide at IFC context precision",
+                        i + 1
+                    ),
                 ));
             }
         }
-        Ok(())
+        Ok(polygon)
     }
 
     fn authored_bounded_plane_basis(
@@ -1431,13 +1444,11 @@ impl<'data> PreparedRecords<'data, '_> {
                         .get(key)
                         .is_some_and(|(_, row)| row.entity == "IfcIndexedPolyCurve")
                     {
-                        return self.read_closed_polygon_curve(
+                        return self.read_indexed_region(
                             Some(curve),
                             &at,
-                            PolygonCurveMode::IndexedImplicit {
-                                precision,
-                                subject: "indexed inner void",
-                            },
+                            precision,
+                            "indexed inner void",
                         );
                     }
                     self.read_closed_polygon(Some(curve), &at)

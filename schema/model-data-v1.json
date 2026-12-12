@@ -5861,7 +5861,7 @@
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "annotation_fill_area_ref": {
-          "description": "Optional existing IfcAnnotationFillArea record key for an explicitly placed IfcAnnotation. The closed 2D outer ring uses IfcPolyline; optional inner rings can also use an authored IfcIndexedPolyCurve with IfcCartesianPointList2D and absent or null Segments. All use occurrence-local IFC project units. Writes Annotation/Annotation2D without creating geometry or style.",
+          "description": "Optional existing IfcAnnotationFillArea record key for an explicitly placed IfcAnnotation. The closed 2D outer ring uses IfcPolyline. Optional closed 2D inner rings can use IfcPolyline or an authored IfcIndexedPolyCurve backed by IfcCartesianPointList2D. The indexed inner ring can have absent or null Segments with an explicitly repeated endpoint, or consecutive straight IfcLineIndex groups with matching closing and starting indices. Authored point-bank rows, optional TagList, segment groups and SelfIntersect when false or unset stay unchanged. All curves use occurrence-local IFC project units. Writes Annotation/Annotation2D without creating geometry or style.",
           "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
         },
         "annotation_text_ref": {
