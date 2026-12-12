@@ -1684,10 +1684,14 @@ fn write_structural_member_connections(
             })
             .transpose()?;
         let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
+        let length = row
+            .supported_length
+            .as_ref()
+            .map_or("$", crate::model_data::SupportedLength::step);
         out.entity(
             "IFCRELCONNECTSSTRUCTURALMEMBER",
             format_args!(
-                "{},$,$,$,{member},{connection},{},$,$,{}",
+                "{},$,$,$,{member},{connection},{},$,{length},{}",
                 Quoted(&guid),
                 whole::optional_id(condition),
                 whole::optional_id(frame),

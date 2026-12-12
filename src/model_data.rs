@@ -422,6 +422,9 @@ pub struct RelationshipData {
     pub quantity_in_process_ref: Option<PropertyReference>,
     /// Existing authored IfcBoundaryNodeCondition for this point link only.
     pub applied_condition_ref: Option<PropertyReference>,
+    /// Exact authored IfcLengthMeasure for a curve connection only.
+    #[serde(default, deserialize_with = "supported_length")]
+    pub supported_length: Option<SupportedLength>,
     /// Optional authored condition frame relative to the relating member.
     pub condition_coordinate_system_ref: Option<PropertyReference>,
 }
@@ -441,13 +444,35 @@ where
     D: serde::Deserializer<'de>,
 {
     let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
-    let literal = raw.get().trim();
-    if !matches!(literal.as_bytes().first().copied(), Some(b'-' | b'0'..=b'9')) {
-        return Err(serde::de::Error::custom("factor must be a finite JSON number"));
+    exact_relationship_real(raw.get(), "factor").map(|step| Some(GroupFactor(step)))
+}
+
+/// An authored length in the IFC project's length unit.
+#[derive(Clone, Debug)]
+pub struct SupportedLength(String);
+
+impl SupportedLength {
+    pub(crate) fn step(&self) -> &str {
+        &self.0
     }
-    // Use the raw JSON number to keep authored decimal digits before
-    // serde_json::Number can round them to binary64.
-    Ok(Some(GroupFactor(crate::schema_values::real_token(literal))))
+}
+
+fn supported_length<'de, D>(deserializer: D) -> Result<Option<SupportedLength>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<Box<serde_json::value::RawValue>>::deserialize(deserializer)?;
+    raw.map(|value| exact_relationship_real(value.get(), "supported_length").map(SupportedLength))
+        .transpose()
+}
+
+fn exact_relationship_real<E: serde::de::Error>(raw: &str, field: &str) -> Result<String, E> {
+    let literal = raw.trim();
+    if !matches!(literal.as_bytes().first().copied(), Some(b'-' | b'0'..=b'9')) {
+        return Err(E::custom(format!("{field} must be a finite JSON number")));
+    }
+    // Keep authored decimal digits without conversion to binary64.
+    Ok(crate::schema_values::real_token(literal))
 }
 
 /// An authored solid addition to an existing element, not a geometry operation.
@@ -3417,6 +3442,13 @@ impl ModelData {
             {
                 return err(format!(
                     "{at}.condition_coordinate_system_ref: only connects_structural_member_to_point accepts an authored point condition frame"
+                ));
+            }
+            if relation.kind != RelationshipKind::ConnectsStructuralMemberToCurve
+                && relation.supported_length.is_some()
+            {
+                return err(format!(
+                    "{at}.supported_length: only connects_structural_member_to_curve accepts an authored supported length"
                 ));
             }
             if relation.kind.performance_history_target_class().is_some() {
