@@ -194,3 +194,91 @@ fn compiled_and_fragment_schema_agree_on_new_explicit_measure_and_unit() {
         assert_eq!(kind["properties"]["value"]["type"], "number");
     }
 }
+
+#[test]
+fn authored_rotation_per_minute_reuses_minute_without_converting_values() {
+    let mut data = model();
+    data["property_sets"][0]["properties"][0] =
+        property("rotational_frequency", json!(-37.125), json!("rpm"));
+    data["property_sets"][2]["properties"][0]["unit"] = json!("rev/s");
+    data["property_sets"][3]["properties"][0] =
+        property("rotational_frequency", json!(1475.125), json!("rev/min"));
+    data["property_sets"].as_array_mut().unwrap().push(json!({
+        "id":"0Z00000000000000000037",
+        "name":"AuthoredDurationControl","object_ids":[PUMP_TYPE],
+        "properties":[{"kind":"single","name":"Duration",
+            "value":{"type":"time","value":2.5},"unit":"min"}]
+    }));
+    let wire = export_json(&data.to_string()).expect("explicit rpm and rev/s metadata");
+    let minute_line = row(&wire, "'minute'");
+    let minute = step_id(minute_line);
+    let second = step_id(row(&wire, ".TIMEUNIT.,$,.SECOND."));
+    let factor_line = row(&wire, "IFCTIMEMEASURE(60.0)");
+    assert!(factor_line.ends_with(&format!(",{second});")));
+    assert!(minute_line.ends_with(&format!(",{});", step_id(factor_line))));
+    let per_minute = step_id(row(&wire, &format!("=IFCDERIVEDUNITELEMENT({minute},-1);")));
+    let rpm = step_id(row(
+        &wire,
+        &format!("=IFCDERIVEDUNIT(({per_minute}),.ROTATIONALFREQUENCYUNIT."),
+    ));
+    let per_second = step_id(row(&wire, &format!("=IFCDERIVEDUNITELEMENT({second},-1);")));
+    let rps = step_id(row(
+        &wire,
+        &format!("=IFCDERIVEDUNIT(({per_second}),.ROTATIONALFREQUENCYUNIT."),
+    ));
+    assert_ne!(rpm, rps);
+    assert_eq!(wire.matches(".ROTATIONALFREQUENCYUNIT.").count(), 2);
+    for (number, unit) in [
+        ("-37.125", rpm),
+        ("1475.125", rpm),
+        ("28.125", rps),
+        ("0.0", "$"),
+    ] {
+        let line = row(&wire, &format!("IFCROTATIONALFREQUENCYMEASURE({number})"));
+        assert!(line.ends_with(&format!(",{unit});")), "{line}");
+    }
+    assert!(row(&wire, "IFCTIMEMEASURE(2.5)").ends_with(&format!(",{minute});")));
+    let project = row(&wire, "=IFCUNITASSIGNMENT(");
+    for unit in [minute, rpm, rps] {
+        assert!(!project.split(['(', ')', ',']).any(|field| field == unit));
+    }
+}
+
+#[test]
+fn rpm_requires_the_existing_rotational_measure_and_preserves_exact_input() {
+    for (kind, unit) in [
+        ("frequency", "rpm"),
+        ("real", "rev/min"),
+        ("rotational_frequency", "Hz"),
+    ] {
+        let mut data = model();
+        data["property_sets"][0]["properties"][0] = property(kind, json!(12.5), json!(unit));
+        let why = export_json(&data.to_string()).unwrap_err();
+        assert!(why.contains("explicit unit does not match"), "{why}");
+    }
+    let mut data = model();
+    data["property_sets"][0]["properties"][0] =
+        property("rotational_frequency", json!(-37.125), json!("rpm"));
+    let exact = data.to_string().replace("-37.125", "9007199254740993");
+    assert!(export_json(&exact)
+        .expect("integer token is preserved with the rpm unit")
+        .contains("IFCROTATIONALFREQUENCYMEASURE(9007199254740993.0)"));
+    let lossy = data.to_string().replace("-37.125", "0.123456789123456789");
+    let why = export_json(&lossy).unwrap_err();
+    assert!(why.contains("without changing its value"), "{why}");
+}
+
+#[test]
+fn both_unit_schemas_keep_rev_per_second_and_accept_two_minute_spellings() {
+    for schema in [
+        sculta_ifc::model_data::model_data_schema(),
+        include_str!("../schema/wide-properties-v1.json"),
+    ] {
+        let doc: Value = serde_json::from_str(schema).unwrap();
+        let options = doc["$defs"]["widePropertyUnit"]["enum"].as_array().unwrap();
+        for spelling in ["rev/s", "rev/min", "rpm", "Hz", "min"] {
+            assert!(options.contains(&json!(spelling)), "{spelling}");
+        }
+        assert!(!options.contains(&json!("RPM")));
+    }
+}

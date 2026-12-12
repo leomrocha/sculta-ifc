@@ -362,6 +362,8 @@ pub enum PropertyUnit {
     Hertz,
     #[serde(rename = "rev/s")]
     RevolutionsPerSecond,
+    #[serde(rename = "rev/min", alias = "rpm")]
+    RevolutionsPerMinute,
     #[serde(rename = "m/s")]
     MetrePerSecond,
     // Internal SI factor for the explicit molecular-weight units.
@@ -692,7 +694,7 @@ impl PropertyUnit {
             Self::Volt => ElectricVoltage,
             Self::Ampere => ElectricCurrent,
             Self::Hertz => Frequency,
-            Self::RevolutionsPerSecond => RotationalFrequency,
+            Self::RevolutionsPerSecond | Self::RevolutionsPerMinute => RotationalFrequency,
             Self::MetrePerSecond => LinearVelocity,
             Self::PascalForSoundPressure => SoundPressure,
             Self::Joule | Self::Kilojoule | Self::KilowattHour => Energy,
@@ -1729,9 +1731,16 @@ impl UnitWriter {
                 let second = self.emit(out, Second);
                 Self::derived_elements(out, unit, None, &[(metre, 1), (second, -1)])
             }
-            RevolutionsPerSecond => {
-                let second = self.emit(out, Second);
-                Self::derived_elements(out, unit, None, &[(second, -1)])
+            RevolutionsPerSecond | RevolutionsPerMinute => {
+                let time = self.emit(
+                    out,
+                    if unit == RevolutionsPerMinute {
+                        Minute
+                    } else {
+                        Second
+                    },
+                );
+                Self::derived_elements(out, unit, None, &[(time, -1)])
             }
             FlowCubicMetrePerSecond | LitrePerSecond | CubicMetrePerHour => {
                 let length = self.emit(
