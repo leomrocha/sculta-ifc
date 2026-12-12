@@ -621,6 +621,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - An untyped [IfcHeatExchanger](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcHeatExchanger.htm) can omit `objects[].predefined_type` or set it to null. An explicit classification must be one of the [five IFC values](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcHeatExchangerTypeEnum.htm). Use `objects[].object_type` with `USERDEFINED`.
 - An authored [IfcHeatExchangerType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcHeatExchangerType.htm) requires an explicit `types[].predefined_type`, including for an unassigned type. Supply `NOTDEFINED` only when intended. Use `types[].element_type` with `USERDEFINED`.
 - Assign only the matching exchanger type to a native exchanger. Leave its occurrence `predefined_type` unset or null when assigned, including when the type enum is `NOTDEFINED`. A second classification is an error, even when the values agree. Native type assignments and type relationships authored in `ifc_records` follow the same rule for native exchangers. See [IFC 4.3.2.0 Table 7.5.3.43.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcHeatExchanger.htm#Table-7.5.3.43.D).
+
+### Filter classification
+
+- An untyped [IfcFilter](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFilter.htm) can omit `objects[].predefined_type` or set it to null. Supply `objects[].object_type` with `USERDEFINED`.
+- An authored [IfcFilterType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFilterType.htm) requires an explicit `types[].predefined_type`. Supply `NOTDEFINED` only when intended, and `types[].element_type` with `USERDEFINED`. The [eight IFC labels](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFilterTypeEnum.htm) apply to both classes.
+- Assign only `IfcFilterType` to a native filter. Leave the occurrence classification unset or null when the type supplies one, including `NOTDEFINED`. This applies to native assignments and existing type relationships in `ifc_records`. See [IFC 4.3.2.0 Table 7.5.3.39.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcFilter.htm#Table-7.5.3.39.D). The exporter preserves existing Body, placement, ports, connections, and system membership.
+
 - Body maps, placements, Axis, ports, connections and system relationships remain as authored. This adds no objects, types or classification values. Models exported entirely through `ifc_records` are unchanged.
 
 ### Cooled beam occurrences and types

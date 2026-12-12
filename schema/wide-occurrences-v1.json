@@ -570,6 +570,22 @@
         "required": false
       }
     },
+    "IfcFilter": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "AIRPARTICLEFILTER",
+          "COMPRESSEDAIRFILTER",
+          "ODORFILTER",
+          "OILFILTER",
+          "STRAINER",
+          "WATERFILTER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
     "IfcFireSuppressionTerminal": {
       "attributes": {},
       "predefined_type": {
@@ -2061,6 +2077,24 @@
           "NOTDEFINED"
         ],
         "requiredInIfc": true
+      }
+    },
+    "IfcFilterType": {
+      "attributes": {},
+      "occurrence": "IfcFilter",
+      "predefined_type": {
+        "enum": [
+          "AIRPARTICLEFILTER",
+          "COMPRESSEDAIRFILTER",
+          "ODORFILTER",
+          "OILFILTER",
+          "STRAINER",
+          "WATERFILTER",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
       }
     },
     "IfcFireSuppressionTerminalType": {

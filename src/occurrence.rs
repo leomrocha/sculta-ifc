@@ -134,6 +134,7 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         "IfcDuctFitting" => ("IfcDuctFittingType", "duct fitting", "7.5.3.25.D"),
         "IfcDamper" => ("IfcDamperType", "damper", "7.5.3.23.D"),
         "IfcFan" => ("IfcFanType", "fan", "7.5.3.37.D"),
+        "IfcFilter" => ("IfcFilterType", "filter", "7.5.3.39.D"),
         "IfcAirTerminal" => ("IfcAirTerminalType", "air terminal", "7.5.3.1.D"),
         "IfcDistributionChamberElement" => (
             "IfcDistributionChamberElementType",
@@ -1051,7 +1052,7 @@ mod tests {
         let documented_occurrences: BTreeSet<_> = extra
             .iter()
             .copied()
-            .chain(["IfcBuilding", "IfcHeatExchanger", "IfcSite", "IfcSpace"])
+            .chain(["IfcBuilding", "IfcFilter", "IfcHeatExchanger", "IfcSite", "IfcSpace"])
             .collect();
         assert_eq!(
             known_occurrences
@@ -1063,7 +1064,7 @@ mod tests {
         let documented_types: BTreeSet<_> = types
             .iter()
             .copied()
-            .chain(["IfcHeatExchangerType"])
+            .chain(["IfcFilterType", "IfcHeatExchangerType"])
             .collect();
         assert_eq!(
             known_types

@@ -1159,3 +1159,184 @@ fn heat_exchanger_preserves_plain_authored_records_and_catalog_contract() {
                     == "#/$defs/heatExchangerTypeLabel"
         }));
 }
+
+fn filter_model() -> Value {
+    let mut data = heat_exchanger_model();
+    for i in [0, 1] {
+        data["objects"][i]["ifc_class"] = json!("IfcFilter");
+    }
+    let ty = data["types"][0].as_object_mut().unwrap();
+    ty.remove(FIELD);
+    ty.insert("ifc_class".into(), json!("IfcFilterType"));
+    ty.insert("predefined_type".into(), json!("WATERFILTER"));
+    data
+}
+
+fn filter_mixed(raw: bool, class: &str, value: &str) -> Value {
+    let mut data = filter_model();
+    unbind_heat_exchanger_type(&mut data);
+    let rel = exchanger_type_link(TYPING, TYPE, &[FIRST, SECOND]);
+    if raw {
+        data["types"] = json!([]);
+        data["ifc_records"] = json!([exchanger_raw_type(class, value), rel]);
+    } else {
+        data["types"][0]["ifc_class"] = json!(class);
+        data["types"][0]["predefined_type"] = json!(value);
+        data["ifc_records"] = json!([rel]);
+    }
+    data
+}
+
+#[test]
+fn filter_type_needs_an_authored_enum_and_explicit_notdefined_preserves_the_network() {
+    let base = filter_model();
+    let water = export(base.clone(), SCRIPT).unwrap();
+    let mut data = base.clone();
+    data["objects"][0]["predefined_type"] = Value::Null;
+    data["types"][0]["predefined_type"] = json!("NOTDEFINED");
+    let explicit = export(data, SCRIPT).unwrap();
+    assert_eq!(
+        duct_type_wire_for(&water, "IFCFILTERTYPE").0.replacen(
+            ",.WATERFILTER.);",
+            ",.NOTDEFINED.);",
+            1
+        ),
+        duct_type_wire_for(&explicit, "IFCFILTERTYPE").0
+    );
+    assert_eq!(geometry(&water), geometry(&explicit));
+    assert_eq!(
+        duct_graph_for(&water, "IFCFILTER", "IFCFILTERTYPE"),
+        duct_graph_for(&explicit, "IFCFILTER", "IFCFILTERTYPE")
+    );
+    for assigned in [true, false] {
+        for null in [true, false] {
+            let mut probe = base.clone();
+            if !assigned {
+                unbind_heat_exchanger_type(&mut probe);
+            }
+            probe["types"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("predefined_type");
+            if null {
+                probe["types"][0]["predefined_type"] = Value::Null;
+            }
+            let err = export(probe, SCRIPT).unwrap_err();
+            assert!(
+                err.contains("types[0].predefined_type")
+                    && err.contains("required for IfcFilterType"),
+                "{err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn filter_preserves_all_released_enum_values_in_their_authored_slots() {
+    let labels = [
+        "AIRPARTICLEFILTER",
+        "COMPRESSEDAIRFILTER",
+        "ODORFILTER",
+        "OILFILTER",
+        "STRAINER",
+        "WATERFILTER",
+        "USERDEFINED",
+        "NOTDEFINED",
+    ];
+    let mut base = filter_model();
+    unbind_heat_exchanger_type(&mut base);
+    let omitted = export(base.clone(), SCRIPT).unwrap();
+    base["objects"][0]["predefined_type"] = Value::Null;
+    let null = export(base.clone(), SCRIPT).unwrap();
+    assert_eq!(
+        authored_row(&omitted, "IFCFILTER", FIRST),
+        authored_row(&null, "IFCFILTER", FIRST)
+    );
+    assert!(authored_row(&null, "IFCFILTER", FIRST).ends_with(",$,$);"));
+    for value in labels {
+        let mut data = base.clone();
+        data["objects"][0]["predefined_type"] = json!(value);
+        data["types"][0]["predefined_type"] = json!(value);
+        if value == "USERDEFINED" {
+            data["objects"][0]["object_type"] = json!("Authored occurrence label");
+            data["types"][0]["element_type"] = json!("Authored type label");
+        }
+        let wire = export(data, SCRIPT).unwrap();
+        let occ = authored_row(&wire, "IFCFILTER", FIRST);
+        let ty = authored_row(&wire, "IFCFILTERTYPE", TYPE);
+        assert!(occ.ends_with(&format!(",.{value}.);")) && ty.ends_with(&format!(",.{value}.);")));
+        if value == "USERDEFINED" {
+            assert!(occ.contains("'Authored occurrence label'"));
+            assert!(ty.contains("'Authored type label'"));
+        }
+        assert!(!wire.contains("=IFCRELDEFINESBYTYPE("));
+        assert_eq!(geometry(&wire), geometry(&omitted));
+    }
+    for (row, value, token) in [
+        ("objects", "USERDEFINED", "ObjectType"),
+        ("types", "USERDEFINED", "element_type"),
+        ("objects", "WATER", "PredefinedType"),
+        ("types", "WATER", "predefined_type"),
+    ] {
+        let mut data = base.clone();
+        data[row][0]["predefined_type"] = json!(value);
+        let err = export(data, SCRIPT).unwrap_err();
+        assert!(err.contains(token), "{err}");
+    }
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    assert_eq!(schema["$defs"]["filterTypeLabel"]["enum"], json!(labels));
+    let catalog: Value =
+        serde_json::from_str(include_str!("../schema/wide-occurrences-v1.json")).unwrap();
+    assert_eq!(
+        catalog["occurrences"]["IfcFilter"]["predefined_type"],
+        json!({"enum": labels, "required": false})
+    );
+    assert_eq!(
+        catalog["types"]["IfcFilterType"]["predefined_type"],
+        json!({"enum": labels, "requiredInIfc": true, "requiredInModelData": true})
+    );
+}
+
+#[test]
+fn filter_ownership_is_enforced_for_native_and_mixed_type_assignments() {
+    for (ty, occurrence) in [
+        ("WATERFILTER", "WATERFILTER"),
+        ("WATERFILTER", "STRAINER"),
+        ("NOTDEFINED", "STRAINER"),
+    ] {
+        let mut native = filter_model();
+        native["types"][0]["predefined_type"] = json!(ty);
+        for mut data in [
+            native,
+            filter_mixed(false, "IfcFilterType", ty),
+            filter_mixed(true, "IfcFilterType", ty),
+        ] {
+            data["objects"][0]["predefined_type"] = json!(occurrence);
+            let err = export(data, SCRIPT).unwrap_err();
+            assert!(
+                err.contains("7.5.3.39.D")
+                    && err.contains("must omit its occurrence predefined_type"),
+                "{err}"
+            );
+        }
+    }
+    let native = export(filter_model(), SCRIPT).unwrap();
+    for raw in [false, true] {
+        let wire = export(filter_mixed(raw, "IfcFilterType", "WATERFILTER"), SCRIPT).unwrap();
+        assert_eq!(duct_type_wire_for(&wire, "IFCFILTERTYPE").1, "$");
+        assert_eq!(geometry(&wire), geometry(&native));
+        duct_graph_for(&wire, "IFCFILTER", "IFCFILTERTYPE");
+        let err = export(filter_mixed(raw, "IfcBoilerType", "WATER"), SCRIPT).unwrap_err();
+        assert!(
+            err.contains("fields.RelatingType") && err.contains("expected IfcFilterType"),
+            "{err}"
+        );
+    }
+    let mut duplicate = filter_model();
+    duplicate["ifc_records"] = json!([exchanger_type_link(&gid(64), TYPE, &[FIRST])]);
+    let err = export(duplicate, SCRIPT).unwrap_err();
+    assert!(
+        err.contains("already has a type") && err.contains("IsTypedBy"),
+        "{err}"
+    );
+}
