@@ -1198,7 +1198,7 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(id)
     }
 
-    /// Preserve a plane already bounded by one authored 2D curve, without deriving geometry.
+    /// Preserve a plane already bounded by authored 2D curves, without deriving geometry.
     fn first_level_bounded_plane(
         &self,
         surface: &AuthoredRecord,
@@ -1213,27 +1213,41 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|(_, row)| row.entity.as_str());
         let indexed = outer_class == Some("IfcIndexedPolyCurve");
         let polyline = outer_class == Some("IfcPolyline");
-        if !surface
+        let inner_at = format!("{path}.InnerBoundaries");
+        let inner = surface
             .fields
             .get("InnerBoundaries")
             .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty)
-        {
-            return Err(invalid(
-                &format!("{path}.InnerBoundaries"),
-                if indexed {
-                    "the first-level authored indexed plane requires an explicit empty InnerBoundaries list"
-                } else if polyline {
-                    "the first-level authored polygonal plane requires an explicit empty InnerBoundaries list"
-                } else {
-                    "the first-level authored circular plane requires an explicit empty InnerBoundaries list"
-                },
-            ));
-        }
+            .filter(|curves| polyline || curves.is_empty())
+            .ok_or_else(|| {
+                invalid(
+                    &inner_at,
+                    if indexed {
+                        "the first-level authored indexed plane requires an explicit empty InnerBoundaries list"
+                    } else if polyline {
+                        "the first-level authored polygonal plane requires an explicit InnerBoundaries list"
+                    } else {
+                        "the first-level authored circular plane requires an explicit empty InnerBoundaries list"
+                    },
+                )
+            })?;
         self.authored_bounded_plane_basis(surface, path)?;
 
         if polyline {
-            return self.read_closed_polygon(outer, &outer_at).map(|_| ());
+            let outer = self.read_closed_polygon(outer, &outer_at)?;
+            if !inner.is_empty() {
+                let holes = inner
+                    .iter()
+                    .enumerate()
+                    .map(|(i, curve)| {
+                        self.read_closed_polygon(Some(curve), &format!("{inner_at}[{i}]"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                // These are authored surface UV values in IFC project units;
+                // test the rings without reordering, rescaling, or writing them.
+                check_profile_voids(&outer, &holes, project_length.context_precision(), &inner_at)?;
+            }
+            return Ok(());
         }
         if indexed {
             self.read_closed_polygon_curve(

@@ -2246,16 +2246,19 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             .fields
             .get("SurfaceOnRelatingElement")
             .and_then(|at| resolve(at, "IfcCurveBoundedPlane"))
-            .filter(|(_, row)| {
-                row.fields
-                    .get("InnerBoundaries")
-                    .and_then(Value::as_array)
-                    .is_some_and(Vec::is_empty)
-            })
         else {
             continue;
         };
+        let Some(inner) = bounded.fields.get("InnerBoundaries").and_then(Value::as_array) else {
+            continue;
+        };
         let outer = bounded.fields.get("OuterBoundary");
+        if !inner.is_empty()
+            && (level != crate::SpaceBoundaryLevel::First
+                || outer.and_then(|at| resolve(at, "IfcPolyline")).is_none())
+        {
+            continue;
+        }
         let indexed_points = |allow_line_indices: bool| {
             outer
                 .and_then(|at| resolve(at, "IfcIndexedPolyCurve"))
@@ -2271,12 +2274,16 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 .and_then(|(_, row)| row.fields.get("Points"))
                 .and_then(|at| resolve(at, "IfcCartesianPointList2D"))
         };
-        let polyline_points = outer
-            .and_then(|at| resolve(at, "IfcPolyline"))
-            .and_then(|(_, row)| row.fields.get("Points"))
-            .and_then(Value::as_array);
-        let circle = if let Some(points) = polyline_points {
-            for point in points {
+        let polyline_points = |curve: &Value| {
+            resolve(curve, "IfcPolyline")
+                .and_then(|(_, row)| row.fields.get("Points"))
+                .and_then(Value::as_array)
+        };
+        let circle = if let Some(points) = outer.and_then(polyline_points) {
+            for point in points
+                .iter()
+                .chain(inner.iter().filter_map(polyline_points).flatten())
+            {
                 if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
                     fields.insert((index, "Coordinates"));
                 }

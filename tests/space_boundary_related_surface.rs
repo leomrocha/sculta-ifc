@@ -266,3 +266,233 @@ fn second_level_attachment_rejects_nonplanar_outer_rings_and_nonspace_roles() {
         "{err}"
     );
 }
+
+fn add_void_ring(model: &mut Value, key: &str, uv: [[f64; 2]; 4]) {
+    let rec = model["ifc_records"].as_array_mut().unwrap();
+    let keys = (0..4).map(|i| format!("{key}-{i}")).collect::<Vec<_>>();
+    for (point, coords) in keys.iter().zip(uv) {
+        rec.push(json!({"key":point,"entity":"IfcCartesianPoint","fields":{"Coordinates":coords}}));
+    }
+    rec.push(json!({"key":key,"entity":"IfcPolyline","fields":{
+        "Points": keys.iter().chain(keys.first()).map(|point| json!({"ref":point})).collect::<Vec<_>>()
+    }}));
+}
+
+fn first_level_voids() -> Value {
+    let mut model = existing_second_level_surface();
+    model["space_boundaries"].as_array_mut().unwrap().pop();
+    let row = model["space_boundaries"][0].as_object_mut().unwrap();
+    row.insert("level".to_owned(), json!("first"));
+    row.remove("level_type");
+    row.remove("corresponding_id");
+    add_void_ring(
+        &mut model,
+        "hole-a",
+        [[0.25, 0.5], [0.25, 1.0], [0.75, 1.0], [0.75, 0.5]],
+    );
+    add_void_ring(
+        &mut model,
+        "hole-b",
+        [[0.25, 1.5], [0.25, 2.0], [0.75, 2.0], [0.75, 1.5]],
+    );
+    raw_fields(&mut model, "surface")["InnerBoundaries"] =
+        json!([{"ref":"hole-a"},{"ref":"hole-b"}]);
+    model
+}
+
+fn entity_row<'a>(wire: &'a str, id: &str, kind: &str) -> &'a str {
+    let prefix = format!("{id}={kind}(");
+    wire.lines()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap()
+        .strip_suffix(");")
+        .unwrap()
+}
+
+fn attached_voids(wire: &str) -> Vec<Vec<&str>> {
+    let (_, relation) = step_row(wire, BOUNDARY, "IFCRELSPACEBOUNDARY1STLEVEL");
+    assert_eq!(relation[8], "$");
+    let pair = entity_row(wire, relation[5], "IFCCONNECTIONSURFACEGEOMETRY");
+    let (surface, related) = pair.split_once(',').unwrap();
+    assert_eq!(related, "$");
+    let plane = entity_row(wire, surface, "IFCCURVEBOUNDEDPLANE");
+    let holes = plane
+        .splitn(3, ',')
+        .nth(2)
+        .unwrap()
+        .trim_matches(['(', ')']);
+    holes
+        .split(',')
+        .filter(|id| !id.is_empty())
+        .map(|id| {
+            let curve = entity_row(wire, id, "IFCPOLYLINE");
+            let points = curve
+                .trim_matches(['(', ')'])
+                .split(',')
+                .collect::<Vec<_>>();
+            assert_eq!(points.first(), points.last());
+            points
+                .into_iter()
+                .map(|point| entity_row(wire, point, "IFCCARTESIANPOINT"))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn first_level_plane_keeps_exact_authored_hole_resources_with_no_implied_related_side() {
+    let mut model = first_level_voids();
+    let native = export(model.clone()).unwrap();
+    let authored = attached_voids(&native);
+    assert_eq!(
+        authored,
+        vec![
+            vec![
+                "(0.25,0.5)",
+                "(0.25,1.0)",
+                "(0.75,1.0)",
+                "(0.75,0.5)",
+                "(0.25,0.5)"
+            ],
+            vec![
+                "(0.25,1.5)",
+                "(0.25,2.0)",
+                "(0.75,2.0)",
+                "(0.75,1.5)",
+                "(0.25,1.5)"
+            ]
+        ]
+    );
+    model["space_boundaries"].as_array_mut().unwrap().clear();
+    model["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelSpaceBoundary1stLevel","fields":{
+            "GlobalId":BOUNDARY,"Name":"1stLevel","RelatingSpace":{"ref":SPACE},
+            "RelatedBuildingElement":{"ref":WALL},"ConnectionGeometry":{"ref":"connection"},
+            "PhysicalOrVirtualBoundary":"PHYSICAL","InternalOrExternalBoundary":"INTERNAL"
+        }
+    }));
+    let raw = export(model).unwrap();
+    assert_eq!(attached_voids(&raw), authored);
+    assert_eq!(
+        native.matches("=IFCPOLYGONALFACESET").count(),
+        raw.matches("=IFCPOLYGONALFACESET").count()
+    );
+}
+
+#[test]
+fn first_level_empty_and_reordered_holes_are_not_inferred_or_reordered() {
+    let mut model = first_level_voids();
+    let before = export(model.clone()).unwrap();
+    raw_fields(&mut model, "surface")["InnerBoundaries"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    raw_fields(&mut model, "hole-a")["Points"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    let after = export(model.clone()).unwrap();
+    let mut expected = attached_voids(&before);
+    expected[0].reverse();
+    expected.reverse();
+    assert_eq!(attached_voids(&after), expected);
+    raw_fields(&mut model, "surface")["InnerBoundaries"] = json!([]);
+    let empty = export(model).unwrap();
+    assert!(attached_voids(&empty).is_empty());
+    assert_eq!(
+        before.matches("=IFCPOLYLINE(").count(),
+        empty.matches("=IFCPOLYLINE(").count()
+    );
+}
+
+#[test]
+fn first_level_refuses_outside_contact_overlap_and_nested_rings() {
+    let base = first_level_voids();
+    for data in [
+        [
+            ("hole-a-0", json!([0.0, 0.5])),
+            ("hole-a-1", json!([0.0, 1.0])),
+            ("hole-a-2", json!([0.5, 1.0])),
+            ("hole-a-3", json!([0.5, 0.5])),
+        ],
+        [
+            ("hole-a-0", json!([1.25, 0.5])),
+            ("hole-a-1", json!([1.25, 1.0])),
+            ("hole-a-2", json!([1.75, 1.0])),
+            ("hole-a-3", json!([1.75, 0.5])),
+        ],
+    ] {
+        let mut model = base.clone();
+        for (key, point) in data {
+            raw_fields(&mut model, key)["Coordinates"] = point;
+        }
+        let why = export(model).unwrap_err();
+        assert!(
+            why.contains(".InnerBoundaries[0]") && why.contains("within the outer curve"),
+            "{why}"
+        );
+    }
+    for (key, points) in [
+        (
+            "overlap",
+            [[0.5, 0.75], [0.5, 1.25], [0.875, 1.25], [0.875, 0.75]],
+        ),
+        (
+            "inner-contact",
+            [[0.5, 1.0], [0.5, 1.25], [0.875, 1.25], [0.875, 1.0]],
+        ),
+        (
+            "inner-nest",
+            [
+                [0.375, 0.625],
+                [0.375, 0.875],
+                [0.625, 0.875],
+                [0.625, 0.625],
+            ],
+        ),
+    ] {
+        let mut model = base.clone();
+        add_void_ring(&mut model, key, points);
+        raw_fields(&mut model, "surface")["InnerBoundaries"] =
+            json!([{"ref":"hole-a"},{"ref":key}]);
+        let why = export(model).unwrap_err();
+        assert!(
+            why.contains(".InnerBoundaries[1]") && why.contains("must not cross, touch"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn first_level_refuses_unclosed_wrong_rank_and_rounded_inner_coordinates() {
+    let mut open = first_level_voids();
+    raw_fields(&mut open, "hole-a")["Points"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    let why = export(open).unwrap_err();
+    assert!(
+        why.contains(".InnerBoundaries[0].Points") && why.contains("must explicitly close"),
+        "{why}"
+    );
+    let mut rank = first_level_voids();
+    raw_fields(&mut rank, "hole-a-0")["Coordinates"] = json!([0.25, 0.5, 0.0]);
+    let why = export(rank).unwrap_err();
+    assert!(
+        why.contains(".InnerBoundaries[0].Points")
+            && why.contains("exactly two finite coordinates"),
+        "{why}"
+    );
+    let mut precision = first_level_voids();
+    raw_fields(&mut precision, "hole-a-0")["Coordinates"][0] = json!("B193_EXACT_MARKER");
+    let data = serde_json::to_string(&precision)
+        .unwrap()
+        .replace("\"B193_EXACT_MARKER\"", "0.25000000000000000001");
+    let source = format!("units(\"m\")\nroom=box(4,2,3,z0=0)\nwall=box(0.2,2,3,z0=0)\n# sculta-ifc:begin v1\n# {data}\n# sculta-ifc:end\n");
+    let why = parse_model_data(&source).unwrap_err().to_string();
+    assert!(
+        why.contains("fields.Coordinates")
+            && why.contains("cannot be written without changing its value"),
+        "{why}"
+    );
+}
