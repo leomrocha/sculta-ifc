@@ -108,6 +108,24 @@ The JSON schema describes how to encode authoring data. The exporter checks the 
 
 Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach a separately authored solid or hollow swept disk to an existing Body. It does not derive a sweep from an Axis, a Body, or a port.
 
+### Ventilation duct sealant
+
+- In an authored `Pset_DistributionSystemTypeVentilation` on an existing
+  `systems[]` entry with `predefined_type: "VENTILATION"`, use an optional
+  top-level member:
+  `{"kind":"material_reference","name":"DuctSealant","material_key":"sealant-a"}`.
+- `material_key` is an exact, case-sensitive `materials[].key`. It identifies the
+  existing `IfcMaterial` record, including when the same material is already
+  used in an authored material association. This property does not assign that
+  material to a duct or fitting. Leave it out when no sealant reference was
+  authored. Optional `specification` and `usage_name` keep their existing IFC
+  text roles. No nominal value, unit, or duplicate material is added.
+- `kind: "reference"` with `property_reference: {"ref":"record-key"}` still uses
+  the existing authored record route. Its omission/null behavior is unchanged.
+- References: [Pset_DistributionSystemTypeVentilation §6.2.4.20](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DistributionSystemTypeVentilation.htm),
+  [IfcPropertyReferenceValue §8.16.3.11](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPropertyReferenceValue.htm),
+  [IfcObjectReferenceSelect §8.16.2.2](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcObjectReferenceSelect.htm).
+
 ### Equipment clearance surfaces
 
 - `objects[].clearance_surfaces` is optional. Its distinct aliases refer to authored IfcRectangularTrimmedSurface records with IfcPlane bases. Values, trim senses, placement, and axes stay as authored. Use the equipment occurrence's local IFC project units, not world coordinates.

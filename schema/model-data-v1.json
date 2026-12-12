@@ -4317,6 +4317,8 @@
           "minItems": 1
         }
       },
+      "if": {"properties": {"name": {"const": "Pset_DistributionSystemTypeVentilation"}}},
+      "else": {"properties": {"properties": {"items": {"not": {"properties": {"kind": {"const": "material_reference"}}}}}}},
       "required": [
         "name",
         "object_ids",
@@ -4682,6 +4684,19 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "kind": {"const": "material_reference"},
+            "name": {"const": "DuctSealant"},
+            "specification": {"type": ["string", "null"]},
+            "usage_name": {"type": ["string", "null"]},
+            "material_key": {"type": "string", "minLength": 1, "pattern": "\\S"}
+          },
+          "required": ["kind", "name", "material_key"],
+          "description": "Reference to one exact native materials[].key. Only for top-level Pset_DistributionSystemTypeVentilation.DuctSealant on authored VENTILATION systems."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "kind": {
               "const": "enumerated"
             },
@@ -4748,7 +4763,8 @@
             "properties": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/wideProperty"
+                "$ref": "#/$defs/wideProperty",
+                "not": {"properties": {"kind": {"const": "material_reference"}}}
               },
               "minItems": 1
             }

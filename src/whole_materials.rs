@@ -863,14 +863,20 @@ impl ExistingUnits {
     }
 }
 
-pub(crate) fn write(
+/// IFC resources already emitted by native material authoring.
+pub(crate) struct WrittenMaterials<'data> {
+    pub(crate) ids: BTreeMap<&'data str, Id>,
+    pub(crate) unit_reuse: MaterialMeasureUnitReuse,
+}
+
+pub(crate) fn write<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    data: &ModelData,
+    data: &'data ModelData,
     unit: Unit,
     existing: ExistingUnits,
     records: &PreparedRecords<'_, '_>,
-) -> Result<MaterialMeasureUnitReuse, ExportError> {
+) -> Result<WrittenMaterials<'data>, ExportError> {
     let occurrence_ids = records.native_ids();
     let occurrence_class = records.native_classes();
     let units = MeasureUnits::for_authored(
@@ -1310,7 +1316,10 @@ pub(crate) fn write(
         }
     }
 
-    Ok(material_properties.material_measure_unit_reuse())
+    Ok(WrittenMaterials {
+        ids: material_ids,
+        unit_reuse: material_properties.material_measure_unit_reuse(),
+    })
 }
 
 #[cfg(test)]

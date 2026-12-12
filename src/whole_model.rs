@@ -803,7 +803,7 @@ pub(crate) fn export(
         &records,
         IfcLength::for_model(scene.unit),
     )?;
-    let material_measure_units = whole_materials::write(
+    let materials = whole_materials::write(
         &mut out,
         &mut ids,
         meta,
@@ -821,7 +821,7 @@ pub(crate) fn export(
             mapped_bodies: &mapped_bodies,
         },
         &mut records,
-        material_measure_units,
+        materials,
     )?;
     crate::wide_references::write(&mut out, &mut ids, &meta.references, &by_id)?;
     records.write(&mut out)?;

@@ -8,7 +8,8 @@ use crate::schema_records::{PreparedRecords, ShapeAspectOwner};
 use crate::schema_values::Schema;
 use crate::spf::{Id, Quoted, Real, Writer};
 use crate::whole::{list, optional_id, optional_text, Context, Ids};
-use crate::wide_properties::{self, MaterialMeasureUnitReuse, TypePropertySets};
+use crate::whole_materials::WrittenMaterials;
+use crate::wide_properties::{self, TypePropertySets};
 use crate::ExportError;
 use sculta_core::Unit;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,13 +52,13 @@ pub(crate) struct SemanticContext<'a> {
     pub(crate) mapped_bodies: &'a BTreeMap<&'a str, Id>,
 }
 
-pub(crate) fn write(
+pub(crate) fn write<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    data: &ModelData,
+    data: &'data ModelData,
     context: SemanticContext<'_>,
     records: &mut PreparedRecords<'_, '_>,
-    material_measure_units: MaterialMeasureUnitReuse,
+    materials: WrittenMaterials<'data>,
 ) -> Result<(), ExportError> {
     let SemanticContext {
         ifc: context,
@@ -80,7 +81,7 @@ pub(crate) fn write(
         by_id,
         classes,
         records,
-        material_measure_units,
+        materials,
     )? {
         let current = type_properties.entry(target).or_default();
         for (name, id) in properties {

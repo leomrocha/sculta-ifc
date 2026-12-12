@@ -103,6 +103,13 @@ pub enum PropertyData {
         usage_name: Option<String>,
         property_reference: Option<PropertyReference>,
     },
+    /// Native material-key reference for the released ventilation DuctSealant.
+    MaterialReference {
+        name: String,
+        specification: Option<String>,
+        usage_name: Option<String>,
+        material_key: String,
+    },
     Enumerated {
         name: String,
         specification: Option<String>,
@@ -738,6 +745,7 @@ impl PropertyData {
             | Self::Bounded { name, .. }
             | Self::Table { name, .. }
             | Self::Reference { name, .. }
+            | Self::MaterialReference { name, .. }
             | Self::Enumerated { name, .. }
             | Self::Complex { name, .. } => name,
         }
@@ -1174,6 +1182,7 @@ fn check_properties<'a>(
     properties: &'a [PropertyData],
     field: &str,
     enumerations: &mut BTreeMap<&'a str, &'a EnumerationData>,
+    duct_sealant: bool,
 ) -> Result<(), String> {
     if properties.is_empty() {
         return Err(format!("{field}: its IFC property SET cannot be empty"));
@@ -1248,6 +1257,25 @@ fn check_properties<'a>(
                     ));
                 }
             }
+            PropertyData::MaterialReference {
+                specification,
+                usage_name,
+                material_key,
+                ..
+            } => {
+                if !duct_sealant || name != "DuctSealant" {
+                    return Err(format!(
+                        "{label}: material_reference is only for top-level Pset_DistributionSystemTypeVentilation.DuctSealant on authored VENTILATION systems"
+                    ));
+                }
+                check_part21_text(specification.as_deref(), &format!("{label}.specification"))?;
+                check_part21_text(usage_name.as_deref(), &format!("{label}.usage_name"))?;
+                if material_key.trim().is_empty() {
+                    return Err(format!(
+                        "{label}.material_key: expected a nonblank authored material key"
+                    ));
+                }
+            }
             PropertyData::Enumerated {
                 values,
                 enumeration,
@@ -1288,7 +1316,7 @@ fn check_properties<'a>(
                 ..
             } => {
                 check_identifier(usage_name, &format!("{label}.usage_name"))?;
-                check_properties(properties, &format!("{label}.properties"), enumerations)?;
+                check_properties(properties, &format!("{label}.properties"), enumerations, false)?;
             }
         }
     }
@@ -1299,6 +1327,7 @@ pub(crate) fn validate(
     sets: &[PropertySetData],
     endpoints: &BTreeSet<&str>,
     type_ids: &BTreeSet<&str>,
+    ventilation_system: impl Fn(&str) -> bool,
 ) -> Result<(), String> {
     let mut enumerations = BTreeMap::new();
     let mut assigned_to_type = BTreeSet::new();
@@ -1331,10 +1360,13 @@ pub(crate) fn validate(
         if !has_occurrence && set.relationship_id.is_some() {
             return Err(format!("{field}.relationship_id: IFC attaches type-level properties directly, without a relationship ID"));
         }
+        let duct_sealant = set.name == "Pset_DistributionSystemTypeVentilation"
+            && set.object_ids.iter().all(|id| ventilation_system(id));
         check_properties(
             &set.properties,
             &format!("{field}.properties"),
             &mut enumerations,
+            duct_sealant,
         )?;
     }
     Ok(())
@@ -1998,6 +2030,26 @@ impl MaterialPropertyWriter {
 struct PropertyWriter<'a> {
     units: UnitWriter,
     enums: BTreeMap<&'a str, Id>,
+    material_ids: BTreeMap<&'a str, Id>,
+}
+
+fn emit_reference(
+    out: &mut Writer,
+    name: &str,
+    specification: Option<&str>,
+    usage_name: Option<&str>,
+    target: Option<Id>,
+) -> Id {
+    out.entity(
+        "IFCPROPERTYREFERENCEVALUE",
+        format_args!(
+            "{},{},{},{}",
+            Quoted(name),
+            optional_text(specification),
+            optional_text(usage_name),
+            optional_id(target),
+        ),
+    )
 }
 
 impl<'a> PropertyWriter<'a> {
@@ -2127,16 +2179,20 @@ impl<'a> PropertyWriter<'a> {
                         )
                     })
                     .transpose()?;
-                out.entity(
-                    "IFCPROPERTYREFERENCEVALUE",
-                    format_args!(
-                        "{},{},{},{}",
-                        Quoted(name),
-                        optional_text(specification.as_deref()),
-                        optional_text(usage_name.as_deref()),
-                        optional_id(target),
-                    ),
-                )
+                emit_reference(out, name, specification.as_deref(), usage_name.as_deref(), target)
+            }
+            PropertyData::MaterialReference {
+                name,
+                specification,
+                usage_name,
+                material_key,
+            } => {
+                let target = self.material_ids.get(material_key.as_str()).copied().ok_or_else(|| {
+                    ExportError::Manifest(format!(
+                        "{path}.material_key: unknown authored material '{material_key}'"
+                    ))
+                })?;
+                emit_reference(out, name, specification.as_deref(), usage_name.as_deref(), Some(target))
             }
             PropertyData::Enumerated {
                 name,
@@ -2201,13 +2257,16 @@ pub(crate) fn write<'a>(
     by_id: &BTreeMap<&str, Id>,
     classes: &BTreeMap<&str, &str>,
     prepared_records: &PreparedRecords<'_, '_>,
-    material_measure_units: MaterialMeasureUnitReuse,
+    materials: crate::whole_materials::WrittenMaterials<'a>,
 ) -> Result<TypePropertySets<'a>, ExportError> {
     let mut typed = BTreeMap::<_, Vec<_>>::new();
-    let mut writer = PropertyWriter::default();
+    let mut writer = PropertyWriter {
+        material_ids: materials.ids,
+        ..PropertyWriter::default()
+    };
     writer
         .units
-        .apply_material_measure_reuse(material_measure_units);
+        .apply_material_measure_reuse(materials.unit_reuse);
     for (index, set) in sets.iter().enumerate() {
         let entities = writer.emit_list(
             out,

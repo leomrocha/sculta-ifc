@@ -1106,7 +1106,7 @@ fn collect_exact_properties<'a>(
             PropertyData::Complex { properties, .. } => {
                 collect_exact_properties(properties, &format!("{path}.properties"), targets);
             }
-            PropertyData::Reference { .. } => {}
+            PropertyData::Reference { .. } | PropertyData::MaterialReference { .. } => {}
         }
     }
 }
@@ -2760,8 +2760,12 @@ impl ModelData {
             .filter(|ty| !ty.id.is_empty())
             .map(|ty| ty.id.as_str())
             .collect::<BTreeSet<_>>();
-        crate::wide_properties::validate(&self.property_sets, &endpoints, &type_ids)
-            .map_err(ModelDataError::new)?;
+        crate::wide_properties::validate(&self.property_sets, &endpoints, &type_ids, |id| {
+            self.systems.iter().any(|system| {
+                system.id == id && system.predefined_type.as_deref() == Some("VENTILATION")
+            })
+        })
+        .map_err(ModelDataError::new)?;
         crate::wide_properties::validate_published_opening_sets(&self.property_sets, |id| {
             objects_by_id
                 .get(id)
