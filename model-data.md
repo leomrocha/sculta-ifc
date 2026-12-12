@@ -594,6 +594,24 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   placement, ports, connections, and system membership. It does not choose a
   type, add equipment or connections, or calculate airflow.
 
+### Damper type assignment
+
+- An authored [IfcDamper](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDamper.htm)
+  can supply one of the [13 IFC labels](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDamperTypeEnum.htm)
+  when it has no assigned type. Its occurrence enum can also stay unset.
+  An occurrence using `USERDEFINED` supplies `object_type`.
+- An authored [IfcDamperType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDamperType.htm)
+  supplies `predefined_type` explicitly. Use `NOTDEFINED` only when intended.
+  A type using `USERDEFINED` supplies `element_type`.
+- Assign the type by occurrence GlobalId. With an assigned type, leave the
+  native occurrence's own enum unset. This includes an authored
+  `IfcRelDefinesByType` in `ifc_records`. A conflicting enum or wrong type
+  reports the authored field; no enum or type is chosen by the exporter.
+  See [Table 7.5.3.23.D](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDamper.htm#Table-7.5.3.23.D).
+- The exporter retains the authored Body, placement, port relationships,
+  ventilation membership, and sound-pressure properties. It does not
+  calculate damper behavior or change the supplied geometry.
+
 ### Duct silencer type assignment
 
 - An authored [IfcDuctSilencer](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDuctSilencer.htm)
