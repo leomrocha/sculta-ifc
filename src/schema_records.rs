@@ -1111,7 +1111,7 @@ impl<'data> PreparedRecords<'data, '_> {
         let at = format!("{path}.SurfaceOnRelatingElement");
         let surface_key = authored_ref_key(connection.fields.get("SurfaceOnRelatingElement"), &at)?;
         if level == crate::SpaceBoundaryLevel::Second {
-            self.second_level_bounded_plane(surface_key, &at)?;
+            self.second_level_bounded_plane(surface_key, &at, project_length)?;
             return Ok(id);
         }
         let (_, surface) = self.exact_authored_record_for_classes(
@@ -1216,7 +1216,12 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|_| ())
     }
 
-    fn second_level_bounded_plane(&self, key: &str, path: &str) -> Result<(), ExportError> {
+    fn second_level_bounded_plane(
+        &self,
+        key: &str,
+        path: &str,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
         // Keep the rejection of the old first-level-only resource routes.
         if self.aliases.get(key).is_some_and(|(_, row)| {
             matches!(
@@ -1245,15 +1250,47 @@ impl<'data> PreparedRecords<'data, '_> {
         let outer = plane.fields.get("OuterBoundary");
         let at = format!("{path}.OuterBoundary");
         let key = authored_ref_key(outer, &at)?;
-        if self.aliases.get(key).is_some_and(|(_, row)| {
-            matches!(row.entity.as_str(), "IfcCircle" | "IfcIndexedPolyCurve")
-        }) {
-            return Err(invalid(
+        match self.aliases.get(key).map(|(_, row)| row.entity.as_str()) {
+            Some("IfcCircle") => Err(invalid(
                 &at,
-                "this curve requires explicit level: first in the current native route; the second-level route requires an authored IfcPolyline",
-            ));
+                "this curve requires explicit level: first in the current native route; the second-level route requires an authored polygonal boundary",
+            )),
+            Some("IfcIndexedPolyCurve") => {
+                let (_, curve) = self.exact_authored_record(key, "IfcIndexedPolyCurve", &at)?;
+                let precision = project_length.context_precision();
+                if supplied_field(curve, "Segments").is_none() {
+                    return self.read_closed_polygon_curve(
+                        outer,
+                        &at,
+                        PolygonCurveMode::IndexedImplicit {
+                            precision,
+                            subject: "indexed outer boundary",
+                        },
+                    ).map(|_| ());
+                }
+                if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
+                    return Err(invalid(
+                        &format!("{at}.SelfIntersect"),
+                        "an indexed outer boundary cannot declare SelfIntersect true",
+                    ));
+                }
+                let polygon = self.read_closed_polygon_curve(
+                    outer, &at, PolygonCurveMode::IndexedStraight,
+                )?;
+                // The checked traversal already joins segment groups and omits only
+                // the closing duplicate. Unreferenced point-bank rows remain on wire.
+                for (i, (&a, &b)) in polygon.iter().zip(polygon.iter().cycle().skip(1)).enumerate() {
+                    if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
+                        return Err(invalid(
+                            &format!("{at}.Segments"),
+                            format_args!("indexed outer boundary edge {} has endpoints that coincide at IFC context precision", i + 1),
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            _ => self.read_closed_polygon(outer, &at).map(|_| ()),
         }
-        self.read_closed_polygon(outer, &at).map(|_| ())
     }
 
     fn authored_bounded_plane_basis(

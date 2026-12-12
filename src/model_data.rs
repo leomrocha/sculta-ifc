@@ -2232,29 +2232,43 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             continue;
         };
         let outer = bounded.fields.get("OuterBoundary");
+        let indexed_points = |allow_line_indices: bool| {
+            outer
+                .and_then(|at| resolve(at, "IfcIndexedPolyCurve"))
+                .filter(|(_, row)| {
+                    row.fields.get("Segments").is_none_or(|steps| {
+                        steps.is_null() || allow_line_indices && steps.as_array().is_some_and(|steps| {
+                            !steps.is_empty() && steps.iter().all(|step| {
+                                step.get("as").and_then(Value::as_str) == Some("IfcLineIndex")
+                            })
+                        })
+                    })
+                })
+                .and_then(|(_, row)| row.fields.get("Points"))
+                .and_then(|at| resolve(at, "IfcCartesianPointList2D"))
+        };
         let circle = if level == crate::SpaceBoundaryLevel::Second {
-            let Some(points) = outer
+            if let Some(points) = outer
                 .and_then(|at| resolve(at, "IfcPolyline"))
                 .and_then(|(_, row)| row.fields.get("Points"))
                 .and_then(Value::as_array)
-            else {
-                continue;
-            };
-            for point in points {
-                if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
-                    fields.insert((index, "Coordinates"));
+            {
+                for point in points {
+                    if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
+                        fields.insert((index, "Coordinates"));
+                    }
                 }
+            } else if let Some((index, _)) = indexed_points(true) {
+                // Validate the entire authored UV bank, including unused rows.
+                fields.insert((index, "CoordList"));
+            } else {
+                continue;
             }
             None
         } else if let Some((index, circle)) = outer.and_then(|at| resolve(at, "IfcCircle")) {
             fields.insert((index, "Radius"));
             Some(circle)
-        } else if let Some((index, _)) = outer
-            .and_then(|at| resolve(at, "IfcIndexedPolyCurve"))
-            .filter(|(_, row)| row.fields.get("Segments").is_none_or(Value::is_null))
-            .and_then(|(_, row)| row.fields.get("Points"))
-            .and_then(|at| resolve(at, "IfcCartesianPointList2D"))
-        {
+        } else if let Some((index, _)) = indexed_points(false) {
             // Validate the selected plane's exact authored UV source decimals.
             // Unbound and ordinary raw records retain their existing handling.
             fields.insert((index, "CoordList"));

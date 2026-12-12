@@ -321,8 +321,10 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 
 ### Existing authored second-level polygonal boundary
 
-- Set `space_boundaries[].level` to `"second"` and supply the existing `connection_geometry_ref` alias for a space-side [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Its relating surface must be one [IfcCurveBoundedPlane](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCurveBoundedPlane.htm) with an authored plane basis, one closed 2D `IfcPolyline` outer ring and an explicit empty `InnerBoundaries` list.
-- Supply all UV coordinates in the authored plane and IFC project length units. Repeat the first exact coordinate as the last point. Leave the resource's related-element side unset. Do not combine this alias with an inline polygon, normal or related-element surface.
+- Set `space_boundaries[].level` to `"second"` and supply the existing `connection_geometry_ref` alias for a space-side [IfcConnectionSurfaceGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). Its relating surface must be one [IfcCurveBoundedPlane](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCurveBoundedPlane.htm) with an authored plane basis, one closed 2D outer polygon and an explicit empty `InnerBoundaries` list.
+- Supply UV coordinates in the authored plane and IFC project length units. For an `IfcPolyline` or an `IfcIndexedPolyCurve` with omitted or null `Segments`, repeat the first exact UV coordinate at the end.
+- For explicit indexed segments, use ordered `IfcLineIndex` groups in an existing `IfcCartesianPointList2D`. Join groups with the same terminal/start index and close at the first index. Omit or set `SelfIntersect` to null or false. The exporter keeps the entire point list and tags, group order, indices, curve and plane.
+- Leave the related-element side unset. Do not combine this alias with an inline polygon, normal or related-element surface.
 - For a room separated by a wall or window, keep each supplied `corresponding_id` and `parent_boundary_id` on its exact [IfcRelSpaceBoundary2ndLevel](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelSpaceBoundary2ndLevel.htm). The exporter does not choose, pair or reparent boundaries, infer openings, or modify any geometry. Omit the alias or set it to null for prior behavior.
 
 ### Connections using other elements
