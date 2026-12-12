@@ -218,16 +218,24 @@ fn step_id(row: &str) -> &str {
 }
 
 fn duct_type_wire(file: &str) -> (&str, &str) {
-    let row = authored_row(file, "IFCDUCTFITTINGTYPE", TYPE);
+    duct_type_wire_for(file, "IFCDUCTFITTINGTYPE")
+}
+
+fn duct_type_wire_for<'a>(file: &'a str, class: &str) -> (&'a str, &'a str) {
+    let row = authored_row(file, class, TYPE);
     // This fixture's type name has no STEP delimiters.
     let map = row.split(',').nth(6).expect("type RepresentationMaps");
     (row, map)
 }
 
 fn duct_graph(file: &str) -> Vec<&str> {
+    duct_graph_for(file, "IFCDUCTFITTING", "IFCDUCTFITTINGTYPE")
+}
+
+fn duct_graph_for<'a>(file: &'a str, occurrence: &str, ty: &str) -> Vec<&'a str> {
     let mut rows = vec![
-        authored_row(file, "IFCDUCTFITTING", FIRST),
-        authored_row(file, "IFCDUCTFITTING", SECOND),
+        authored_row(file, occurrence, FIRST),
+        authored_row(file, occurrence, SECOND),
         authored_row(file, "IFCDUCTSEGMENT", &gid(2)),
         authored_row(file, "IFCDUCTSEGMENT", &gid(3)),
         authored_row(file, "IFCBUILDINGELEMENTPROXY", STOCK),
@@ -235,7 +243,7 @@ fn duct_graph(file: &str) -> Vec<&str> {
         authored_row(file, "IFCDISTRIBUTIONSYSTEM", &gid(41)),
         authored_row(file, "IFCRELASSIGNSTOGROUP", &gid(42)),
     ];
-    let type_id = step_id(duct_type_wire(file).0);
+    let type_id = step_id(duct_type_wire_for(file, ty).0);
     let first_id = step_id(rows[0]);
     let second_id = step_id(rows[1]);
     let upstream_id = step_id(rows[2]);
@@ -299,7 +307,12 @@ fn duct_type_reuses_the_existing_body_map_and_changes_only_the_type_field() {
     assert!(first.contains(&format!("{map}=IFCREPRESENTATIONMAP(")));
     assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
     assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
-    assert_eq!(first.matches("=IFCCARTESIANTRANSFORMATIONOPERATOR3D(").count(), 2);
+    assert_eq!(
+        first
+            .matches("=IFCCARTESIANTRANSFORMATIONOPERATOR3D(")
+            .count(),
+        2
+    );
     assert_eq!(first.matches(",'Axis','Curve3D',").count(), 1);
     assert_eq!(first.matches("=IFCPOLYLINE(").count(), 1);
     assert!(first.contains("=IFCCARTESIANPOINT((-1.0,0.0,0.0));"));
@@ -368,23 +381,123 @@ fn duct_type_refuses_distinct_existing_maps_and_nonmembers() {
     );
 }
 
-#[test]
-fn adjacent_duct_segment_type_still_requires_no_requested_native_map() {
-    let mut segment = duct_model();
-    segment["types"][0]["ifc_class"] = json!("IfcDuctSegmentType");
-    segment["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
-    for object in &mut segment["objects"].as_array_mut().expect("objects")[..2] {
+fn duct_segment_model() -> Value {
+    let mut data = duct_model();
+    data["types"][0]["ifc_class"] = json!("IfcDuctSegmentType");
+    data["types"][0]["name"] = json!("Authored straight duct type");
+    data["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
+    for (object, name) in data["objects"].as_array_mut().unwrap()[..2]
+        .iter_mut()
+        .zip(["Authored duct segment A", "Authored duct segment B"])
+    {
         object["ifc_class"] = json!("IfcDuctSegment");
+        object["name"] = json!(name);
     }
-    let error = export(segment.clone(), SCRIPT).expect_err("unsupported native map field");
+    data["project"] = json!({"id":gid(7),"name":"Authored ventilation project"});
+    data["objects"].as_array_mut().unwrap().extend([
+        json!({"id":gid(6),"ifc_class":"IfcSpace","name":"Authored served room"}),
+        json!({"id":gid(8),"ifc_class":"IfcBuilding","name":"Authored building"}),
+        json!({"id":gid(9),"ifc_class":"IfcBuildingStorey","name":"Authored storey"}),
+    ]);
+    data["relationships"].as_array_mut().unwrap().extend([
+        json!({"kind":"aggregates","id":gid(44),"relating_id":gid(7),"related_ids":[gid(8)]}),
+        json!({"kind":"aggregates","id":gid(45),"relating_id":gid(8),"related_ids":[gid(9)]}),
+        json!({"kind":"aggregates","id":gid(46),"relating_id":gid(9),"related_ids":[gid(6)]}),
+    ]);
+    data["systems"][0]["services"] = json!([{"spatial_id":gid(6),"relationship_id":gid(43)}]);
+    data
+}
+
+#[test]
+fn duct_segment_type_references_only_the_existing_shared_map() {
+    let data = duct_segment_model();
+    let first = export(data.clone(), SCRIPT).expect("explicit existing native Body map");
+    let (row, list) = duct_type_wire_for(&first, "IFCDUCTSEGMENTTYPE");
+    let id = list.trim_matches(['(', ')']);
+    assert!(id.starts_with('#'));
+    assert_eq!(list, format!("({id})"));
+    assert!(row.ends_with(",.RIGIDSEGMENT.);"));
+    assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({id},")).count(), 2);
+    assert_eq!(first.matches(",'Axis','Curve3D',").count(), 1);
+    let space = step_id(authored_row(&first, "IFCSPACE", &gid(6)));
+    let system = step_id(authored_row(&first, "IFCDISTRIBUTIONSYSTEM", &gid(41)));
+    let service = authored_row(&first, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43));
+    assert!(service.ends_with(&format!(",({system}),{space});")));
+
+    let graph = duct_graph_for(&first, "IFCDUCTSEGMENT", "IFCDUCTSEGMENTTYPE");
+    let mut second = data.clone();
+    second["types"][0][FIELD] = json!(SECOND);
+    second["types"][0]["ifc_class"] = json!("IfcDuCtSeGmEnTtYpE");
+    let second = export(second, SCRIPT).expect("matched type class and same shared map");
+    assert_eq!(
+        duct_type_wire_for(&second, "IFCDUCTSEGMENTTYPE"),
+        (row, list)
+    );
+    assert_eq!(geometry(&first), geometry(&second));
+    assert_eq!(
+        graph,
+        duct_graph_for(&second, "IFCDUCTSEGMENT", "IFCDUCTSEGMENTTYPE")
+    );
+
+    let mut omitted = data.clone();
+    omitted["types"][0].as_object_mut().unwrap().remove(FIELD);
+    let mut null = data;
+    null["types"][0][FIELD] = Value::Null;
+    for control in [omitted, null] {
+        let wire = export(control, SCRIPT).expect("unset map field");
+        let (unset, field) = duct_type_wire_for(&wire, "IFCDUCTSEGMENTTYPE");
+        assert_eq!(field, "$");
+        assert_eq!(row.replacen(&format!(",{list},"), ",$,", 1), unset);
+        assert_eq!(geometry(&first), geometry(&wire));
+        assert_eq!(
+            graph,
+            duct_graph_for(&wire, "IFCDUCTSEGMENT", "IFCDUCTSEGMENTTYPE")
+        );
+        assert_eq!(
+            service,
+            authored_row(&wire, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43))
+        );
+    }
+}
+
+#[test]
+fn equal_duct_meshes_do_not_substitute_for_a_shared_map_identity() {
+    let script = format!(
+        "{SCRIPT}other_stock=box(56,15,12,z0=0)\ninst(other_stock,at=[(70,30,16)],rot=(0,0,90),name=\"other_segment\",group=\"plumbing/bends\")"
+    );
+    let mut data = duct_segment_model();
+    data["objects"][1]["select"]["name"] = json!("other_segment");
+    let error = export(data.clone(), &script).unwrap_err();
+    assert!(
+        error.contains(FIELD) && error.contains("same native Body map"),
+        "{error}"
+    );
+    data["types"][0][FIELD] = Value::Null;
+    let wire = export(data, &script).expect("no type map request");
+    assert_eq!(duct_type_wire_for(&wire, "IFCDUCTSEGMENTTYPE").1, "$");
+    // Selecting other_segment does not remove elbow_1 from the scene. The
+    // unselected instance keeps its separate map in the whole-model export.
+    assert_eq!(wire.matches("=IFCREPRESENTATIONMAP(").count(), 3);
+}
+
+#[test]
+fn pipe_segment_type_remains_outside_this_add_on_map_scope() {
+    let mut segment = model();
+    segment["types"][0]["ifc_class"] = json!("IfcPipeSegmentType");
+    segment["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
+    for object in &mut segment["objects"].as_array_mut().unwrap()[..2] {
+        object["ifc_class"] = json!("IfcPipeSegment");
+    }
+    let error = export(segment.clone(), SCRIPT).expect_err("native map scope control");
     assert!(
         error.contains(FIELD) && error.contains("support this Body map binding"),
         "{error}"
     );
     segment["types"][0][FIELD] = Value::Null;
     assert!(export(segment, SCRIPT)
-        .expect("ordinary duct segment type")
-        .contains("=IFCDUCTSEGMENTTYPE("));
+        .expect("ordinary IFC pipe segment type")
+        .contains("=IFCPIPESEGMENTTYPE("));
 }
 
 #[test]
@@ -469,6 +582,7 @@ fn raw_duct_map_still_reuses_the_authored_representation_reference() {
     let a = step_id(authored_row(&file, "IFCDUCTFITTING", FIRST));
     let b = step_id(authored_row(&file, "IFCDUCTFITTING", SECOND));
     let t = step_id(type_row);
-    assert!(authored_row(&file, "IFCRELDEFINESBYTYPE", TYPING)
-        .ends_with(&format!(",({a},{b}),{t});")));
+    assert!(
+        authored_row(&file, "IFCRELDEFINESBYTYPE", TYPING).ends_with(&format!(",({a},{b}),{t});"))
+    );
 }

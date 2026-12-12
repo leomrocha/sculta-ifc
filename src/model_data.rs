@@ -4257,6 +4257,7 @@ impl ModelData {
                     "IfcPipeFittingType",
                     "IfcElementAssemblyType",
                     "IfcDuctFittingType",
+                    "IfcDuctSegmentType",
                     "IfcSpatialZoneType",
                     "IfcSpaceType",
                 ];
