@@ -893,7 +893,7 @@ fn write_shape_attachments(
             });
             let geometry = match curve {
                 FootprintCurve::Direct(id) => id,
-                FootprintCurve::IndexedLines(id) => {
+                FootprintCurve::IndexedSegments(id) => {
                     out.entity("IFCGEOMETRICCURVESET", format_args!("({id})"))
                 }
             };

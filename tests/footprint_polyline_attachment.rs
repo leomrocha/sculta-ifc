@@ -457,10 +457,11 @@ fn merges_the_existing_curve_and_preserves_a_supplied_true_flag() {
 fn refuses_nonrepresentable_indexed_plan_aliases_without_changing_other_routes() {
     let mut arc = indexed_plan_model(false);
     arc["ifc_records"][4]["fields"]["Segments"] = json!([{"as":"IfcArcIndex","value":[1,2,3]}]);
+    arc["ifc_records"][8]["fields"]["CoordList"] = json!([[0, 0], [1, 0], [2, 0]]);
     let error =
-        export(&source("m", &arc)).expect_err("selected straight path does not accept arcs");
+        export(&source("m", &arc)).expect_err("three collinear points do not define an arc");
     assert!(
-        error.contains("footprint_polyline.Segments") && error.contains("IfcLineIndex"),
+        error.contains("footprint_polyline.Segments[0]") && error.contains("collinear"),
         "{error}"
     );
     remove_attachment(&mut arc);
@@ -672,6 +673,117 @@ fn attaches_open_or_closed_line_index_groups_in_one_existing_footprint() {
 }
 
 #[test]
+fn attaches_authored_arc_segments_without_changing_the_existing_plan_or_body() {
+    for unit in ["m", "mm", "ft"] {
+        for (segments, expected) in [
+            (
+                json!([{"as":"IfcArcIndex","value":[2,4,1]}]),
+                "(IFCARCINDEX((2,4,1)))",
+            ),
+            (
+                json!([{"as":"IfcArcIndex","value":[2,4,1]},{"as":"IfcLineIndex","value":[1,3,2]}]),
+                "(IFCARCINDEX((2,4,1)),IFCLINEINDEX((1,3,2)))",
+            ),
+            (
+                json!([{"as":"IfcLineIndex","value":[3,1]},{"as":"IfcArcIndex","value":[1,4,2]},{"as":"IfcArcIndex","value":[2,5,3]}]),
+                "(IFCLINEINDEX((3,1)),IFCARCINDEX((1,4,2)),IFCARCINDEX((2,5,3)))",
+            ),
+        ] {
+            let mut input = explicit_plan_model(false);
+            input["ifc_records"][4]["fields"]["Segments"] = segments;
+            input["curve_representations"][1]["element_id"] = json!(A);
+            let attached = export(&source(unit, &input)).unwrap();
+            let id = explicit_survey_curve(&attached, expected, ".F.");
+            let foot = single_row(&attached, ",'FootPrint','GeometricCurveSet',(");
+            let items = shape_items(foot);
+            assert_eq!(items.len(), 2);
+            assert!(row_for_id(&attached, items[1])
+                .ends_with(&format!("=IFCGEOMETRICCURVESET(({id}));")));
+            assert_eq!(attached.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+            remove_attachment(&mut input);
+            let detached = export(&source(unit, &input)).unwrap();
+            let detached_foot = single_row(&detached, ",'FootPrint','GeometricCurveSet',(");
+            assert_eq!(shape_items(detached_foot), items[..1]);
+            assert_eq!(
+                row_for_id(&attached, items[0]),
+                row_for_id(&detached, items[0])
+            );
+            assert_eq!(row_for_id(&attached, id), row_for_id(&detached, id));
+            assert_eq!(pds_rows(&attached, B), pds_rows(&detached, B));
+            assert_eq!(
+                pds_rows(&attached, A)
+                    .1
+                    .into_iter()
+                    .filter(|row| *row != foot)
+                    .collect::<Vec<_>>(),
+                pds_rows(&detached, A)
+                    .1
+                    .into_iter()
+                    .filter(|row| *row != detached_foot)
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+}
+
+#[test]
+fn indexed_footprint_arcs_check_cardinality_connectivity_and_physical_precision() {
+    for (segments, why) in [
+        (
+            json!([{"as":"IfcArcIndex","value":[2,4]}]),
+            "exactly three indices",
+        ),
+        (
+            json!([{"as":"IfcArcIndex","value":[2,4,1,3]}]),
+            "exactly three indices",
+        ),
+        (
+            json!([{"as":"IfcArcIndex","value":[2,4,7]}]),
+            "between 1 and 6",
+        ),
+        (
+            json!([{"as":"IfcArcIndex","value":[2,4,1]},{"as":"IfcLineIndex","value":[2,3]}]),
+            "differs from preceding",
+        ),
+        (
+            json!([{"as":"IfcArcIndex","value":[2,4,2]}]),
+            "coincident or collinear",
+        ),
+    ] {
+        let mut input = explicit_plan_model(false);
+        input["ifc_records"][4]["fields"]["Segments"] = segments;
+        let error = export(&source("m", &input)).unwrap_err();
+        assert!(
+            error.contains("footprint_polyline.Segments") && error.contains(why),
+            "{error}"
+        );
+    }
+
+    for (unit, height, accepts) in [
+        ("m", 1e-9, false),
+        ("m", 1e-6, true),
+        ("mm", 1e-6, false),
+        ("mm", 1e-3, true),
+        ("ft", 1e-9, false),
+        ("ft", 1e-6, true),
+    ] {
+        let mut input = explicit_plan_model(false);
+        input["ifc_records"][8]["fields"]["CoordList"][3] = json!([0.0, height]);
+        input["ifc_records"][8]["fields"]["CoordList"][1] = json!([-1.0, 0.0]);
+        input["ifc_records"][8]["fields"]["CoordList"][0] = json!([1.0, 0.0]);
+        input["ifc_records"][4]["fields"]["Segments"] =
+            json!([{"as":"IfcArcIndex","value":[2,4,1]}]);
+        match export(&source(unit, &input)) {
+            Ok(wire) if accepts => {
+                explicit_survey_curve(&wire, "(IFCARCINDEX((2,4,1)))", ".F.");
+            }
+            Err(error) if !accepts => assert!(error.contains("coincident or collinear"), "{error}"),
+            result => panic!("{unit}, {height}, {accepts}: {result:?}"),
+        }
+    }
+}
+
+#[test]
 fn explicit_plan_keeps_a_crossing_revisited_index_and_different_equal_xy_end_index() {
     let mut input = explicit_plan_model(false);
     input["ifc_records"][8]["fields"]["CoordList"] =
@@ -779,4 +891,21 @@ fn explicit_plan_exact_decimal_guard_does_not_change_raw_only_records() {
         "(IFCLINEINDEX((2,4,1)),IFCLINEINDEX((1,3)))",
         ".F.",
     );
+}
+
+#[test]
+fn explicit_arc_checks_decimal_value_even_for_an_unused_point_bank_row() {
+    let mut input = explicit_plan_model(false);
+    input["ifc_records"][4]["fields"]["Segments"] = json!([{"as":"IfcArcIndex","value":[2,4,1]}]);
+    let changed =
+        |input: &Value| source("m", input).replacen("12.125", "12.12500000000000000000001", 1);
+    let err = export(&changed(&input)).unwrap_err();
+    assert!(
+        err.contains("ifc_records[8].fields.CoordList[4][0]")
+            && err.contains("without changing its value"),
+        "{err}"
+    );
+    remove_attachment(&mut input);
+    let detached = export(&changed(&input)).unwrap();
+    explicit_survey_curve(&detached, "(IFCARCINDEX((2,4,1)))", ".F.");
 }

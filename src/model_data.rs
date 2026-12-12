@@ -1948,7 +1948,10 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     || value.as_array().is_some_and(|segments| {
                         !segments.is_empty()
                             && segments.iter().all(|step| {
-                                step.get("as").and_then(Value::as_str) == Some("IfcLineIndex")
+                                matches!(
+                                    step.get("as").and_then(Value::as_str),
+                                    Some("IfcLineIndex" | "IfcArcIndex")
+                                )
                             })
                     })
             })

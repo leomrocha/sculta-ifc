@@ -807,7 +807,7 @@ pub(crate) fn reject_native_flow_control_overlap(
 
 pub(crate) enum FootprintCurve {
     Direct(Id),
-    IndexedLines(Id),
+    IndexedSegments(Id),
 }
 
 pub(crate) enum ReferenceSweep {
@@ -1601,20 +1601,34 @@ impl<'data> PreparedRecords<'data, '_> {
         if let Some(steps) = segments {
             let segments_at = format!("{path}.Segments");
             let sections = steps.as_array().ok_or_else(|| {
-                invalid(&segments_at, "requires an authored list of straight IfcLineIndex segments")
+                invalid(
+                    &segments_at,
+                    "requires an authored list of IfcLineIndex or IfcArcIndex segments",
+                )
             })?;
             let sections = sections
                 .iter()
                 .enumerate()
                 .map(|(i, step)| {
                     let at = format!("{segments_at}[{i}]");
-                    if step.get("as").and_then(Value::as_str) != Some("IfcLineIndex") {
-                        return Err(invalid(&at, "supports only authored straight IfcLineIndex segments"));
+                    let is_arc = match step.get("as").and_then(Value::as_str) {
+                        Some("IfcLineIndex") => false,
+                        Some("IfcArcIndex") => true,
+                        _ => {
+                            return Err(invalid(
+                                &at,
+                                "requires an authored IfcLineIndex or IfcArcIndex",
+                            ))
+                        }
+                    };
+                    let indices = Self::authored_segment_indices(step, &at)?;
+                    if is_arc && indices.len() != 3 {
+                        return Err(invalid(&at, "IfcArcIndex requires exactly three indices"));
                     }
-                    Self::authored_segment_indices(step, &at)
+                    Ok((is_arc, indices))
                 })
-                .collect::<Result<Vec<_>, _>>()?;
-            validate_segment_indices(sections.iter().map(Vec::as_slice), points.len())
+                .collect::<Result<Vec<_>, ExportError>>()?;
+            validate_segment_indices(sections.iter().map(|(_, ids)| ids.as_slice()), points.len())
                 .map_err(|why| invalid(&segments_at, why))?;
             let stored = points
                 .iter()
@@ -1623,12 +1637,31 @@ impl<'data> PreparedRecords<'data, '_> {
                 .collect::<Result<Vec<_>, _>>()?;
             // Group joins repeat an endpoint by definition. Check the edges of
             // each authored traversal, not neighboring rows in the point bank.
-            for group in &sections {
-                for edge in group.windows(2) {
-                    check_edge(stored[edge[0] - 1], stored[edge[1] - 1], edge[1] - 1)?;
+            for (i, (is_arc, group)) in sections.iter().enumerate() {
+                if *is_arc {
+                    let points = [
+                        &stored[group[0] - 1],
+                        &stored[group[1] - 1],
+                        &stored[group[2] - 1],
+                    ];
+                    if CircularArcGeometry::at_context_precision(
+                        points.map(|xy| xy.as_slice()),
+                        project_length.metres(),
+                    )
+                    .is_none()
+                    {
+                        return Err(invalid(
+                            &format!("{segments_at}[{i}]"),
+                            "IfcArcIndex has coincident or collinear points within IFC context precision (1e-8 m)",
+                        ));
+                    }
+                } else {
+                    for edge in group.windows(2) {
+                        check_edge(stored[edge[0] - 1], stored[edge[1] - 1], edge[1] - 1)?;
+                    }
                 }
             }
-            return Ok(FootprintCurve::IndexedLines(id));
+            return Ok(FootprintCurve::IndexedSegments(id));
         }
         let mut previous = None;
         for (index, point) in points.iter().enumerate() {
