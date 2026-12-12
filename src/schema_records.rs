@@ -3132,6 +3132,12 @@ impl<'data> PreparedRecords<'data, '_> {
         self.validate_solid_position(position, path)
     }
 
+    pub(crate) fn point_condition_frame(&self, key: &str, path: &str) -> Result<Id, ExportError> {
+        let (id, frame) = self.exact_authored_record(key, "IfcAxis2Placement3D", path)?;
+        self.validate_solid_position(frame, path)?;
+        Ok(id)
+    }
+
     fn validate_solid_position(&self, position: &AuthoredRecord, path: &str) -> Result<(), ExportError> {
         self.authored_point(
             position.fields.get("Location"),

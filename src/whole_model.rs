@@ -1577,13 +1577,24 @@ fn write_structural_member_connections(
                 )
             })
             .transpose()?;
+        let frame = row
+            .condition_coordinate_system_ref
+            .as_ref()
+            .map(|reference| {
+                records.point_condition_frame(
+                    &reference.ref_key,
+                    &format!("{at}.condition_coordinate_system_ref"),
+                )
+            })
+            .transpose()?;
         let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
         out.entity(
             "IFCRELCONNECTSSTRUCTURALMEMBER",
             format_args!(
-                "{},$,$,$,{member},{connection},{},$,$,$",
+                "{},$,$,$,{member},{connection},{},$,$,{}",
                 Quoted(&guid),
                 whole::optional_id(condition),
+                whole::optional_id(frame),
             ),
         );
     }

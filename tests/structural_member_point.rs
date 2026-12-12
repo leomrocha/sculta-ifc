@@ -343,3 +343,62 @@ fn point_link_condition_checks_reference_role_and_keeps_the_raw_route() {
         ],
     );
 }
+
+fn add_point_link_frame(m: &mut Value, axis: Option<[i32; 3]>, reference: Option<[i32; 3]>) {
+    let rows = m["ifc_records"].as_array_mut().unwrap();
+    rows.push(
+        json!({"key":"link-frame-origin","entity":"IfcCartesianPoint",
+                    "fields":{"Coordinates":[0,0,0]}}),
+    );
+    let mut fields = json!({"Location":{"ref":"link-frame-origin"}});
+    if let Some(axis) = axis {
+        rows.push(json!({"key":"link-frame-axis","entity":"IfcDirection",
+                        "fields":{"DirectionRatios":axis}}));
+        fields["Axis"] = json!({"ref":"link-frame-axis"});
+    }
+    if let Some(reference) = reference {
+        rows.push(json!({"key":"link-frame-ref","entity":"IfcDirection",
+                        "fields":{"DirectionRatios":reference}}));
+        fields["RefDirection"] = json!({"ref":"link-frame-ref"});
+    }
+    rows.push(json!({"key":"point-link-frame","entity":"IfcAxis2Placement3D","fields":fields}));
+    row(m)["condition_coordinate_system_ref"] = json!({"ref":"point-link-frame"});
+}
+
+#[test]
+fn attaches_the_authored_frame_in_the_last_slot_without_inventing_a_condition() {
+    let (_, mut m) = fixture();
+    add_point_link_frame(&mut m, Some([0, -2, 0]), Some([3, 0, 0]));
+    let wire = run(&m).expect("existing frame fits the point link");
+    let (a, _) = record(&wire, "IFCSTRUCTURALCURVEMEMBER", 80);
+    let (b, _) = record(&wire, "IFCSTRUCTURALPOINTCONNECTION", 81);
+    let (_, link) = record(&wire, "IFCRELCONNECTSSTRUCTURALMEMBER", 83);
+    let (_, frame) = link.trim_end_matches(");").rsplit_once(',').unwrap();
+    assert!(frame.starts_with('#') && link.ends_with(&format!(",{a},{b},$,$,$,{frame});")));
+    assert!(wire.contains(&format!("{frame}=IFCAXIS2PLACEMENT3D(")));
+    assert!(wire.contains("IFCDIRECTION((0.0,-2.0,0.0))"));
+    assert!(wire.contains("IFCDIRECTION((3.0,0.0,0.0))"));
+    row(&mut m)["condition_coordinate_system_ref"] = Value::Null;
+    let wire = run(&m).expect("null emits no frame");
+    let (_, link) = record(&wire, "IFCRELCONNECTSSTRUCTURALMEMBER", 83);
+    assert!(link.ends_with(",$,$,$,$);"));
+}
+
+#[test]
+fn accepts_both_axes_omitted_and_reports_one_sided_or_parallel_frames() {
+    let (_, mut omitted) = fixture();
+    add_point_link_frame(&mut omitted, None, None);
+    assert!(run(&omitted).is_ok());
+    let (_, mut one) = fixture();
+    add_point_link_frame(&mut one, Some([0, 0, 1]), None);
+    rejects(
+        &one,
+        &["condition_coordinate_system_ref", "AxisAndRefDirProvision"],
+    );
+    let (_, mut parallel) = fixture();
+    add_point_link_frame(&mut parallel, Some([0, 0, 1]), Some([0, 0, -5]));
+    rejects(
+        &parallel,
+        &["condition_coordinate_system_ref", "AxisToRefDirPosition"],
+    );
+}

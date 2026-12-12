@@ -408,6 +408,8 @@ pub struct RelationshipData {
     pub quantity_in_process_ref: Option<PropertyReference>,
     /// Existing authored IfcBoundaryNodeCondition for this point link only.
     pub applied_condition_ref: Option<PropertyReference>,
+    /// Optional authored condition frame relative to the relating member.
+    pub condition_coordinate_system_ref: Option<PropertyReference>,
 }
 
 /// A JSON number serialized as an exact IFC REAL without a binary float.
@@ -3226,6 +3228,13 @@ impl ModelData {
             {
                 return err(format!(
                     "{at}.applied_condition_ref: only connects_structural_member_to_point accepts an authored point condition"
+                ));
+            }
+            if relation.kind != RelationshipKind::ConnectsStructuralMemberToPoint
+                && relation.condition_coordinate_system_ref.is_some()
+            {
+                return err(format!(
+                    "{at}.condition_coordinate_system_ref: only connects_structural_member_to_point accepts an authored point condition frame"
                 ));
             }
             if relation.kind == RelationshipKind::AssignsHistoryToEquipment {
