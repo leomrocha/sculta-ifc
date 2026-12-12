@@ -4241,6 +4241,7 @@ impl ModelData {
                     "IfcElementAssemblyType",
                     "IfcDuctFittingType",
                     "IfcSpatialZoneType",
+                    "IfcSpaceType",
                 ];
                 if !supported
                     .iter()
