@@ -57,7 +57,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | Key | Purpose |
 |---|---|
 | `project`, `objects` | Optional project labels and occurrence semantics. Authored details such as Tag and PredefinedType are distinct from source display names and mesh tags. No required wall, site, building or storey. |
-| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `positions_products_by_grid`, `assigns_products_to_task`, `connects_structural_member_to_point`, and `connects_structural_member_to_curve`. A relationship targets authored GlobalIds. |
+| `relationships` | Explicit directed `kind`, `relating_id`, and `related_ids`. Supported kinds are `aggregates`, `nests`, `contains`, `references`, `groups`, `groups_by_factor`, `adheres_to`, `assigns_systems_to_port`, `assigns_history_to_equipment`, `assigns_history_to_spaces`, `positions_products_by_grid`, `assigns_products_to_task`, `connects_structural_member_to_point`, and `connects_structural_member_to_curve`. A relationship targets authored GlobalIds. |
 | `objective_associations` | Explicit qualitative design objectives attached to existing native products. No objective is evaluated. |
 | `classification_associations` | Attach existing authored classification reference resources to explicit native products or product types. No catalog lookup or automatic assignment. |
 | `approval_associations` | Link existing authored approval records to explicitly selected native products or product types. No review or approval is performed. |
@@ -212,6 +212,24 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   and [IfcRelAssignsToControl §5.1.3.23](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToControl.htm).
   Here the IFC word “Control” names the assignment entity; this use records a
   history association.
+
+### Authored room history assignment
+
+- Use `relationships[].kind: "assigns_history_to_spaces"` to link one existing
+  authored `IfcPerformanceHistory` record to one or more existing native
+  `IfcSpace` occurrences. Supply its exact `fields.GlobalId` in `relating_id`
+  and distinct room GlobalIds in `related_ids`. A room needs no selected Body.
+- Each authored row writes one `IfcRelAssignsToControl` with those roles. A
+  separate `assigns_history_to_equipment` row can reuse the same history with
+  its own relationship ID and equipment targets. Provide separate native rows
+  for rooms and equipment. The existing raw route permits other IFC roles and
+  optional relationship text.
+- The export makes no history, reading, unit, control behavior, room, or
+  spatial link. Optional authored time series and property sets stay on
+  the supplied history. Omit the relationship to leave that history unassigned.
+- See [IfcPerformanceHistory §5.2.3.1](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPerformanceHistory.htm),
+  [IfcRelAssignsToControl §5.1.3.23](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToControl.htm),
+  and [Pset_SpaceThermalPHistory §7.5.4.90](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_SpaceThermalPHistory.htm).
 
 ### Authored group factor
 

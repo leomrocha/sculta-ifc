@@ -168,5 +168,138 @@ fn compiled_schema_exposes_the_relationship_kind() {
         .as_array()
         .expect("compiled relationship options");
     assert!(kinds.contains(&json!("assigns_history_to_equipment")));
+    assert!(kinds.contains(&json!("assigns_history_to_spaces")));
     assert!(kinds.contains(&json!("assigns_systems_to_port")));
+}
+
+fn room_assignment() -> Value {
+    json!({"id":"0F00000000000000000041","kind":"assigns_history_to_spaces",
+           "relating_id":HIST,"related_ids":[ROOM]})
+}
+
+#[test]
+fn room_and_equipment_assignments_reuse_one_existing_history() {
+    let room_two = "0F00000000000000000005";
+    let mut data = model();
+    data["objects"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":room_two,"ifc_class":"IfcSpace"}));
+    let mut room = room_assignment();
+    room["related_ids"] = json!([room_two, ROOM]);
+    data["relationships"].as_array_mut().unwrap().push(room);
+    let wire = export(data).unwrap();
+
+    let history = row_id(&wire, &format!("IFCPERFORMANCEHISTORY('{HIST}',"));
+    let pump = row_id(&wire, &format!("IFCPUMP('{PUMP}',"));
+    let pipe = row_id(&wire, &format!("IFCPIPESEGMENT('{PIPE}',"));
+    let first = row_id(&wire, &format!("IFCSPACE('{ROOM}',"));
+    let second = row_id(&wire, &format!("IFCSPACE('{room_two}',"));
+    assert!(wire.contains(&format!(
+        "IFCRELASSIGNSTOCONTROL('0F00000000000000000041',$,$,$,({second},{first}),$,{history});"
+    )));
+    assert!(wire.contains(&format!(
+        "IFCRELASSIGNSTOCONTROL('{HISTORY_LINK}',$,$,$,({pipe},{pump}),$,{history});"
+    )));
+    assert_eq!(wire.matches("=IFCPERFORMANCEHISTORY(").count(), 1);
+    assert_eq!(wire.matches("=IFCRELASSIGNSTOCONTROL(").count(), 2);
+    assert!(!wire.contains("=IFCREGULARTIMESERIES("));
+}
+
+#[test]
+fn room_assignment_refuses_missing_or_wrong_sources_and_targets() {
+    for source in ["history", "0f00000000000000000010", PUMP, ROOM] {
+        let mut data = model();
+        let mut room = room_assignment();
+        room["relating_id"] = json!(source);
+        data["relationships"] = json!([room]);
+        let why = export(data).unwrap_err();
+        assert!(
+            why.contains("relating_id requires an authored IfcPerformanceHistory GlobalId"),
+            "{why}"
+        );
+    }
+    for target in [PUMP, PUMP_TYPE, PORT, PIPE] {
+        let mut data = model();
+        let mut room = room_assignment();
+        room["related_ids"] = json!([ROOM, target]);
+        data["relationships"] = json!([room]);
+        let why = export(data).unwrap_err();
+        assert!(
+            why.contains("related_ids[1]") && why.contains("expected IfcSpace"),
+            "{why}"
+        );
+    }
+
+    let mut data = model();
+    data["relationships"] = json!([room_assignment()]);
+    data["ifc_records"][0]["entity"] = json!("IfcControl");
+    let why = export(data).unwrap_err();
+    assert!(
+        why.contains("relating_id requires an authored IfcPerformanceHistory GlobalId"),
+        "{why}"
+    );
+}
+
+#[test]
+fn room_assignment_keeps_set_identity_and_does_not_resolve_raw_rooms() {
+    let raw_room = "0F00000000000000000016";
+    let mut data = model();
+    data["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcSpace","fields":{"GlobalId":raw_room,"Name":"Raw room"}
+    }));
+    for targets in [
+        json!([]),
+        json!([ROOM, ROOM]),
+        json!(["0f00000000000000000004"]),
+        json!([raw_room]),
+    ] {
+        let mut bad = data.clone();
+        let mut room = room_assignment();
+        room["related_ids"] = targets;
+        bad["relationships"] = json!([room]);
+        let why = export(bad).unwrap_err();
+        assert!(why.contains("related_ids"), "{why}");
+    }
+}
+
+#[test]
+fn room_and_raw_assignments_keep_distinct_ids_and_refuse_duplicate_ids() {
+    let room_rel = "0F00000000000000000041";
+    let raw_rel = "0F00000000000000000042";
+    let mut data = model();
+    data["relationships"] = json!([room_assignment()]);
+    data["ifc_records"].as_array_mut().unwrap().push(json!({
+        "entity":"IfcRelAssignsToControl","fields":{"GlobalId":raw_rel,"Name":"Authored raw row",
+          "RelatingControl":{"ref":"history"},"RelatedObjects":[{"ref":ROOM}]}
+    }));
+    let wire = export(data.clone()).unwrap();
+    let history = row_id(&wire, &format!("IFCPERFORMANCEHISTORY('{HIST}',"));
+    let room = row_id(&wire, &format!("IFCSPACE('{ROOM}',"));
+    assert!(wire.contains(&format!(
+        "IFCRELASSIGNSTOCONTROL('{room_rel}',$,$,$,({room}),$,{history});"
+    )));
+    assert!(wire.contains(&format!(
+        "IFCRELASSIGNSTOCONTROL('{raw_rel}',$,'Authored raw row',$,({room}),$,{history});"
+    )));
+    data["ifc_records"][1]["fields"]["GlobalId"] = json!(room_rel);
+    let why = export(data).unwrap_err();
+    assert!(
+        why.to_ascii_lowercase().contains("duplicate") && why.contains(room_rel),
+        "{why}"
+    );
+}
+
+#[test]
+fn room_assignment_accepts_no_selected_body_and_no_authored_relationship_id() {
+    let mut data = model();
+    let mut room = room_assignment();
+    room["id"] = Value::Null;
+    data["relationships"] = json!([room]);
+    let wire = export(data).unwrap();
+    let space = row_id(&wire, &format!("IFCSPACE('{ROOM}',"));
+    let history = row_id(&wire, &format!("IFCPERFORMANCEHISTORY('{HIST}',"));
+    assert!(wire.contains(&format!(",$,$,$,({space}),$,{history});")));
+    assert_eq!(wire.matches("=IFCRELASSIGNSTOCONTROL(").count(), 1);
+    assert!(!wire.contains("0F00000000000000000041"));
 }

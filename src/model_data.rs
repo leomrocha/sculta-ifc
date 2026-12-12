@@ -373,6 +373,8 @@ pub enum RelationshipKind {
     AssignsToProduct,
     #[serde(rename = "assigns_history_to_equipment")]
     AssignsHistoryToEquipment,
+    #[serde(rename = "assigns_history_to_spaces")]
+    AssignsHistoryToSpaces,
     #[serde(rename = "positions_products_by_grid")]
     PositionsProductsByGrid,
     #[serde(rename = "assigns_products_to_task")]
@@ -384,6 +386,14 @@ pub enum RelationshipKind {
 }
 
 impl RelationshipKind {
+    pub(crate) fn performance_history_target_class(self) -> Option<&'static str> {
+        match self {
+            Self::AssignsHistoryToEquipment => Some("IfcDistributionElement"),
+            Self::AssignsHistoryToSpaces => Some("IfcSpace"),
+            _ => None,
+        }
+    }
+
     pub(crate) fn structural_connection_class(self) -> Option<&'static str> {
         match self {
             Self::ConnectsStructuralMemberToPoint => Some("IfcStructuralPointConnection"),
@@ -3248,7 +3258,7 @@ impl ModelData {
                     "{at}.condition_coordinate_system_ref: only connects_structural_member_to_point accepts an authored point condition frame"
                 ));
             }
-            if relation.kind == RelationshipKind::AssignsHistoryToEquipment {
+            if relation.kind.performance_history_target_class().is_some() {
                 if !authored_histories.contains(relation.relating_id.as_str()) {
                     return err(format!(
                         "{at}.relating_id requires an authored IfcPerformanceHistory GlobalId; got '{}'",

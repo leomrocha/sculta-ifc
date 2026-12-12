@@ -788,7 +788,7 @@ pub(crate) fn export(
         &records,
         deferred_interferences,
     )?;
-    write_equipment_history_assignments(&mut out, &mut ids, meta, &records)?;
+    write_performance_history_assignments(&mut out, &mut ids, meta, &records)?;
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
     write_structural_member_connections(&mut out, &mut ids, meta, &records)?;
@@ -1340,6 +1340,7 @@ fn relations(
         if matches!(
             r.kind,
             RelationshipKind::AssignsHistoryToEquipment
+                | RelationshipKind::AssignsHistoryToSpaces
                 | RelationshipKind::AssignsProductsToTask
                 | RelationshipKind::GroupsByFactor
                 | RelationshipKind::ConnectsStructuralMemberToPoint
@@ -1410,6 +1411,7 @@ fn relations(
                 // objects before resolving their emitted STEP identities.
                 RelationshipKind::AdheresTo => class == "IfcSurfaceFeature",
                 RelationshipKind::AssignsHistoryToEquipment
+                | RelationshipKind::AssignsHistoryToSpaces
                 | RelationshipKind::AssignsProductsToTask
                 | RelationshipKind::GroupsByFactor
                 | RelationshipKind::ConnectsStructuralMemberToPoint
@@ -1464,6 +1466,7 @@ fn relations(
                 );
             }
             RelationshipKind::AssignsHistoryToEquipment
+            | RelationshipKind::AssignsHistoryToSpaces
             | RelationshipKind::AssignsProductsToTask
             | RelationshipKind::GroupsByFactor
             | RelationshipKind::ConnectsStructuralMemberToPoint
@@ -1716,30 +1719,30 @@ fn write_task_assignments(
 
 // The history lives in authored schema records. Resolve its existing handle
 // after reservation, without changing how unrelated native or raw rows write.
-fn write_equipment_history_assignments(
+fn write_performance_history_assignments(
     out: &mut Writer,
     ids: &mut Ids,
     meta: &ModelData,
     records: &PreparedRecords<'_, '_>,
 ) -> Result<(), ExportError> {
     for (i, row) in meta.relationships.iter().enumerate() {
-        if row.kind != RelationshipKind::AssignsHistoryToEquipment {
+        let Some(target_class) = row.kind.performance_history_target_class() else {
             continue;
-        }
+        };
         let at = format!("relationships[{i}]");
         let history = records.entity_reference(
             &row.relating_id,
             "IfcPerformanceHistory",
             &format!("{at}.relating_id"),
         )?;
-        let equipment = row
+        let targets = row
             .related_ids
             .iter()
             .enumerate()
             .map(|(index, id)| {
                 records.entity_reference(
                     id,
-                    "IfcDistributionElement",
+                    target_class,
                     &format!("{at}.related_ids[{index}]"),
                 )
             })
@@ -1747,7 +1750,7 @@ fn write_equipment_history_assignments(
         let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
         out.entity(
             "IFCRELASSIGNSTOCONTROL",
-            format_args!("{},$,$,$,{},$,{history}", Quoted(&guid), whole::list(&equipment)),
+            format_args!("{},$,$,$,{},$,{history}", Quoted(&guid), whole::list(&targets)),
         );
     }
     Ok(())
