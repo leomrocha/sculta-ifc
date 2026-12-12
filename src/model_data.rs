@@ -4300,6 +4300,7 @@ impl ModelData {
                     "IfcDuctFittingType",
                     "IfcDuctSegmentType",
                     "IfcHeatExchangerType",
+                    "IfcFlowMeterType",
                     "IfcSpatialZoneType",
                     "IfcSpaceType",
                 ];

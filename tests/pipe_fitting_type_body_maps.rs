@@ -710,3 +710,204 @@ fn heat_exchanger_map_needs_an_exact_selected_member_and_does_not_add_filter_map
     let wire = export(other, SCRIPT).expect("ordinary authored filter type");
     assert_eq!(duct_type_wire_for(&wire, "IFCFILTERTYPE").1, "$");
 }
+
+fn flow_meter_mapping_model() -> Value {
+    let mut data = heat_exchanger_model();
+    data["types"][0]["ifc_class"] = json!("IfcFlowMeterType");
+    data["types"][0]["name"] = json!("Authored water meter stock type");
+    data["types"][0]["predefined_type"] = json!("WATERMETER");
+    data["types"][0]["tag"] = json!("WM-STOCK-01");
+    for object in data["objects"].as_array_mut().unwrap() {
+        match object["id"].as_str() {
+            Some(FIRST) | Some(SECOND) => {
+                object["ifc_class"] = json!("IfcFlowMeter");
+                object["name"] = json!("Authored water meter");
+            }
+            _ if object["ifc_class"] == "IfcDuctSegment" => {
+                object["ifc_class"] = json!("IfcPipeSegment");
+            }
+            _ if object["ifc_class"] == "IfcDistributionPort" => {
+                object["predefined_type"] = json!("PIPE");
+                object["port_system_type"] = json!("DOMESTICCOLDWATER");
+            }
+            _ => {}
+        }
+    }
+    data["systems"][0]["name"] = json!("Authored cold-water branch");
+    data["systems"][0]["predefined_type"] = json!("DOMESTICCOLDWATER");
+    let enumeration: Vec<_> = [
+        "COMPOUND",
+        "INFERENTIAL",
+        "PISTON",
+        "OTHER",
+        "NOTKNOWN",
+        "UNSET",
+    ]
+    .into_iter()
+    .map(|value| json!({"type":"label","value":value}))
+    .collect();
+    data["property_sets"] = json!([{
+        "id":gid(61),"name":"Pset_FlowMeterTypeWaterMeter","object_ids":[TYPE],
+        "properties":[
+            {"kind":"enumerated","name":"Type","values":[{"type":"label","value":"INFERENTIAL"}],
+             "enumeration":{"name":"PEnum_WaterMeterType","values":enumeration}},
+            {"kind":"single","name":"MaximumFlowRate",
+             "value":{"type":"volumetric_flow_rate","value":4.125},"unit":"m3/h"}
+        ]
+    }]);
+    data
+}
+
+fn meter_graph(wire: &str) -> Vec<std::borrow::Cow<'_, str>> {
+    use std::borrow::Cow;
+
+    // The script declares these paths, but their IFC group GlobalIds are allocated.
+    let scene_groups: Vec<_> = wire
+        .lines()
+        .filter_map(|line| {
+            let (id, fields) = line.split_once('=')?;
+            let (_, tail) = fields.strip_prefix("IFCGROUP('")?.split_once("',")?;
+            matches!(tail, "$,'plumbing',$,$);" | "$,'plumbing/bends',$,$);").then_some(id)
+        })
+        .collect();
+    assert_eq!(scene_groups.len(), 2);
+
+    wire.lines()
+        .filter(|line| {
+            [
+                "=IFCFLOWMETER(",
+                "=IFCPIPESEGMENT(",
+                "=IFCPROPERTYSET(",
+                "=IFCPROPERTYENUMERATEDVALUE(",
+                "=IFCPROPERTYENUMERATION(",
+                "=IFCPROPERTYSINGLEVALUE(",
+                "=IFCDERIVEDUNIT",
+                "=IFCMEASUREWITHUNIT(",
+                "=IFCCONVERSIONBASEDUNIT(",
+                "=IFCDISTRIBUTIONPORT(",
+                "=IFCDISTRIBUTIONSYSTEM(",
+                "=IFCRELDEFINESBYTYPE(",
+                "=IFCRELNESTS(",
+                "=IFCRELASSIGNSTOGROUP(",
+                "=IFCRELCONNECTSPORTS(",
+                "=IFCRELREFERENCEDINSPATIALSTRUCTURE(",
+            ]
+            .iter()
+            .any(|prefix| line.contains(prefix))
+        })
+        .map(|line| {
+            // Retain these IFC rows, their STEP IDs and every reference. Only the
+            // allocated GlobalId of a source Pset or scene-path group link varies.
+            let mut generated = false;
+            if let Some((_, record)) = line.split_once('=') {
+                if let Some((_, tail)) = record
+                    .strip_prefix("IFCPROPERTYSET('")
+                    .and_then(|fields| fields.split_once("',"))
+                {
+                    generated = [
+                        "$,'ScultaSourceIdentity',$,(",
+                        "$,'ScultaSourceAppearance',$,(",
+                        "$,'ScultaSourceGeometry',$,(",
+                    ]
+                    .iter()
+                    .any(|prefix| tail.starts_with(prefix));
+                } else if record.starts_with("IFCRELASSIGNSTOGROUP('") {
+                    generated = line
+                        .strip_suffix(");")
+                        .and_then(|row| row.rsplit_once(','))
+                        .is_some_and(|(_, group)| scene_groups.contains(&group));
+                }
+            }
+            if generated {
+                let (head, args) = line.split_once("('").unwrap();
+                let (guid, rest) = args.split_once("',").unwrap();
+                assert_eq!(guid.len(), 22);
+                assert!(matches!(guid.as_bytes()[0], b'0'..=b'3'));
+                assert!(guid
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$')));
+                Cow::Owned(format!("{head}('<generated IFC GlobalId>',{rest}"))
+            } else {
+                Cow::Borrowed(line)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn flow_meter_type_map_changes_only_the_requested_type_field() {
+    let mut data = flow_meter_mapping_model();
+    let first = export(data.clone(), SCRIPT).expect("shared water meter Body map");
+    let (row, maps) = duct_type_wire_for(&first, "IFCFLOWMETERTYPE");
+    let map = maps.trim_matches(['(', ')']);
+    assert!(map.starts_with('#'));
+    assert_eq!(maps, format!("({map})"));
+    assert!(row.ends_with(",'WM-STOCK-01',$,.WATERMETER.);"));
+    assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+
+    let pset = step_id(authored_row(&first, "IFCPROPERTYSET", &gid(61)));
+    assert_eq!(row.split(',').nth(5).unwrap(), format!("({pset})"));
+    assert!(first.contains("IFCLABEL('INFERENTIAL')"));
+    assert!(first.contains("IFCVOLUMETRICFLOWRATEMEASURE(4.125)"));
+    assert!(first.contains("IFCTIMEMEASURE(3600.0)"));
+    assert!(first.contains(".VOLUMETRICFLOWRATEUNIT."));
+    assert_eq!(first.matches("=IFCDISTRIBUTIONPORT(").count(), 6);
+    assert_eq!(first.matches("=IFCRELCONNECTSPORTS(").count(), 2);
+
+    data["types"][0][FIELD] = json!(SECOND);
+    data["types"][0]["ifc_class"] = json!("IfcFlOwMeTeRtYpE");
+    let second = export(data.clone(), SCRIPT).expect("other member uses the same map");
+    assert_eq!(duct_type_wire_for(&second, "IFCFLOWMETERTYPE"), (row, maps));
+    assert_eq!(meter_graph(&second), meter_graph(&first));
+    for null in [true, false] {
+        if null {
+            data["types"][0][FIELD] = Value::Null;
+        } else {
+            data["types"][0].as_object_mut().unwrap().remove(FIELD);
+        }
+        let unchanged = export(data.clone(), SCRIPT).expect("meter data without a type map");
+        let (old_row, old_map) = duct_type_wire_for(&unchanged, "IFCFLOWMETERTYPE");
+        assert_eq!(old_map, "$");
+        assert_eq!(row.replacen(&format!(",{maps},"), ",$,", 1), old_row);
+        assert_eq!(geometry(&unchanged), geometry(&first));
+        assert_eq!(meter_graph(&unchanged), meter_graph(&first));
+    }
+}
+
+#[test]
+fn flow_meter_map_does_not_merge_equal_maps_or_select_unassigned_stock() {
+    let distinct_script = format!(
+        "{SCRIPT}other_stock=box(56,15,12,z0=0)\ninst(other_stock,at=[(70,30,16)],rot=(0,0,90),name=\"other_meter\",group=\"plumbing/bends\")"
+    );
+    let mut distinct = flow_meter_mapping_model();
+    distinct["objects"][1]["select"]["name"] = json!("other_meter");
+    let why = export(distinct.clone(), &distinct_script).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("same native Body map"),
+        "{why}"
+    );
+    distinct["types"][0][FIELD] = Value::Null;
+    let retained = export(distinct, &distinct_script).expect("separate maps are retained");
+    assert_eq!(duct_type_wire_for(&retained, "IFCFLOWMETERTYPE").1, "$");
+    assert_eq!(retained.matches("=IFCREPRESENTATIONMAP(").count(), 3);
+
+    let mut wrong = flow_meter_mapping_model();
+    wrong["types"][0][FIELD] = json!(STOCK);
+    let why = export(wrong, SCRIPT).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("authored member"),
+        "{why}"
+    );
+}
+
+#[test]
+fn flow_meter_map_preserves_type_enum_ownership() {
+    let mut data = flow_meter_mapping_model();
+    data["objects"][0]["predefined_type"] = json!("WATERMETER");
+    let why = export(data, SCRIPT).unwrap_err();
+    assert!(
+        why.contains("7.5.3.41.D") && why.contains("must omit its occurrence predefined_type"),
+        "{why}"
+    );
+}
