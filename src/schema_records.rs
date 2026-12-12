@@ -941,6 +941,12 @@ impl<'data> PreparedRecords<'data, '_> {
         };
         let require_unset = |id: &str, path: &str, rule: &TypeBindingRule| {
             if predefined.contains(id) {
+                if rule.occurrence_with_undefined_type {
+                    return Err(invalid(path, format_args!(
+                        "{} '{id}' may supply its occurrence predefined_type only with an explicit NOTDEFINED on the assigned {} (IFC 4.3.2.0 §4.1.6.1)",
+                        rule.subject, rule.type_class
+                    )));
+                }
                 let condition = if rule.type_enum_required {
                     ""
                 } else {
@@ -969,7 +975,16 @@ impl<'data> PreparedRecords<'data, '_> {
         for (index, ty) in native_types.iter().enumerate() {
             for id in &ty.occurrence_ids {
                 if let Some(rule) = rule_for(id) {
-                    if rule.type_enum_required {
+                    if rule.occurrence_with_undefined_type {
+                        if ty.ifc_class.eq_ignore_ascii_case(rule.type_class)
+                            && ty
+                                .predefined_type
+                                .as_deref()
+                                .is_some_and(|value| value != "NOTDEFINED")
+                        {
+                            require_unset(id, &format!("types[{index}].occurrence_ids"), &rule)?;
+                        }
+                    } else if rule.type_enum_required {
                         require_unset(id, "types[].occurrence_ids", &rule)?;
                     } else if ty.predefined_type.is_some() {
                         require_unset(id, &format!("types[{index}].occurrence_ids"), &rule)?;
@@ -978,10 +993,14 @@ impl<'data> PreparedRecords<'data, '_> {
                 }
             }
         }
-        let native_types_with_enums: BTreeSet<_> = native_types
+        let native_type_enums: BTreeMap<_, _> = native_types
             .iter()
-            .filter(|ty| !ty.id.is_empty() && ty.predefined_type.is_some())
-            .map(|ty| ty.id.as_str())
+            .filter(|ty| !ty.id.is_empty())
+            .filter_map(|ty| {
+                ty.predefined_type
+                    .as_deref()
+                    .map(|value| (ty.id.as_str(), value))
+            })
             .collect();
         for planned in &self.planned {
             let record = planned.record;
@@ -997,7 +1016,7 @@ impl<'data> PreparedRecords<'data, '_> {
             };
             let at = row_path(planned.index, record);
             let mut required_types = BTreeSet::new();
-            let mut check_optional_type_enum = Vec::new();
+            let mut check_authored_type_enum = Vec::new();
             for (i, member) in members.iter().enumerate() {
                 let loc = format!("{at}.fields.RelatedObjects[{i}]");
                 let Ok(id) = authored_ref_key(Some(member), &loc) else {
@@ -1006,7 +1025,7 @@ impl<'data> PreparedRecords<'data, '_> {
                 let Some(rule) = rule_for(id) else {
                     continue;
                 };
-                if rule.type_enum_required {
+                if rule.type_enum_required && !rule.occurrence_with_undefined_type {
                     require_unset(id, &loc, &rule)?;
                 }
                 if !assigned.insert(id) {
@@ -1019,8 +1038,8 @@ impl<'data> PreparedRecords<'data, '_> {
                     ));
                 }
                 required_types.insert(rule.type_class);
-                if !rule.type_enum_required {
-                    check_optional_type_enum.push((id, loc, rule));
+                if !rule.type_enum_required || rule.occurrence_with_undefined_type {
+                    check_authored_type_enum.push((id, loc, rule));
                 }
             }
             if !required_types.is_empty() {
@@ -1029,16 +1048,23 @@ impl<'data> PreparedRecords<'data, '_> {
                 for expected in required_types {
                     self.entity_reference(alias, expected, &loc)?;
                 }
-                let has_enum = self.aliases.get(alias).map_or_else(
-                    || native_types_with_enums.contains(alias),
+                let (has_enum, authored_enum) = self.aliases.get(alias).map_or_else(
+                    || {
+                        let value = native_type_enums.get(alias).copied();
+                        (value.is_some(), value)
+                    },
                     |(_, ty)| {
-                        ty.fields
-                            .get("PredefinedType")
-                            .is_some_and(|v| !v.is_null())
+                        let value = supplied_field(ty, "PredefinedType");
+                        (value.is_some(), value.and_then(Value::as_str))
                     },
                 );
-                if has_enum {
-                    for (id, loc, rule) in check_optional_type_enum {
+                for (id, loc, rule) in check_authored_type_enum {
+                    let conflict = if rule.occurrence_with_undefined_type {
+                        authored_enum.is_some_and(|value| value != "NOTDEFINED")
+                    } else {
+                        has_enum
+                    };
+                    if conflict {
                         require_unset(id, &loc, &rule)?;
                     }
                 }

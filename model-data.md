@@ -456,6 +456,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - The type tag is separate from `objects[].tag` on installed occurrences, the type name, and the GlobalId. The exporter does not infer a tag, copy it between type and occurrence, use it to identify or coalesce a type, or change representation maps, properties, materials, or type links.
 - Existing JSON without this field remains valid. Rust callers using a `model_data::TypeData` struct literal must supply the added field, for example `tag: None`.
 
+### Building element part occurrence and type classification
+
+- [IfcBuildingElementPart](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBuildingElementPart.htm) can describe an authored component such as a precast panel or an insulation panel. An untyped part may omit `objects[].predefined_type`. If it explicitly supplies `USERDEFINED`, supply `objects[].object_type`.
+- [IfcBuildingElementPartType](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcBuildingElementPartType.htm) requires an explicit `types[].predefined_type` even with no assigned parts. Its `USERDEFINED` requires `types[].element_type`.
+- For an assigned native building element part, supply the classification on the assigned `IfcBuildingElementPartType`, or supply the type classification as explicit `NOTDEFINED` and classify the occurrence. The explicit occurrence value stays independent. An occurrence classification paired with any other type enum is a conflict. This applies to authored native and schema-record type links targeting the native part. See [IFC 4.3.2.0 Object Typing §4.1.6.1](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/concepts/Object_Definition/Object_Typing/content.html).
+- The exporter does not infer, transfer or discard classifications, choose parts for a wall, or change existing geometry, materials, placement or decomposition. Pure schema-record authoring remains unchanged.
+
 ### Shading device occurrence and type classification
 
 - An untyped [IfcShadingDevice](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcShadingDevice.htm) may leave its classification unset. To classify it, supply `objects[].predefined_type`: `AWNING`, `JALOUSIE`, `SHUTTER`, `USERDEFINED`, or `NOTDEFINED`. With `USERDEFINED`, supply `objects[].object_type`.

@@ -117,6 +117,9 @@ pub(crate) struct TypeBindingRule {
     pub(crate) subject: &'static str,
     pub(crate) occurrence_table: &'static str,
     pub(crate) type_enum_required: bool,
+    /// General Object Typing permits the occurrence enum with explicit type NOTDEFINED.
+    /// Class-specific ownership rules may instead always take the enum from the type.
+    pub(crate) occurrence_with_undefined_type: bool,
 }
 
 pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
@@ -156,6 +159,11 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         "IfcDoor" => ("IfcDoorType", "door", "6.1.3.16.J"),
         "IfcWindow" => ("IfcWindowType", "window", "6.1.3.44.L"),
         "IfcCovering" => ("IfcCoveringType", "covering", "6.1.3.12.H"),
+        "IfcBuildingElementPart" => (
+            "IfcBuildingElementPartType",
+            "building element part",
+            "6.3.3.1.E",
+        ),
         _ => return None,
     };
     Some(TypeBindingRule {
@@ -163,6 +171,7 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         subject,
         occurrence_table,
         type_enum_required: occurrence != "IfcFurniture",
+        occurrence_with_undefined_type: occurrence == "IfcBuildingElementPart",
     })
 }
 

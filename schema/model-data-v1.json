@@ -1667,7 +1667,8 @@
               "USERDEFINED",
               "NOTDEFINED"
             ],
-            "requiredInIfc": true
+            "requiredInIfc": true,
+            "requiredInModelData": true
           }
         },
         "IfcCableCarrierFittingType": {
@@ -5739,6 +5740,7 @@
     "rampTypeLabel": {"enum": ["HALF_TURN_RAMP", "QUARTER_TURN_RAMP", "SPIRAL_RAMP", "STRAIGHT_RUN_RAMP", "TWO_QUARTER_TURN_RAMP", "TWO_STRAIGHT_RUN_RAMP", "USERDEFINED", "NOTDEFINED"]},
     "roofTypeLabel": {"enum": ["BARREL_ROOF", "BUTTERFLY_ROOF", "DOME_ROOF", "FLAT_ROOF", "FREEFORM", "GABLE_ROOF", "GAMBREL_ROOF", "HIPPED_GABLE_ROOF", "HIP_ROOF", "MANSARD_ROOF", "PAVILION_ROOF", "RAINBOW_ROOF", "SHED_ROOF", "USERDEFINED", "NOTDEFINED"]},
     "shadingDeviceTypeLabel": {"enum": ["AWNING", "JALOUSIE", "SHUTTER", "USERDEFINED", "NOTDEFINED"]},
+    "buildingElementPartTypeLabel": {"enum": ["APRON", "ARMOURUNIT", "INSULATION", "PRECASTPANEL", "SAFETYCAGE", "USERDEFINED", "NOTDEFINED"]},
     "ductSilencerTypeLabel": {"enum": ["FLATOVAL", "RECTANGULAR", "ROUND", "USERDEFINED", "NOTDEFINED"]},
     "doorTypeLabel": {"enum": ["BOOM_BARRIER", "DOOR", "GATE", "TRAPDOOR", "TURNSTILE", "USERDEFINED", "NOTDEFINED"]},
     "doorOperationLabel": {"enum": ["DOUBLE_DOOR_DOUBLE_SWING", "DOUBLE_DOOR_FOLDING", "DOUBLE_DOOR_LIFTING_VERTICAL", "DOUBLE_DOOR_SINGLE_SWING", "DOUBLE_DOOR_SINGLE_SWING_OPPOSITE_LEFT", "DOUBLE_DOOR_SINGLE_SWING_OPPOSITE_RIGHT", "DOUBLE_DOOR_SLIDING", "DOUBLE_SWING_LEFT", "DOUBLE_SWING_RIGHT", "FOLDING_TO_LEFT", "FOLDING_TO_RIGHT", "LIFTING_HORIZONTAL", "LIFTING_VERTICAL_LEFT", "LIFTING_VERTICAL_RIGHT", "REVOLVING", "REVOLVING_VERTICAL", "ROLLINGUP", "SINGLE_SWING_LEFT", "SINGLE_SWING_RIGHT", "SLIDING_TO_LEFT", "SLIDING_TO_RIGHT", "SWING_FIXED_LEFT", "SWING_FIXED_RIGHT", "USERDEFINED", "NOTDEFINED"]},
@@ -7002,6 +7004,7 @@
         {"if":{"properties":{"ifc_class":{"pattern":"^Ifc[Rr][Aa][Mm][Pp][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/rampTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^Ifc[Rr][Oo][Oo][Ff][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/roofTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcS[Hh][Aa][Dd][Ii][Nn][Gg][Dd][Ee][Vv][Ii][Cc][Ee][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/shadingDeviceTypeLabel"}}}},
+        {"if":{"properties":{"ifc_class":{"pattern":"^IfcB[Uu][Ii][Ll][Dd][Ii][Nn][Gg][Ee][Ll][Ee][Mm][Ee][Nn][Tt][Pp][Aa][Rr][Tt][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/buildingElementPartTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcD[Oo][Oo][Rr][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type","operation_type"],"properties":{"predefined_type":{"$ref":"#/$defs/doorTypeLabel"},"operation_type":{"$ref":"#/$defs/doorOperationLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcW[Ii][Nn][Dd][Oo][Ww][Tt][Yy][Pp][Ee]$"}}},
          "then":{"required":["predefined_type","operation_type"],"properties":{"predefined_type":{"$ref":"#/$defs/windowTypeLabel"},"operation_type":{"$ref":"#/$defs/windowPartitioningTypeLabel"}},
