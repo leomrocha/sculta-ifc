@@ -3705,28 +3705,34 @@ impl ModelData {
         check_relation_cycles(&parents, "boundary parent")
     }
 
-    /// Resolve only an explicitly selected native wall type and ordinary set.
+    /// Resolve only an explicitly selected native wall or slab type and ordinary set.
     /// A matching list of layer values does not establish the set's identity.
-    pub(crate) fn selected_wall_type_layers(
+    pub(crate) fn selected_positioned_type_layers(
         &self,
         assignment: &WholeLayerAssignment,
+        class: &str,
     ) -> Result<Option<&WholeLayerAssignment>, ModelDataError> {
         let Some(from) = assignment.from_type_id.as_deref() else {
             return Ok(None);
         };
         let at = "layer_assignments[].from_type_id";
-        let Some(LayerAssignmentTarget::Occurrence(wall)) = assignment.target() else {
+        let Some(LayerAssignmentTarget::Occurrence(occurrence)) = assignment.target() else {
             return err(format!("{at}: requires an occurrence element_id"));
         };
-        let wall_type = self.types.iter().find(|row| row.id == from && !row.id.is_empty())
+        let expected_type = match class {
+            "IfcWall" => "IfcWallType",
+            "IfcSlab" => "IfcSlabType",
+            _ => return err(format!("{at}: requires an IfcWall or IfcSlab occurrence")),
+        };
+        let selected = self.types.iter().find(|row| row.id == from && !row.id.is_empty())
             .ok_or_else(|| ModelDataError::new(format!("{at}: unknown authored type '{from}'")))?;
-        if !wall_type.ifc_class.eq_ignore_ascii_case("IfcWallType") {
-            return err(format!("{at}: '{from}' requires an authored IfcWallType"));
+        if !selected.ifc_class.eq_ignore_ascii_case(expected_type) {
+            return err(format!("{at}: '{from}' requires an authored {expected_type}"));
         }
-        if !wall_type.occurrence_ids.iter().any(|id| id == wall)
-            || self.types.iter().any(|row| row.id != from && row.occurrence_ids.iter().any(|id| id == wall))
+        if !selected.occurrence_ids.iter().any(|id| id == occurrence)
+            || self.types.iter().any(|row| row.id != from && row.occurrence_ids.iter().any(|id| id == occurrence))
         {
-            return err(format!("{at}: occurrence '{wall}' requires a single native type binding to '{from}'"));
+            return err(format!("{at}: occurrence '{occurrence}' requires a single native type binding to '{from}'"));
         }
         let mut sources = self.layer_assignments.iter().filter(|row| {
             matches!(row.target(), Some(LayerAssignmentTarget::ElementType(id)) if id == from)
@@ -3804,7 +3810,7 @@ impl ModelData {
                 return err("an occurrence can have only one physical material assignment");
             }
         }
-        let mut shared_layer_walls = BTreeSet::new();
+        let mut shared_layer_occurrences = BTreeSet::new();
         let mut shared_layer_types = BTreeSet::new();
         for (i, assignment) in self.layer_assignments.iter().enumerate() {
             let at = format!("layer_assignments[{i}]");
@@ -3843,18 +3849,28 @@ impl ModelData {
                 None => return err(format!("{at}: supply exactly one of element_id or type_id")),
             }
             if let Some(from) = assignment.from_type_id.as_deref() {
-                let Some(LayerAssignmentTarget::Occurrence(wall)) = assignment.target() else {
+                let Some(LayerAssignmentTarget::Occurrence(occurrence)) = assignment.target() else {
                     return err(format!("{at}.from_type_id requires an occurrence element_id"));
                 };
-                product_class(objects, wall, &["IfcWall"], &format!("{at}.element_id"))?;
+                product_class(objects, occurrence, &["IfcWall", "IfcSlab"], &format!("{at}.element_id"))?;
+                let class = objects[occurrence].ifc_class.as_deref()
+                    .expect("checked occurrence class");
                 if !assignment.layers.is_empty() || assignment.name.is_some() || assignment.description.is_some() {
                     return err(format!("{at}.from_type_id cannot combine with literal layers, name, or description"));
                 }
-                if assignment.axis != Some(LayerAxis::Axis2) || assignment.sense.is_none() || assignment.offset.is_none() {
-                    return err(format!("{at}.from_type_id requires AXIS2, sense and offset"));
+                let (axis, label) = if class == "IfcWall" {
+                    (LayerAxis::Axis2, "AXIS2")
+                } else {
+                    (LayerAxis::Axis3, "AXIS3")
+                };
+                if assignment.axis != Some(axis) || assignment.sense.is_none() || assignment.offset.is_none() {
+                    return err(format!("{at}.from_type_id requires {label}, sense and offset"));
                 }
-                self.selected_wall_type_layers(assignment)?;
-                shared_layer_walls.insert(wall);
+                if axis == LayerAxis::Axis3 && assignment.wall_axis.is_some() {
+                    return err(format!("{at}.wall_axis applies only to wall AXIS2 usage"));
+                }
+                self.selected_positioned_type_layers(assignment, class)?;
+                shared_layer_occurrences.insert(occurrence);
                 shared_layer_types.insert(from);
             }
             opt_label(&assignment.name, "layer_assignments[].name")?;
@@ -3885,7 +3901,7 @@ impl ModelData {
                 opt_label(&layer.name, "layer_assignments[].layers[].name")?;
             }
         }
-        if !shared_layer_walls.is_empty() {
+        if !shared_layer_occurrences.is_empty() {
             for id in self.material_constituent_sets.iter().flat_map(|set| &set.object_ids)
                 .chain(self.material_profile_sets.iter().flat_map(|set| &set.object_ids))
             {
@@ -3902,7 +3918,7 @@ impl ModelData {
                 let targets = record.fields.get("RelatedObjects")
                     .and_then(serde_json::Value::as_array).into_iter().flatten();
                 for id in targets.filter_map(|row| row.get("ref").and_then(serde_json::Value::as_str)) {
-                    if shared_layer_walls.contains(id) || (material && shared_layer_types.contains(id)) {
+                    if shared_layer_occurrences.contains(id) || (material && shared_layer_types.contains(id)) {
                         return err(format!(
                             "layer_assignments[].from_type_id: '{id}' overlaps ifc_records[{record_index}].fields.RelatedObjects on authored raw {}",
                             record.entity

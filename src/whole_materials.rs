@@ -77,7 +77,7 @@ pub(crate) fn prepare(
     let index = axis.index();
     let reference = if class == "IfcWall" { 0.0 } else { lo[index] };
     let stack = data
-        .selected_wall_type_layers(assignment)
+        .selected_positioned_type_layers(assignment, class)
         .map_err(|error| ExportError::Manifest(error.to_string()))?
         .unwrap_or(assignment);
     let total = stack.layers.iter().map(|l| l.thickness * scale).sum::<f64>();
@@ -1079,7 +1079,7 @@ pub(crate) fn write(
         };
         if let Some(from) = a.from_type_id.as_deref() {
             let placement = usage.ok_or_else(|| ExportError::Manifest(format!(
-                "{at}.from_type_id requires AXIS2, sense and offset"
+                "{at}.from_type_id requires AXIS2 or AXIS3, sense and offset"
             )))?;
             // The chosen set may be authored after the wall. Queue only this
             // route so existing rows keep allocation order without a selector.

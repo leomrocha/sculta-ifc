@@ -626,3 +626,366 @@ fn schema_discovers_optional_roof_enum_and_required_roof_type_enum() {
         "#/$defs/roofTypeLabel"
     );
 }
+
+fn slab_usage_guid(n: u32) -> String {
+    format!("0P{n:020}")
+}
+
+fn slab_stack_layers() -> Value {
+    json!([
+        {"material_key":"finish","name":"wear layer","thickness":0.03125,"kind":"SOLID"},
+        {"material_key":"core","name":"core layer","thickness":0.125,"kind":"SOLID"},
+        {"material_key":"ceiling","name":"ceiling layer","thickness":0.09375,"kind":"SOLID"}
+    ])
+}
+
+fn slab_usage_model() -> (&'static str, Value) {
+    let (scene, mut data) = model();
+    omit(&mut data);
+    data["materials"] = json!([
+        {"key":"finish","name":"Synthetic floor finish"},
+        {"key":"core","name":"Synthetic floor core"},
+        {"key":"ceiling","name":"Synthetic ceiling"},
+        {"key":"override","name":"Authored other panel override"}
+    ]);
+    data["layer_assignments"] = json!([{
+        "type_id":slab_usage_guid(30),"association_id":slab_usage_guid(34),
+        "name":"Exact floor panel stack","layers":slab_stack_layers()
+    }]);
+    (scene, data)
+}
+
+fn slab_usage(n: u32, explicit_empty_layers: bool) -> Value {
+    let mut row = match n {
+        7 => json!({
+            "element_id": FIRST,"association_id":slab_usage_guid(36),"from_type_id":slab_usage_guid(30),
+            "axis":"AXIS3","sense":"POSITIVE","offset":0,"reference_extent":0.25
+        }),
+        8 => json!({
+            "element_id": SECOND,"association_id":slab_usage_guid(37),"from_type_id":slab_usage_guid(30),
+            "axis":"AXIS3","sense":"NEGATIVE","offset":0.25
+        }),
+        _ => panic!("slab fixture panel"),
+    };
+    if explicit_empty_layers {
+        row["layers"] = json!([]);
+    }
+    row
+}
+
+fn append_slab_usage(data: &mut Value, row: Value) {
+    data["layer_assignments"].as_array_mut().unwrap().push(row);
+}
+
+fn slab_root<'a>(wire: &'a str, cls: &str, n: u32) -> (&'a str, &'a str) {
+    let token = format!("={cls}('{}',", slab_usage_guid(n));
+    let row = wire.lines().find(|line| line.contains(&token)).unwrap();
+    (row.split_once('=').unwrap().0, row)
+}
+
+fn slab_step_row<'a>(wire: &'a str, id: &str) -> &'a str {
+    let prefix = format!("{id}=");
+    wire.lines().find(|line| line.starts_with(&prefix)).unwrap()
+}
+
+fn slab_set_row(wire: &str) -> &str {
+    let mut rows = wire
+        .lines()
+        .filter(|row| row.contains("=IFCMATERIALLAYERSET("));
+    let stack = rows.next().expect("authored slab type stack");
+    assert!(rows.next().is_none(), "{wire}");
+    let id = stack.split_once('=').unwrap().0;
+    let (selector_type, _) = slab_root(wire, "IFCSLABTYPE", 30);
+    let (_, assoc) = slab_root(wire, "IFCRELASSOCIATESMATERIAL", 34);
+    assert!(
+        assoc.ends_with(&format!(",({selector_type}),{id});")),
+        "{assoc}"
+    );
+    let layers = stack.split_once("((").unwrap().1.split_once(')').unwrap().0;
+    let terms = [
+        ("0.03125", "wear layer"),
+        ("0.125", "core layer"),
+        ("0.09375", "ceiling layer"),
+    ];
+    let actual = layers.split(',').collect::<Vec<_>>();
+    assert_eq!(actual.len(), terms.len());
+    for (layer, (thickness, name)) in actual.into_iter().zip(terms) {
+        let row = slab_step_row(wire, layer);
+        assert!(row.contains(&format!(",{thickness},.F.,'{name}'")), "{row}");
+    }
+    assert_eq!(wire.matches("=IFCMATERIALLAYER(").count(), terms.len());
+    id
+}
+
+fn slab_body(wire: &str, n: u32) -> &str {
+    let (_, occurrence) = slab_root(wire, "IFCSLAB", n);
+    let pds = slab_step_row(wire, occurrence.split(',').nth(6).unwrap());
+    let body = pds.split_once("($,$,(").unwrap().1.trim_end_matches("));");
+    assert!(!body.contains(','), "the panel has no extra Axis: {pds}");
+    slab_step_row(wire, body)
+}
+
+fn exact_slab_usage<'a>(
+    wire: &'a str,
+    n: u32,
+    common: &str,
+    sense: &str,
+    offset: &str,
+    extent: &str,
+) -> &'a str {
+    let (owner, occurrence) = slab_root(wire, "IFCSLAB", n);
+    let (storey, _) = slab_root(wire, "IFCBUILDINGSTOREY", if n == 7 { 3 } else { 4 });
+    let (_, storey_row) = slab_root(wire, "IFCBUILDINGSTOREY", if n == 7 { 3 } else { 4 });
+    let storey_placement = storey_row.split(',').nth(5).unwrap();
+    let placement = slab_step_row(wire, occurrence.split(',').nth(5).unwrap());
+    assert!(
+        placement.contains(&format!("=IFCLOCALPLACEMENT({storey_placement},")),
+        "{storey}: {placement}"
+    );
+    let (_, link) = slab_root(
+        wire,
+        "IFCRELASSOCIATESMATERIAL",
+        if n == 7 { 36 } else { 37 },
+    );
+    let usage = link
+        .split_once(&format!(",({owner}),"))
+        .unwrap()
+        .1
+        .trim_end_matches(");");
+    let row = slab_step_row(wire, usage);
+    assert!(
+        row.ends_with(&format!(
+            "=IFCMATERIALLAYERSETUSAGE({common},.AXIS3.,.{sense}.,{offset},{extent});"
+        )),
+        "{row}"
+    );
+
+    let body = slab_body(wire, n);
+    assert!(body.contains(",'Body','SweptSolid',("), "{body}");
+    let solid = slab_step_row(
+        wire,
+        body.rsplit_once(",(").unwrap().1.trim_end_matches("));"),
+    );
+    let fields = solid
+        .split_once("=IFCEXTRUDEDAREASOLID(")
+        .unwrap()
+        .1
+        .trim_end_matches(");")
+        .split(',')
+        .collect::<Vec<_>>();
+    assert_eq!(fields.len(), 4);
+    assert_eq!(fields[3], "0.25");
+    let profile = slab_step_row(wire, fields[0]);
+    assert!(
+        profile.ends_with("=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1.5,0.75);"),
+        "{profile}"
+    );
+    let building_frame = slab_step_row(wire, fields[1]);
+    let base = building_frame
+        .split_once("=IFCAXIS2PLACEMENT3D(")
+        .unwrap()
+        .1
+        .split(',')
+        .next()
+        .unwrap();
+    assert!(slab_step_row(wire, base).ends_with("=IFCCARTESIANPOINT((0.0,0.0,0.0));"));
+    usage
+}
+
+#[test]
+fn shares_exact_type_set_for_two_axial_slab_positions_without_adding_wall_axis() {
+    let temp = Scratch::new();
+    for reorder in [false, true] {
+        let (scene, mut data) = slab_usage_model();
+        append_slab_usage(&mut data, slab_usage(7, true));
+        append_slab_usage(&mut data, slab_usage(8, false));
+        if reorder {
+            data["layer_assignments"]
+                .as_array_mut()
+                .unwrap()
+                .rotate_left(1);
+        }
+        let wire = succeeds(
+            scene,
+            &data,
+            &temp.file(if reorder {
+                "forward-slab-set"
+            } else {
+                "native-slab-set"
+            }),
+        );
+        let common = slab_set_row(&wire);
+        let lower = exact_slab_usage(&wire, 7, common, "POSITIVE", "0.0", "0.25");
+        let upper = exact_slab_usage(&wire, 8, common, "NEGATIVE", "0.25", "$");
+        assert_ne!(lower, upper);
+        assert_eq!(map_slot(&wire), "$");
+        assert_eq!(wire.matches("'Axis'").count(), 0);
+        assert_eq!(wire.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 2);
+        assert_eq!(wire.matches("=IFCRELASSOCIATESMATERIAL(").count(), 3);
+        assert_eq!(wire.matches("'Body','SweptSolid'").count(), 2);
+        assert_eq!(wire.matches("'Body','Tessellation'").count(), 3);
+    }
+}
+
+#[test]
+fn a_selected_slab_keeps_the_other_panel_material_override_and_its_mapped_body() {
+    let temp = Scratch::new();
+    let (scene, mut data) = slab_usage_model();
+    append_slab_usage(&mut data, slab_usage(7, false));
+    data["material_assignments"] = json!([{
+        "element_id":SECOND,"association_id":slab_usage_guid(35),"material_key":"override"
+    }]);
+    let wire = succeeds(scene, &data, &temp.file("slab-direct-override"));
+    let common = slab_set_row(&wire);
+    exact_slab_usage(&wire, 7, common, "POSITIVE", "0.0", "0.25");
+    assert!(slab_body(&wire, 8).contains(",'Body','MappedRepresentation',("));
+    assert_eq!(map_slot(&wire), "$");
+    let (owner, _) = slab_root(&wire, "IFCSLAB", 8);
+    let (_, association) = slab_root(&wire, "IFCRELASSOCIATESMATERIAL", 35);
+    let target = association
+        .split_once(&format!(",({owner}),"))
+        .unwrap()
+        .1
+        .trim_end_matches(");");
+    assert!(slab_step_row(&wire, target)
+        .ends_with("=IFCMATERIAL('Authored other panel override',$,$);"));
+    assert_eq!(wire.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 1);
+    assert_eq!(wire.matches("'Axis'").count(), 0);
+}
+
+#[test]
+fn slab_type_map_and_literal_layer_set_stay_independent_without_a_selector() {
+    let temp = Scratch::new();
+    let (scene, mut legacy) = model();
+    let original = succeeds(scene, &legacy, &temp.file("slab-original-mapped"));
+    assert_eq!(original.matches("=IFCMAPPEDITEM(").count(), 2);
+    assert_ne!(map_slot(&original), "$");
+    legacy["ifc_records"] = json!([
+        {"key":"raw-finish","entity":"IfcMaterial","fields":{"Name":"Raw direct floor material"}},
+        {"key":"raw-layer","entity":"IfcMaterialLayer","fields":{
+            "Material":{"ref":"raw-finish"},"LayerThickness":0.25,"IsVentilated":false
+        }},
+        {"key":"raw-stack","entity":"IfcMaterialLayerSet","fields":{"MaterialLayers":[{"ref":"raw-layer"}]}},
+        {"entity":"IfcRelAssociatesMaterial","fields":{
+            "GlobalId":slab_usage_guid(34),"RelatedObjects":[{"ref":slab_usage_guid(30)}],
+            "RelatingMaterial":{"ref":"raw-stack"}
+        }}
+    ]);
+    let raw = succeeds(scene, &legacy, &temp.file("slab-raw-unpositioned"));
+    assert_eq!(map_slot(&original), map_slot(&raw));
+    assert_eq!(raw.matches("=IFCMAPPEDITEM(").count(), 2);
+    assert_eq!(raw.matches("=IFCMATERIALLAYERSET(").count(), 1);
+    assert!(!raw.contains("=IFCMATERIALLAYERSETUSAGE("));
+
+    let (_, mut literal) = slab_usage_model();
+    let mut usage = slab_usage(8, false);
+    usage.as_object_mut().unwrap().remove("from_type_id");
+    usage["layers"] = slab_stack_layers();
+    append_slab_usage(&mut literal, usage);
+    let omitted = succeeds(scene, &literal, &temp.file("slab-existing-literal-omitted"));
+    literal["layer_assignments"][1]["from_type_id"] = Value::Null;
+    let null = succeeds(scene, &literal, &temp.file("slab-existing-literal-null"));
+    assert_eq!(entries(&omitted), entries(&null));
+    assert_eq!(null.matches("=IFCMATERIALLAYERSET(").count(), 2);
+    assert_eq!(null.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 1);
+}
+
+#[test]
+fn refuses_slab_axis_type_layer_thickness_and_raw_conflicts_with_no_output() {
+    let temp = Scratch::new();
+    let (scene, mut data) = slab_usage_model();
+    append_slab_usage(&mut data, slab_usage(7, false));
+
+    let mut bad_axis = data.clone();
+    bad_axis["layer_assignments"][1]["axis"] = json!("AXIS2");
+    refuses_at(
+        scene,
+        &bad_axis,
+        &temp.file("wrong-slab-axis"),
+        "layer_assignments",
+        "AXIS3",
+    );
+
+    let mut wall_axis = data.clone();
+    wall_axis["layer_assignments"][1]["wall_axis"] = json!([-0.75, 0.75]);
+    refuses_at(
+        scene,
+        &wall_axis,
+        &temp.file("added-wall-axis"),
+        "wall_axis",
+        "AXIS2",
+    );
+
+    let mut wall_type = data.clone();
+    wall_type["types"][0]["ifc_class"] = json!("IfcWallType");
+    wall_type["types"][0]["predefined_type"] = json!("SOLIDWALL");
+    refuses_at(
+        scene,
+        &wall_type,
+        &temp.file("incorrect-source-type"),
+        "from_type_id",
+        "IfcSlabType",
+    );
+
+    let mut unbound = data.clone();
+    unbound["types"][0]["occurrence_ids"] = json!([SECOND]);
+    refuses_at(
+        scene,
+        &unbound,
+        &temp.file("incorrect-type-binding"),
+        "from_type_id",
+        "type binding",
+    );
+
+    let mut changed = data.clone();
+    changed["layer_assignments"][0]["layers"][1]["thickness"] = json!(0.25);
+    refuses_at(
+        scene,
+        &changed,
+        &temp.file("shape-stack-mismatch"),
+        "material layers",
+        "do not fit the swept body",
+    );
+
+    let mut raw = data;
+    raw["ifc_records"] = json!([{"entity":"IfcRelDefinesByType","fields":{
+        "GlobalId":slab_usage_guid(40),"RelatingType":{"ref":slab_usage_guid(30)},
+        "RelatedObjects":[{"ref":FIRST}]
+    }}]);
+    refuses_at(
+        scene,
+        &raw,
+        &temp.file("raw-type-overlap"),
+        "RelatedObjects",
+        "IfcRelDefinesByType",
+    );
+}
+
+// Both diagnostics were captured on the exact B172 models with literal
+// positioned slabs. The explicit layer-set selector must reach the same
+// established map-binding checks and leave the export destination unchanged.
+#[test]
+fn literal_and_shared_positioned_slabs_keep_the_existing_type_body_map_refusals() {
+    let temp = Scratch::new();
+    for (n, reason) in [
+        (7, "has no existing native mapped Body"),
+        (8, "must already use the same native Body map"),
+    ] {
+        for selected in [false, true] {
+            let (scene, mut data) = slab_usage_model();
+            data["types"][0]["body_map_from_occurrence"] = json!(FIRST);
+            let mut row = slab_usage(n, true);
+            if !selected {
+                row.as_object_mut().unwrap().remove("from_type_id");
+                row["layers"] = slab_stack_layers();
+            }
+            append_slab_usage(&mut data, row);
+            refuses(
+                scene,
+                &data,
+                &temp.file(&format!("slab-map-usage-{n}-{selected}")),
+                reason,
+            );
+        }
+    }
+}
