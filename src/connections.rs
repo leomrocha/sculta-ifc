@@ -516,36 +516,90 @@ pub(crate) fn write_deferred_interference_volumes(
     Ok(())
 }
 
-pub(crate) fn write_flow_controls(
-    out: &mut Writer,
-    ids: &mut Ids,
-    connections: &[FlowControlConnection],
-    index: &BTreeMap<&str, Id>,
-) -> Result<(), ExportError> {
-    for (i, connection) in connections.iter().enumerate() {
-        let at = format!("flow_control_connections[{i}]");
-        let flow = endpoint(
-            index,
-            &connection.flow_element_id,
-            &format!("{at}.flow_element_id"),
-        )?;
-        let controls = connection
-            .control_element_ids
-            .iter()
-            .enumerate()
-            .map(|(j, id)| endpoint(index, id, &format!("{at}.control_element_ids[{j}]")))
-            .collect::<Result<Vec<_>, _>>()?;
-        let guid = ids.provided_or_new(connection.id.as_deref().unwrap_or_default());
-        out.entity(
+pub(crate) struct ReservedFlowControl<'data> {
+    id: Id,
+    guid: String,
+    flow: Id,
+    row: &'data FlowControlConnection,
+    index: usize,
+    controls: Vec<Option<Id>>,
+}
+
+impl ReservedFlowControl<'_> {
+    fn emit(&self, out: &mut Writer, controls: &[Id]) {
+        let flow = self.flow;
+        out.entity_at(
+            self.id,
             "IFCRELFLOWCONTROLELEMENTS",
             format_args!(
                 "{},$,{},{},{},{flow}",
-                Quoted(&guid),
-                whole::optional_text(connection.name.as_deref()),
-                whole::optional_text(connection.description.as_deref()),
-                whole::list(&controls),
+                Quoted(&self.guid),
+                whole::optional_text(self.row.name.as_deref()),
+                whole::optional_text(self.row.description.as_deref()),
+                whole::list(controls),
             ),
         );
+    }
+}
+
+pub(crate) fn write_flow_controls<'data>(
+    out: &mut Writer,
+    ids: &mut Ids,
+    connections: &'data [FlowControlConnection],
+    index: &BTreeMap<&str, Id>,
+) -> Result<Vec<ReservedFlowControl<'data>>, ExportError> {
+    let mut deferred = Vec::new();
+    for (i, connection) in connections.iter().enumerate() {
+        let at = format!("flow_control_connections[{i}].flow_element_id");
+        let flow = endpoint(index, &connection.flow_element_id, &at)?;
+        let controls = connection
+            .control_element_ids
+            .iter()
+            .map(|id| index.get(id.as_str()).copied())
+            .collect();
+        let row = ReservedFlowControl {
+            id: out.reserve(),
+            guid: ids.provided_or_new(connection.id.as_deref().unwrap_or_default()),
+            flow,
+            row: connection,
+            index: i,
+            controls,
+        };
+        // Keep native-only rows in their original STEP position. A mixed row
+        // reserves that same ID but needs the prepared raw-record index.
+        if let Some(controls) = row.controls.iter().copied().collect::<Option<Vec<_>>>() {
+            row.emit(out, &controls);
+        } else {
+            deferred.push(row);
+        }
+    }
+    Ok(deferred)
+}
+
+pub(crate) fn write_deferred_flow_controls(
+    out: &mut Writer,
+    records: &PreparedRecords<'_, '_>,
+    deferred: Vec<ReservedFlowControl<'_>>,
+) -> Result<(), ExportError> {
+    for row in deferred {
+        let controls = row
+            .controls
+            .iter()
+            .zip(&row.row.control_element_ids)
+            .enumerate()
+            .map(|(j, (native, guid))| match native {
+                Some(id) => Ok(*id),
+                None => records.entity_reference(
+                    guid,
+                    "IfcDistributionControlElement",
+                    &format!(
+                        "flow_control_connections[{}].control_element_ids[{j}]",
+                        row.index
+                    ),
+                ),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        row.emit(out, &controls);
     }
     Ok(())
 }

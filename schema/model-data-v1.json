@@ -6295,7 +6295,7 @@
       }
     },
     "flowControlConnection": {
-      "description": "Authored IfcRelFlowControlElements: one existing IfcDistributionFlowElement and a nonempty SET of existing IfcDistributionControlElement occurrences. Each endpoint can participate in at most one such relationship.",
+      "description": "Authored IfcRelFlowControlElements: one existing native IfcDistributionFlowElement and a nonempty SET of existing native or schema-driven IfcDistributionControlElement occurrences by exact GlobalId. Each endpoint can participate in at most one such relationship.",
       "type": "object",
       "additionalProperties": false,
       "required": ["flow_element_id", "control_element_ids"],

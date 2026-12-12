@@ -772,6 +772,17 @@ pub(crate) fn reject_native_flow_control_overlap(
     flows: &BTreeSet<&str>,
     controls: &BTreeSet<&str>,
 ) -> Result<(), String> {
+    let control_aliases: BTreeSet<_> = records
+        .iter()
+        .filter_map(|record| {
+            let guid = record.authored_global_id()?;
+            if controls.contains(guid) {
+                record.key.as_deref()
+            } else {
+                None
+            }
+        })
+        .collect();
     for (i, record) in records.iter().enumerate() {
         if record.entity != "IfcRelFlowControlElements" {
             continue;
@@ -793,7 +804,7 @@ pub(crate) fn reject_native_flow_control_overlap(
             for (j, member) in members.iter().enumerate() {
                 let loc = format!("{at}.fields.RelatedControlElements[{j}]");
                 if let Ok(id) = authored_ref_key(Some(member), &loc) {
-                    if controls.contains(id) {
+                    if controls.contains(id) || control_aliases.contains(id) {
                         return Err(format!(
                             "{loc}: '{id}' already has a native flow-control relationship (AssignedToFlowElement allows at most one)"
                         ));

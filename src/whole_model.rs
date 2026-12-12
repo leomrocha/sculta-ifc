@@ -729,7 +729,7 @@ pub(crate) fn export(
         &by_id,
         scene.unit,
     )?;
-    crate::connections::write_flow_controls(
+    let deferred_flow_controls = crate::connections::write_flow_controls(
         &mut out,
         &mut ids,
         &meta.flow_control_connections,
@@ -796,6 +796,7 @@ pub(crate) fn export(
         &records,
         deferred_interferences,
     )?;
+    crate::connections::write_deferred_flow_controls(&mut out, &records, deferred_flow_controls)?;
     write_performance_history_assignments(&mut out, &mut ids, meta, &records)?;
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;

@@ -3040,12 +3040,21 @@ impl ModelData {
         }
         let schema =
             crate::schema_values::Schema::load().map_err(|e| ModelDataError::new(e.to_string()))?;
-        let check_endpoint = |id: &str, expected: &str, at: &str| {
-            product_class(objects, id, &[], at)?;
-            let actual = objects[id]
-                .ifc_class
-                .as_deref()
-                .unwrap_or("IfcBuildingElementProxy");
+        let raw_classes: BTreeMap<_, _> = self
+            .ifc_records
+            .iter()
+            .filter_map(|row| row.authored_global_id().map(|id| (id, row.entity.as_str())))
+            .collect();
+        let check_endpoint = |id: &str, expected: &str, at: &str, raw_class: Option<&str>| {
+            let actual = if let Some(class) = raw_class {
+                class
+            } else {
+                product_class(objects, id, &[], at)?;
+                objects[id]
+                    .ifc_class
+                    .as_deref()
+                    .unwrap_or("IfcBuildingElementProxy")
+            };
             if !schema.is_subtype(actual, expected) {
                 return err(format!(
                     "{at} object '{id}' is {actual}; requires {expected}"
@@ -3060,7 +3069,7 @@ impl ModelData {
             let flow_at = format!("{at}.flow_element_id");
             let controls_at = format!("{at}.control_element_ids");
             let flow = connection.flow_element_id.as_str();
-            check_endpoint(flow, "IfcDistributionFlowElement", &flow_at)?;
+            check_endpoint(flow, "IfcDistributionFlowElement", &flow_at, None)?;
             if !flows.insert(flow) {
                 return err(format!(
                     "{flow_at}: '{flow}' is already used by another flow-control relationship (HasControlElements allows at most one)"
@@ -3069,7 +3078,12 @@ impl ModelData {
             unique_members(&connection.control_element_ids, &controls_at)?;
             for (j, id) in connection.control_element_ids.iter().enumerate() {
                 let loc = format!("{controls_at}[{j}]");
-                check_endpoint(id, "IfcDistributionControlElement", &loc)?;
+                check_endpoint(
+                    id,
+                    "IfcDistributionControlElement",
+                    &loc,
+                    raw_classes.get(id.as_str()).copied(),
+                )?;
                 if !controls.insert(id.as_str()) {
                     return err(format!(
                         "{loc}: '{id}' is already used by another flow-control relationship (AssignedToFlowElement allows at most one)"

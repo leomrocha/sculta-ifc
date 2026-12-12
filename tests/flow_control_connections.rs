@@ -168,3 +168,104 @@ fn validates_authored_link_id_and_ifc_label() {
         .unwrap_err()
         .contains("IfcLabel allows at most 255 characters"));
 }
+
+const RAW_CONTROL: &str = "0N00000000000000000007";
+const RAW_CONTROL_KEY: &str = "0N00000000000000000008";
+
+fn raw_control() -> Value {
+    json!({
+        "entity":"IfcSensor",
+        "key":RAW_CONTROL_KEY,
+        "fields":{
+            "GlobalId":RAW_CONTROL,
+            "Name":"Authored independent temperature sensor",
+            "PredefinedType":"TEMPERATURESENSOR"
+        }
+    })
+}
+
+#[test]
+fn native_controls_reference_an_existing_raw_sensor_by_exact_global_id() {
+    let mut authored = relation(FLOW_A, &[RAW_CONTROL, CTRL_A]);
+    authored["id"] = json!(LINK);
+    authored["name"] = json!("Authored sensing");
+    authored["description"] = json!("Explicit author text.");
+    let spf = export(&[authored], &[raw_control(), raw_relation(FLOW_B, CTRL_B)]).unwrap();
+    let (a, _) = find(&spf, FLOW_A, "IFCVALVE");
+    let (c, _) = find(&spf, CTRL_A, "IFCSENSOR");
+    let (raw, fields) = find(&spf, RAW_CONTROL, "IFCSENSOR");
+    assert_eq!(
+        fields,
+        "$,'Authored independent temperature sensor',$,$,$,$,$,.TEMPERATURESENSOR.);"
+    );
+    let (_, args) = find(&spf, LINK, "IFCRELFLOWCONTROLELEMENTS");
+    assert_eq!(
+        args,
+        format!("$,'Authored sensing','Explicit author text.',({raw},{c}),{a});")
+    );
+    assert_eq!(
+        spf.matches(&format!("=IFCSENSOR('{RAW_CONTROL}',")).count(),
+        1
+    );
+    assert_eq!(spf.matches("=IFCRELFLOWCONTROLELEMENTS(").count(), 2);
+    assert!(!spf.contains("=IFCRELCONNECTSPORTS("));
+
+    let raw = export(&[], &[raw_control(), raw_relation(FLOW_A, RAW_CONTROL_KEY)]).unwrap();
+    assert_eq!(raw.matches("=IFCRELFLOWCONTROLELEMENTS(").count(), 1);
+}
+
+#[test]
+fn raw_control_keys_and_wrong_endpoint_classes_are_refused() {
+    let wrong = json!({
+        "entity":"IfcFlowMeter",
+        "fields":{"GlobalId":RAW_CONTROL,"PredefinedType":"WATERMETER"}
+    });
+    let missing_global_id = json!({
+        "entity":"IfcSensor","key":RAW_CONTROL,"fields":{"PredefinedType":"TEMPERATURESENSOR"}
+    });
+    for (id, record, diagnostic) in [
+        (RAW_CONTROL_KEY, raw_control(), "references unknown object"),
+        (RAW_CONTROL, missing_global_id, "references unknown object"),
+        (
+            RAW_CONTROL,
+            wrong,
+            "requires IfcDistributionControlElement",
+        ),
+    ] {
+        let why = export(&[relation(FLOW_A, &[id])], &[record]).unwrap_err();
+        assert!(
+            why.contains("control_element_ids[0]") && why.contains(diagnostic),
+            "{why}"
+        );
+    }
+    let raw_flow = json!({
+        "entity":"IfcValve","fields":{"GlobalId":RAW_CONTROL,"PredefinedType":"ISOLATING"}
+    });
+    let why = export(&[relation(RAW_CONTROL, &[CTRL_A])], &[raw_flow]).unwrap_err();
+    assert!(
+        why.contains("flow_element_id") && why.contains("references unknown object"),
+        "{why}"
+    );
+}
+
+#[test]
+fn rejects_any_second_flow_control_assignment_to_the_same_raw_sensor() {
+    for alias in [RAW_CONTROL, RAW_CONTROL_KEY] {
+        let why = export(
+            &[relation(FLOW_A, &[RAW_CONTROL])],
+            &[raw_control(), raw_relation(FLOW_B, alias)],
+        )
+        .unwrap_err();
+        assert!(why.contains("fields.RelatedControlElements[0]"), "{why}");
+        assert!(why.contains("AssignedToFlowElement allows at most one"), "{why}");
+    }
+    let why = export(
+        &[
+            relation(FLOW_A, &[RAW_CONTROL]),
+            relation(FLOW_B, &[RAW_CONTROL]),
+        ],
+        &[raw_control()],
+    )
+    .unwrap_err();
+    assert!(why.contains("AssignedToFlowElement allows at most one"), "{why}");
+}
