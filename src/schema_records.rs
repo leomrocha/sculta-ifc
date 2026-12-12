@@ -2034,7 +2034,7 @@ impl<'data> PreparedRecords<'data, '_> {
         } else if revolved {
             &["IfcRectangleProfileDef", "IfcCircleHollowProfileDef"]
         } else if surface_curve {
-            &["IfcRectangleHollowProfileDef"]
+            &["IfcRectangleHollowProfileDef", "IfcCircleHollowProfileDef"]
         } else {
             &[
                 "IfcRectangleProfileDef",

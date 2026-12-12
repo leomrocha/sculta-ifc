@@ -1504,7 +1504,7 @@ fn visit_nominal_tokens<'a>(
     Ok(())
 }
 
-fn fixed_reference_hollow_section(entity: &str) -> bool {
+fn planar_sweep_hollow_section(entity: &str) -> bool {
     matches!(entity, "IfcRectangleHollowProfileDef" | "IfcCircleHollowProfileDef")
 }
 
@@ -1669,11 +1669,8 @@ fn visit_recoverable_profile_decimals<'a>(
             continue;
         };
         let Some(profile) = records.get(&profile_ref.r#ref).filter(|record| {
-            if sweep.entity == "IfcFixedReferenceSweptAreaSolid" {
-                return fixed_reference_hollow_section(&record.entity);
-            }
-            if sweep.entity == "IfcSurfaceCurveSweptAreaSolid" {
-                return record.entity == "IfcRectangleHollowProfileDef";
+            if matches!(sweep.entity.as_str(), "IfcFixedReferenceSweptAreaSolid" | "IfcSurfaceCurveSweptAreaSolid") {
+                return planar_sweep_hollow_section(&record.entity);
             }
             matches!(
                 record.entity.as_str(),
@@ -1967,7 +1964,10 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         let surface_section = (solid.entity == "IfcSurfaceCurveSweptAreaSolid")
             .then(|| solid.fields.get("SweptArea"))
             .flatten()
-            .and_then(|value| resolve(value, "IfcRectangleHollowProfileDef"));
+            .and_then(|value| {
+                resolve(value, "IfcRectangleHollowProfileDef")
+                    .or_else(|| resolve(value, "IfcCircleHollowProfileDef"))
+            });
         if matches!(solid.entity.as_str(), "IfcFixedReferenceSweptAreaSolid" | "IfcRevolvedAreaSolid")
             || surface_section.is_some()
         {
@@ -2361,9 +2361,10 @@ impl ModelData {
                 "IfcExtrudedAreaSolid" => {
                     !reference_profile_decimal_fields(&profile.entity).is_empty()
                 }
-                "IfcFixedReferenceSweptAreaSolid" => fixed_reference_hollow_section(&profile.entity),
+                "IfcFixedReferenceSweptAreaSolid" | "IfcSurfaceCurveSweptAreaSolid" => {
+                    planar_sweep_hollow_section(&profile.entity)
+                }
                 "IfcRevolvedAreaSolid" => profile.entity == "IfcCircleHollowProfileDef",
-                "IfcSurfaceCurveSweptAreaSolid" => profile.entity == "IfcRectangleHollowProfileDef",
                 _ => false,
             };
             scoped.then_some(index)

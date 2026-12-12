@@ -773,3 +773,171 @@ fn surface_sweep_preserves_exact_profile_numbers_and_rejects_lost_frame_digits()
         assert!(error.contains(field) && error.contains("authored decimal"), "{error}");
     }
 }
+
+fn circular_surface_sweep_metadata() -> Value {
+    let mut m = surface_sweep_metadata();
+    m["ifc_records"][1] = circular_metadata()["ifc_records"][1].clone();
+    m["objects"][0]["ifc_class"] = json!("IfcPipeFitting");
+    m
+}
+
+#[test]
+fn circular_surface_sweep_reuses_the_authored_plane_arc_and_pipe_section() {
+    let wire = export(&source(&circular_surface_sweep_metadata())).unwrap();
+    let (solid, args) = step_fields(&wire, "=IFCSURFACECURVESWEPTAREASOLID(");
+    let (plane, plane_args) = step_fields(&wire, "=IFCPLANE(");
+    let (ring, fields) = circle_profile(&wire);
+    assert_eq!(&fields[..2], [".AREA.", "'Authored hollow circle'"]);
+    assert_eq!(&fields[3..], ["8.25", "1.125"]);
+    assert_eq!(args[0], ring);
+    assert_eq!(&args[3..], ["$", "$", plane]);
+
+    let profile = step_entity_at(&wire, fields[2], "IFCAXIS2PLACEMENT2D");
+    let (center, direction) = profile.split_once(',').unwrap();
+    assert_eq!(step_entity_at(&wire, center, "IFCCARTESIANPOINT"), "(1.25,-2.0)");
+    assert_eq!(step_entity_at(&wire, direction, "IFCDIRECTION"), "(0.0,1.0)");
+
+    assert_ne!(args[1], plane_args[0]);
+    let pose = step_entity_at(&wire, plane_args[0], "IFCAXIS2PLACEMENT3D");
+    let p = pose.split(',').collect::<Vec<_>>();
+    assert_eq!(step_entity_at(&wire, p[0], "IFCCARTESIANPOINT"), "(13.0,-11.0,9.0)");
+    assert_eq!(step_entity_at(&wire, p[1], "IFCDIRECTION"), "(0.0,0.0,-2.0)");
+    assert_eq!(step_entity_at(&wire, p[2], "IFCDIRECTION"), "(3.0,0.0,0.0)");
+
+    let solid_pose = step_entity_at(&wire, args[1], "IFCAXIS2PLACEMENT3D");
+    let location = solid_pose.split(',').next().unwrap();
+    assert_eq!(step_entity_at(&wire, location, "IFCCARTESIANPOINT"), "(2.0,-3.0,4.0)");
+    let arc = step_entity_at(&wire, args[2], "IFCINDEXEDPOLYCURVE");
+    assert!(arc.contains("IFCARCINDEX((3,1,2))"));
+    let point_list = step_entity_at(&wire, arc.split(',').next().unwrap(), "IFCCARTESIANPOINTLIST3D");
+    assert!(point_list.contains("(700.0,0.0,99.0)"));
+    assert!(point_list.contains("'middle','end','start','unused'"));
+    assert_eq!(wire.matches(&format!(",'Reference','AdvancedSweptSolid',({solid}));")).count(), 1);
+    assert_eq!(wire.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(wire.matches("'Body','Tessellation'").count(), 1);
+    assert!(!wire.contains(".PLANEANGLEUNIT."));
+    assert!(!wire.contains("=IFCFIXEDREFERENCESWEPTAREASOLID("));
+
+    // The corresponding existing hollow-rectangle duct and fixed circle remain separate.
+    let duct = export(&source(&surface_sweep_metadata())).unwrap();
+    assert!(duct.contains("=IFCDUCTFITTING("));
+    assert!(duct.contains("=IFCRECTANGLEHOLLOWPROFILEDEF("));
+    assert!(duct.contains("=IFCSURFACECURVESWEPTAREASOLID("));
+    let fixed = export(&source(&circular_metadata())).unwrap();
+    assert!(fixed.contains("=IFCCIRCLEHOLLOWPROFILEDEF("));
+    assert!(fixed.contains("=IFCFIXEDREFERENCESWEPTAREASOLID("));
+    assert!(!fixed.contains("=IFCSURFACECURVESWEPTAREASOLID("));
+}
+
+#[test]
+fn circular_surface_sweep_keeps_optional_frames_unset_and_surface_normal_signed() {
+    for null in [false, true] {
+        let mut m = circular_surface_sweep_metadata();
+        for (alias, attrs) in [
+            ("reference-plane-frame", &["Axis","RefDirection"][..]),
+            ("sweep", &["Position"][..]),
+            ("section", &["Position"][..]),
+        ] {
+            let frame = surface_fields(&mut m, alias).as_object_mut().unwrap();
+            for &attr in attrs {
+                if null {
+                    frame.insert(attr.into(), Value::Null);
+                } else {
+                    frame.remove(attr);
+                }
+            }
+        }
+        let wire = export(&source(&m)).unwrap();
+        let (_, plane) = step_fields(&wire, "=IFCPLANE(");
+        assert!(step_entity_at(&wire, plane[0], "IFCAXIS2PLACEMENT3D").ends_with(",$,$"));
+        assert_eq!(step_fields(&wire, "=IFCSURFACECURVESWEPTAREASOLID(").1[1], "$");
+        assert_eq!(circle_profile(&wire).1[2], "$");
+        assert!(wire.contains("'Reference','AdvancedSweptSolid'"));
+    }
+
+    let mut sign_changed = circular_surface_sweep_metadata();
+    surface_fields(&mut sign_changed, "reference-plane-normal")["DirectionRatios"] = json!([0,0,2]);
+    let wire = export(&source(&sign_changed)).unwrap();
+    let (_, args) = step_fields(&wire, "=IFCPLANE(");
+    let pose = step_entity_at(&wire, args[0], "IFCAXIS2PLACEMENT3D");
+    assert_eq!(step_entity_at(&wire, pose.split(',').nth(1).unwrap(), "IFCDIRECTION"), "(0.0,0.0,2.0)");
+}
+
+#[test]
+fn circular_surface_native_checks_wr1_and_preserves_unbound_raw_data() {
+    let fixture = source(&circular_surface_sweep_metadata());
+    let below = with_circular_dimension(&fixture, "WallThickness", "1.125", "8.249999999999998");
+    let wire = export(&below).unwrap();
+    assert_eq!(&circle_profile(&wire).1[3..], ["8.25","8.249999999999998"]);
+    for wall in ["8.25","8.250000000000002"] {
+        let text = with_circular_dimension(&fixture, "WallThickness", "1.125", wall);
+        let error = export(&text).unwrap_err();
+        assert!(error.contains(".SweptArea.WallThickness") && error.contains("IfcCircleHollowProfileDef.WR1"), "{error}");
+    }
+    for (field, before, invalid) in [("WallThickness","1.125","0"),("Radius","8.25","-1")] {
+        let text = with_circular_dimension(&fixture, field, before, invalid);
+        let error = export(&text).unwrap_err();
+        assert!(error.contains(field) && error.contains("IfcPositiveLengthMeasure"), "{error}");
+    }
+
+    let mut raw = circular_surface_sweep_metadata();
+    raw["objects"][0]["reference_swept_solid"] = Value::Null;
+    surface_fields(&mut raw, "section")["WallThickness"] = json!(8.25);
+    let wire = export(&source(&raw)).unwrap();
+    assert_eq!(&circle_profile(&wire).1[3..], ["8.25","8.25"]);
+    assert!(wire.contains("=IFCSURFACECURVESWEPTAREASOLID("));
+    assert!(!wire.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
+fn circular_surface_native_retains_the_existing_active_plane_and_profile_class_gates() {
+    for (key, field, value) in [
+        ("reference-plane-origin","Coordinates",json!([13,-11,9.125])),
+        ("arc-points","CoordList",json!([[32,24,9.125],[0,40,9],[40,0,9],[700,0,99]])),
+    ] {
+        let mut m = circular_surface_sweep_metadata();
+        surface_fields(&mut m, key)[field] = value;
+        let err = export(&source(&m)).unwrap_err();
+        assert!(err.contains(".Directrix") && err.contains("ReferenceSurface plane"), "{err}");
+
+        m["objects"][0].as_object_mut().unwrap().remove("reference_swept_solid");
+        let raw = export(&source(&m)).unwrap();
+        assert!(raw.contains("=IFCSURFACECURVESWEPTAREASOLID(") && raw.contains("9.125"));
+        assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+    }
+
+    let mut other = circular_surface_sweep_metadata();
+    other["ifc_records"][1]["entity"] = json!("IfcCircleProfileDef");
+    surface_fields(&mut other, "section").as_object_mut().unwrap().remove("WallThickness");
+    let err = export(&source(&other)).unwrap_err();
+    assert!(err.contains(".SweptArea") && err.contains("IfcCircleProfileDef") &&
+            err.contains("IfcCircleHollowProfileDef"), "{err}");
+}
+
+#[test]
+fn circular_surface_native_recovers_exact_lengths_and_captures_both_placed_graphs() {
+    let fixture = source(&circular_surface_sweep_metadata());
+    // Wire transport only: do not infer hydraulic geometry from these exact tokens.
+    let radius = with_circular_dimension(&fixture, "Radius", "8.25", "9007199254740993e0");
+    assert_eq!(circle_profile(&export(&radius).unwrap()).1[3], "9007199254740993.0");
+    let wall = with_circular_dimension(
+        &fixture, "WallThickness", "1.125", "239999999999999960000000000000e-30",
+    );
+    assert_eq!(circle_profile(&export(&wall).unwrap()).1[4], "0.23999999999999996");
+
+    for (plain, inexact, key) in [
+        ("\"Radius\":8.25", "\"Radius\":8.2500000000000000001", ".Radius"),
+        ("\"WallThickness\":1.125", "\"WallThickness\":1e-400", ".WallThickness"),
+        ("[13,-11,9]", "[13.00000000000000000001,-11,9]", ".Coordinates[0]"),
+        ("[0,0,-2]", "[0,0,-2.00000000000000000001]", ".DirectionRatios[2]"),
+        ("[3,0,0]", "[3.00000000000000000001,0,0]", ".DirectionRatios[0]"),
+        ("[32,24,9]", "[32,24,9.00000000000000000001]", ".CoordList[0][2]"),
+        ("[1.25,-2.0]", "[1.25,-2.00000000000000000001]", ".Coordinates[1]"),
+        ("[0,1]", "[0,1.00000000000000000001]", ".DirectionRatios[1]"),
+        ("[2,-3,4]", "[2,-3,4.00000000000000000001]", ".Coordinates[2]"),
+    ] {
+        assert_eq!(fixture.matches(plain).count(), 1, "{plain}");
+        let err = export(&fixture.replacen(plain, inexact, 1)).unwrap_err();
+        assert!(err.contains(key) && err.contains("authored decimal"), "{err}");
+    }
+}
