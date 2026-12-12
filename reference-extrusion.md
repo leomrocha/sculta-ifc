@@ -4,7 +4,8 @@
 
 `objects[].reference_swept_solid: {"ref":"author-key"}` references the exact
 authored `IfcExtrudedAreaSolid`, `IfcExtrudedAreaSolidTapered`, or supported
-`IfcFixedReferenceSweptAreaSolid` or `IfcRevolvedAreaSolid` in [`ifc_records`](schema-records.md). The owner
+`IfcFixedReferenceSweptAreaSolid`, `IfcRevolvedAreaSolid` or `IfcSurfaceCurveSweptAreaSolid`
+in [`ifc_records`](schema-records.md). The owner
 must be an evaluated Sculta occurrence with an IFC Body and local placement.
 The selector identifies the owner without filtering the scene. Omit the
 field or use `null` to leave the occurrence unchanged.
@@ -119,6 +120,13 @@ still use the **Sculta scene length unit**. Direction ratios are dimensionless.
   It does not derive the bend from them or compute air flow, duct sizing
   or a new Body. The exact linked numeric fields must keep their authored value.
   Readback of this reference does not certify receiver support for other shapes.
+
+### Surface-curve arc on an authored plane
+
+- Supply an authored [IfcSurfaceCurveSweptAreaSolid](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSurfaceCurveSweptAreaSolid.htm), its `IfcRectangleHollowProfileDef` with `ProfileType: "AREA"`, and `ReferenceSurface` pointing to an authored `IfcPlane`. The profile's dimensions, wall and optional fillets use the existing hollow-rectangle checks.
+- The plane's authored `IfcAxis2Placement3D` supplies a 3D location. Supply `Axis` and `RefDirection` together, or leave both unset. The native route accepts a signed normal along a coordinate axis. Unset axes are interpreted for the plane check without adding them to the output. The signed authored normal and in-plane reference direction remain unchanged.
+- Supply one untrimmed indexed circular arc in 3D. Its three active points lie in the authored plane, in their shared object frame before the optional solid placement. Unused rows and tags remain in the point bank. The attachment checks exact source decimals for the selected resources and does not rotate, project or reconstruct them. Other surfaces and directrices can use the existing IFC record route.
+- The exporter writes the supplied solid as `Reference/AdvancedSweptSolid`. Body, Axis, placement, ports and connections remain separate. This does not compute flow, sizing or a new Body. The exact coordinate-axis plane check defines this native attachment, not a tolerance rule for all permitted IFC surfaces.
 
 ### Arbitrary closed polygon checks
 

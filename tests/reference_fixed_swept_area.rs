@@ -575,3 +575,201 @@ fn circular_fixed_keeps_authored_system_members_ports_and_type_binding() {
         assert_eq!(wire.contains("'Reference','AdvancedSweptSolid'"), attached);
     }
 }
+
+fn surface_sweep_metadata() -> Value {
+    let mut m = hollow_metadata();
+    m["ifc_records"][0]["entity"] = json!("IfcSurfaceCurveSweptAreaSolid");
+    let sweep = m["ifc_records"][0]["fields"].as_object_mut().unwrap();
+    sweep.remove("FixedReference");
+    sweep.insert("ReferenceSurface".into(), json!({"ref":"authored-reference-plane"}));
+    m["ifc_records"].as_array_mut().unwrap().extend([
+        json!({"entity":"IfcPlane","key":"authored-reference-plane",
+               "fields":{"Position":{"ref":"reference-plane-frame"}}}),
+        json!({"entity":"IfcAxis2Placement3D","key":"reference-plane-frame",
+               "fields":{"Location":{"ref":"reference-plane-origin"},
+                         "Axis":{"ref":"reference-plane-normal"},
+                         "RefDirection":{"ref":"reference-plane-x"}}}),
+        json!({"entity":"IfcCartesianPoint","key":"reference-plane-origin",
+               "fields":{"Coordinates":[13,-11,9]}}),
+        json!({"entity":"IfcDirection","key":"reference-plane-normal",
+               "fields":{"DirectionRatios":[0,0,-2]}}),
+        json!({"entity":"IfcDirection","key":"reference-plane-x",
+               "fields":{"DirectionRatios":[3,0,0]}}),
+    ]);
+    m
+}
+
+fn surface_fields<'a>(input: &'a mut Value, key: &str) -> &'a mut Value {
+    &mut input["ifc_records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["key"] == key)
+        .unwrap_or_else(|| panic!("missing {key}"))["fields"]
+}
+
+fn step_entity_at<'a>(wire: &'a str, id: &str, name: &str) -> &'a str {
+    let prefix = format!("{id}={name}(");
+    wire.lines()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap_or_else(|| panic!("missing {prefix}"))
+        .strip_suffix(");")
+        .expect("terminated STEP record")
+}
+
+#[test]
+fn attaches_the_authored_surface_and_active_arc_in_separate_frames() {
+    let wire = export(&source(&surface_sweep_metadata())).unwrap();
+    let (solid, args) = step_fields(&wire, "=IFCSURFACECURVESWEPTAREASOLID(");
+    let (plane, plane_args) = step_fields(&wire, "=IFCPLANE(");
+    let (section, section_args) = hollow_record(&wire);
+    assert_eq!(args[0], section);
+    assert_eq!(&args[3..], ["$", "$", plane]);
+    assert_eq!(&section_args[3..], ["14.5", "6.25", "1.125", "0.375", "1.5"]);
+    assert_eq!(plane_args.len(), 1);
+    let plane_pose = step_entity_at(&wire, plane_args[0], "IFCAXIS2PLACEMENT3D");
+    let frame = plane_pose.split(',').collect::<Vec<_>>();
+    assert_eq!(step_entity_at(&wire, frame[0], "IFCCARTESIANPOINT"), "(13.0,-11.0,9.0)");
+    assert_eq!(step_entity_at(&wire, frame[1], "IFCDIRECTION"), "(0.0,0.0,-2.0)");
+    assert_eq!(step_entity_at(&wire, frame[2], "IFCDIRECTION"), "(3.0,0.0,0.0)");
+    assert_ne!(args[1], plane_args[0]);
+    let solid_pose = step_entity_at(&wire, args[1], "IFCAXIS2PLACEMENT3D");
+    let solid_origin = solid_pose.split(',').next().unwrap();
+    assert_eq!(step_entity_at(&wire, solid_origin, "IFCCARTESIANPOINT"), "(2.0,-3.0,4.0)");
+    let arc = step_entity_at(&wire, args[2], "IFCINDEXEDPOLYCURVE");
+    assert!(arc.contains("IFCARCINDEX((3,1,2))"));
+    let point_list = arc.split(',').next().unwrap();
+    let original_points = step_entity_at(&wire, point_list, "IFCCARTESIANPOINTLIST3D");
+    assert!(original_points.contains("(700.0,0.0,99.0)"));
+    assert!(original_points.contains("'middle','end','start','unused'"));
+    assert_eq!(wire.matches(&format!(",'Reference','AdvancedSweptSolid',({solid}));")).count(), 1);
+    assert_eq!(wire.matches("'Body','Tessellation'").count(), 1);
+    assert_eq!(wire.matches("'Axis','Curve3D'").count(), 1);
+    assert!(!wire.contains(".PLANEANGLEUNIT."));
+    assert!(!wire.contains("=IFCFIXEDREFERENCESWEPTAREASOLID("));
+}
+
+#[test]
+fn surface_sweep_keeps_signed_principal_plane_directions_and_unset_frame_axes() {
+    let origin = [13, -11, 9];
+    let points = [[32,24,9],[0,40,9],[40,0,9],[700,0,99]];
+    for (perm, normal_sign) in [([0,1,2], 2), ([2,0,1], -2), ([1,2,0], -2)] {
+        let reorder = |v: [i32; 3]| perm.map(|idx| v[idx]);
+        let mut m = surface_sweep_metadata();
+        for (alias, field, value) in [
+            ("reference-plane-origin", "Coordinates", json!(reorder(origin))),
+            ("reference-plane-normal", "DirectionRatios", json!(reorder([0,0,normal_sign]))),
+            ("reference-plane-x", "DirectionRatios", json!(reorder([3,0,0]))),
+            ("arc-points", "CoordList", json!(points.map(reorder))),
+        ] {
+            surface_fields(&mut m, alias)[field] = value;
+        }
+        let wire = export(&source(&m)).unwrap();
+        let (_, args) = step_fields(&wire, "=IFCPLANE(");
+        let pose = step_entity_at(&wire, args[0], "IFCAXIS2PLACEMENT3D");
+        let axis = pose.split(',').nth(1).unwrap();
+        let [x,y,z] = reorder([0,0,normal_sign]);
+        assert_eq!(step_entity_at(&wire, axis, "IFCDIRECTION"), format!("({x}.0,{y}.0,{z}.0)"));
+        assert!(wire.contains("'Reference','AdvancedSweptSolid'"));
+    }
+
+    for explicit_null in [false,true] {
+        let mut m = surface_sweep_metadata();
+        let frame = surface_fields(&mut m, "reference-plane-frame").as_object_mut().unwrap();
+        for field in ["Axis","RefDirection"] {
+            if explicit_null {
+                frame.insert(field.into(), Value::Null);
+            } else {
+                frame.remove(field);
+            }
+        }
+        surface_fields(&mut m, "sweep")["Position"] = Value::Null;
+        let wire = export(&source(&m)).unwrap();
+        let (_, args) = step_fields(&wire, "=IFCPLANE(");
+        assert!(step_entity_at(&wire, args[0], "IFCAXIS2PLACEMENT3D").ends_with(",$,$"));
+        assert_eq!(step_fields(&wire, "=IFCSURFACECURVESWEPTAREASOLID(").1[1], "$");
+        assert!(wire.contains("'Reference','AdvancedSweptSolid'"));
+    }
+}
+
+#[test]
+fn surface_sweep_checks_plane_incidence_and_keeps_raw_unbound_graph() {
+    for (key, field, value) in [
+        ("reference-plane-origin", "Coordinates", json!([13,-11,9.125])),
+        ("arc-points", "CoordList", json!([[32,24,9.125],[0,40,9],[40,0,9],[700,0,99]])),
+    ] {
+        let mut m = surface_sweep_metadata();
+        surface_fields(&mut m, key)[field] = value;
+        let error = export(&source(&m)).unwrap_err();
+        let words = error.to_ascii_lowercase();
+        assert!(words.contains("reference_swept_solid") && words.contains("plane"), "{error}");
+
+        for use_null in [true, false] {
+            if use_null {
+                m["objects"][0]["reference_swept_solid"] = Value::Null;
+            } else {
+                m["objects"][0].as_object_mut().unwrap().remove("reference_swept_solid");
+            }
+            let wire = export(&source(&m)).unwrap();
+            assert!(wire.contains("=IFCSURFACECURVESWEPTAREASOLID("));
+            assert!(wire.contains("=IFCPLANE(") && wire.contains("9.125"));
+            assert!(!wire.contains("'Reference','AdvancedSweptSolid'"));
+        }
+    }
+}
+
+#[test]
+fn surface_sweep_keeps_unrelated_selects_and_trim_outside_its_native_scope() {
+    let mut other_surface = surface_sweep_metadata();
+    let row = other_surface["ifc_records"].as_array_mut().unwrap()
+        .iter_mut().find(|r| r["key"] == "authored-reference-plane").unwrap();
+    row["entity"] = json!("IfcCylindricalSurface");
+    row["fields"]["Radius"] = json!(40);
+    let error = export(&source(&other_surface)).unwrap_err();
+    assert!(error.contains("ReferenceSurface") && error.contains("IfcPlane"), "{error}");
+
+    let mut other_profile = surface_sweep_metadata();
+    other_profile["ifc_records"][1] = metadata()["ifc_records"][1].clone();
+    let error = export(&source(&other_profile)).unwrap_err();
+    assert!(error.contains("SweptArea") && error.contains("IfcRectangleHollowProfileDef"), "{error}");
+
+    for (key, field, value, text) in [
+        ("reference-plane-frame", "Axis", Value::Null, "AxisAndRefDirProvision"),
+        ("sweep", "StartParam", json!({"as":"IfcParameterValue","value":0}), "StartParam"),
+        ("section", "WallThickness", json!(3.125), "ValidWallThickness"),
+    ] {
+        let mut m = surface_sweep_metadata();
+        surface_fields(&mut m, key)[field] = value;
+        let error = export(&source(&m)).unwrap_err();
+        assert!(error.contains(text), "{text}: {error}");
+    }
+
+    let mut oblique = surface_sweep_metadata();
+    surface_fields(&mut oblique, "reference-plane-normal")["DirectionRatios"] = json!([1,1,-2]);
+    let error = export(&source(&oblique)).unwrap_err();
+    assert!(error.contains("ReferenceSurface") && error.to_ascii_lowercase().contains("coordinate"), "{error}");
+}
+
+#[test]
+fn surface_sweep_preserves_exact_profile_numbers_and_rejects_lost_frame_digits() {
+    let fixture = source(&surface_sweep_metadata());
+    let recover = with_circular_dimension(
+        &fixture, "WallThickness", "1.125", "239999999999999960000000000000e-30",
+    );
+    let wire = export(&recover).unwrap();
+    assert_eq!(hollow_record(&wire).1[5], "0.23999999999999996");
+
+    for (literal, changed, field) in [
+        ("[13,-11,9]", "[13,-11,9.00000000000000000001]", ".Coordinates[2]"),
+        ("[0,0,-2]", "[0,0,-2.00000000000000000001]", ".DirectionRatios[2]"),
+        ("[3,0,0]", "[3.00000000000000000001,0,0]", ".DirectionRatios[0]"),
+        ("[32,24,9]", "[32,24,9.00000000000000000001]", ".CoordList[0][2]"),
+        ("[1.25,-2.0]", "[1.25,-2.00000000000000000001]", ".Coordinates[1]"),
+        ("[2,-3,4]", "[2,-3,4.00000000000000000001]", ".Coordinates[2]"),
+        ("\"WallThickness\":1.125", "\"WallThickness\":1.12500000000000000001", ".WallThickness"),
+    ] {
+        assert_eq!(fixture.matches(literal).count(), 1, "{literal}");
+        let error = export(&fixture.replacen(literal, changed, 1)).unwrap_err();
+        assert!(error.contains(field) && error.contains("authored decimal"), "{error}");
+    }
+}

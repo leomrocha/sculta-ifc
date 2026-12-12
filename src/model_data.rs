@@ -1654,7 +1654,7 @@ fn visit_recoverable_profile_decimals<'a>(
         let Some(sweep) = records.get(&attachment.r#ref).filter(|record| {
             matches!(
                 record.entity.as_str(),
-                "IfcExtrudedAreaSolid" | "IfcFixedReferenceSweptAreaSolid"
+                "IfcExtrudedAreaSolid" | "IfcFixedReferenceSweptAreaSolid" | "IfcSurfaceCurveSweptAreaSolid"
             )
         }) else {
             continue;
@@ -1669,6 +1669,9 @@ fn visit_recoverable_profile_decimals<'a>(
         let Some(profile) = records.get(&profile_ref.r#ref).filter(|record| {
             if sweep.entity == "IfcFixedReferenceSweptAreaSolid" {
                 return fixed_reference_hollow_section(&record.entity);
+            }
+            if sweep.entity == "IfcSurfaceCurveSweptAreaSolid" {
+                return record.entity == "IfcRectangleHollowProfileDef";
             }
             matches!(
                 record.entity.as_str(),
@@ -1959,7 +1962,13 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         let Some((solid_index, solid)) = by_key.get(attachment.r#ref.as_str()).copied() else {
             continue;
         };
-        if matches!(solid.entity.as_str(), "IfcFixedReferenceSweptAreaSolid" | "IfcRevolvedAreaSolid") {
+        let surface_section = (solid.entity == "IfcSurfaceCurveSweptAreaSolid")
+            .then(|| solid.fields.get("SweptArea"))
+            .flatten()
+            .and_then(|value| resolve(value, "IfcRectangleHollowProfileDef"));
+        if matches!(solid.entity.as_str(), "IfcFixedReferenceSweptAreaSolid" | "IfcRevolvedAreaSolid")
+            || surface_section.is_some()
+        {
             if solid.entity == "IfcRevolvedAreaSolid" {
                 fields.insert((solid_index, "Angle"));
                 if let Some((_, axis)) = solid.fields.get("Axis")
@@ -2000,9 +2009,14 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                     .fields
                     .get("SweptArea")
                     .and_then(|value| resolve(value, "IfcCircleHollowProfileDef"))
-            });
+            }).or(surface_section);
+            let plane = surface_section
+                .and_then(|_| solid.fields.get("ReferenceSurface"))
+                .and_then(|value| resolve(value, "IfcPlane"))
+                .map(|(_, record)| record);
             for (record, kind) in [
                 (Some(solid), "IfcAxis2Placement3D"),
+                (plane, "IfcAxis2Placement3D"),
                 (
                     placed_profile.map(|(_, profile)| profile),
                     "IfcAxis2Placement2D",
@@ -2332,6 +2346,7 @@ impl ModelData {
                     "IfcExtrudedAreaSolid"
                         | "IfcFixedReferenceSweptAreaSolid"
                         | "IfcRevolvedAreaSolid"
+                        | "IfcSurfaceCurveSweptAreaSolid"
                 ) || !reference_profile_decimal_fields(&record.entity).is_empty()
             })
             .filter_map(|(index, record)| record.key.as_deref().map(|key| (key, (index, record))))
@@ -2346,6 +2361,7 @@ impl ModelData {
                 }
                 "IfcFixedReferenceSweptAreaSolid" => fixed_reference_hollow_section(&profile.entity),
                 "IfcRevolvedAreaSolid" => profile.entity == "IfcCircleHollowProfileDef",
+                "IfcSurfaceCurveSweptAreaSolid" => profile.entity == "IfcRectangleHollowProfileDef",
                 _ => false,
             };
             scoped.then_some(index)

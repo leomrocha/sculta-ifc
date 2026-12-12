@@ -809,6 +809,7 @@ pub(crate) enum ReferenceSweep {
     Straight(Id),
     Tapered(Id),
     FixedReference(Id),
+    SurfaceCurve(Id),
     Revolved(Id),
 }
 
@@ -816,7 +817,9 @@ impl ReferenceSweep {
     pub(crate) fn geometry_and_type(self) -> (Id, &'static str) {
         match self {
             Self::Straight(id) | Self::Revolved(id) => (id, "SweptSolid"),
-            Self::Tapered(id) | Self::FixedReference(id) => (id, "AdvancedSweptSolid"),
+            Self::Tapered(id) | Self::FixedReference(id) | Self::SurfaceCurve(id) => {
+                (id, "AdvancedSweptSolid")
+            }
         }
     }
 }
@@ -2010,12 +2013,14 @@ impl<'data> PreparedRecords<'data, '_> {
                 "IfcExtrudedAreaSolidTapered",
                 "IfcFixedReferenceSweptAreaSolid",
                 "IfcRevolvedAreaSolid",
+                "IfcSurfaceCurveSweptAreaSolid",
             ],
             path,
         )?;
         let tapered = solid.entity == "IfcExtrudedAreaSolidTapered";
         let fixed_reference = solid.entity == "IfcFixedReferenceSweptAreaSolid";
         let revolved = solid.entity == "IfcRevolvedAreaSolid";
+        let surface_curve = solid.entity == "IfcSurfaceCurveSweptAreaSolid";
         let profile_at = format!("{path}.SweptArea");
         let profile_key = authored_ref_key(solid.fields.get("SweptArea"), &profile_at)?;
         let start_classes: &[&str] = if tapered {
@@ -2028,6 +2033,8 @@ impl<'data> PreparedRecords<'data, '_> {
             ]
         } else if revolved {
             &["IfcRectangleProfileDef", "IfcCircleHollowProfileDef"]
+        } else if surface_curve {
+            &["IfcRectangleHollowProfileDef"]
         } else {
             &[
                 "IfcRectangleProfileDef",
@@ -2128,6 +2135,13 @@ impl<'data> PreparedRecords<'data, '_> {
                 self.solid_position(position, &format!("{path}.Position"))?;
             }
             return Ok(ReferenceSweep::FixedReference(id));
+        }
+        if surface_curve {
+            self.validate_surface_curve_sweep(solid, path, length_unit)?;
+            if let Some(position) = supplied_field(solid, "Position") {
+                self.solid_position(position, &format!("{path}.Position"))?;
+            }
+            return Ok(ReferenceSweep::SurfaceCurve(id));
         }
         if tapered {
             // The released IfcTaperedSweptAreaProfiles rule permits equal
@@ -2339,13 +2353,8 @@ impl<'data> PreparedRecords<'data, '_> {
             ));
         }
         let directrix_at = format!("{path}.Directrix");
-        let (_, curve) = self.authored_record_reference(
-            solid.fields.get("Directrix"),
-            "IfcIndexedPolyCurve",
-            &directrix_at,
-        )?;
-        let points = self.read_indexed_arc_points(
-            curve,
+        let points = self.coordinate_sweep_arc(
+            solid,
             &directrix_at,
             "the fixed-reference Directrix must not self-intersect",
         )?;
@@ -2362,6 +2371,28 @@ impl<'data> PreparedRecords<'data, '_> {
                 "this attachment requires an arc in the perpendicular coordinate plane",
             ));
         }
+        Self::validate_coordinate_sweep_arc(points, &directrix_at, length)
+    }
+
+    fn coordinate_sweep_arc(
+        &self,
+        solid: &AuthoredRecord,
+        path: &str,
+        self_intersect_error: &str,
+    ) -> Result<[&'data [Value]; 3], ExportError> {
+        let (_, curve) = self.authored_record_reference(
+            solid.fields.get("Directrix"),
+            "IfcIndexedPolyCurve",
+            path,
+        )?;
+        self.read_indexed_arc_points(curve, path, self_intersect_error)
+    }
+
+    fn validate_coordinate_sweep_arc(
+        points: [&[Value]; 3],
+        directrix_at: &str,
+        length: IfcLength,
+    ) -> Result<(), ExportError> {
         let xyz = Self::arc_xyz(points);
         CircularArcGeometry::at_context_precision(
             xyz.each_ref().map(|p| p.as_slice()),
@@ -2374,6 +2405,69 @@ impl<'data> PreparedRecords<'data, '_> {
             )
         })?;
         Ok(())
+    }
+
+    fn validate_surface_curve_sweep(
+        &self,
+        solid: &AuthoredRecord,
+        path: &str,
+        length: IfcLength,
+    ) -> Result<(), ExportError> {
+        for trim in ["StartParam", "EndParam"] {
+            if supplied_field(solid, trim).is_some() {
+                return Err(invalid(
+                    &format!("{path}.{trim}"),
+                    "explicit trims are outside the surface-curve sweep attachment",
+                ));
+            }
+        }
+        let surface_at = format!("{path}.ReferenceSurface");
+        let (_, surface) = self.authored_record_reference(
+            solid.fields.get("ReferenceSurface"),
+            "IfcPlane",
+            &surface_at,
+        )?;
+        let pose_at = format!("{surface_at}.Position");
+        let (_, pose) = self.authored_record_reference(
+            surface.fields.get("Position"),
+            "IfcAxis2Placement3D",
+            &pose_at,
+        )?;
+        self.validate_solid_position(pose, &pose_at)?;
+        let axis = if let Some(normal) = supplied_field(pose, "Axis") {
+            let normal_at = format!("{pose_at}.Axis");
+            let normal = self.authored_direction::<3>(Some(normal), &normal_at)?;
+            let axis = normal.iter().position(|v| !v.is_zero())
+                .expect("validated nonzero authored direction");
+            if normal.iter().enumerate().any(|(i, v)| i != axis && !v.is_zero()) {
+                return Err(invalid(&normal_at, "the native plane requires a normal along one coordinate axis"));
+            }
+            axis
+        } else {
+            // Interpret the released default only for this check. Do not write axes.
+            2
+        };
+        let origin_at = format!("{pose_at}.Location");
+        let origin = self.authored_point_coordinates(
+            pose.fields.get("Location"),
+            &origin_at,
+            PointDimension::Three,
+        )?;
+        let along = |point: &[Value]| point[axis].as_number().and_then(ScaledRatio::from_number);
+        let origin = along(origin).ok_or_else(|| invalid(&origin_at, "expected exact finite coordinates"))?;
+        let directrix_at = format!("{path}.Directrix");
+        let points = self.coordinate_sweep_arc(
+            solid,
+            &directrix_at,
+            "the surface-curve Directrix must not self-intersect",
+        )?;
+        // Both authored resources use the same object frame before the solid's
+        // optional positioning. In this native principal-axis slice, the active
+        // arc samples must lie exactly in the authored plane.
+        if points.iter().any(|point| along(point) != Some(origin)) {
+            return Err(invalid(&directrix_at, "active arc points must lie in the authored ReferenceSurface plane"));
+        }
+        Self::validate_coordinate_sweep_arc(points, &directrix_at, length)
     }
 
     fn validate_voided_profile(
@@ -2873,6 +2967,10 @@ impl<'data> PreparedRecords<'data, '_> {
     fn solid_position(&self, reference: &Value, path: &str) -> Result<(), ExportError> {
         let (_, position) =
             self.authored_record_reference(Some(reference), "IfcAxis2Placement3D", path)?;
+        self.validate_solid_position(position, path)
+    }
+
+    fn validate_solid_position(&self, position: &AuthoredRecord, path: &str) -> Result<(), ExportError> {
         self.authored_point(
             position.fields.get("Location"),
             &format!("{path}.Location"),
