@@ -3187,7 +3187,23 @@ impl ModelData {
         Ok(())
     }
 
+    pub(crate) fn authored_asset_ids(&self) -> BTreeSet<&str> {
+        if !self
+            .relationships
+            .iter()
+            .any(|r| r.kind == RelationshipKind::Groups)
+        {
+            return BTreeSet::new();
+        }
+        self.ifc_records
+            .iter()
+            .filter(|record| record.entity == "IfcAsset")
+            .filter_map(AuthoredRecord::authored_global_id)
+            .collect()
+    }
+
     fn validate_relationships(&self, endpoints: &BTreeSet<&str>) -> Result<(), ModelDataError> {
+        let authored_assets = self.authored_asset_ids();
         let mut decomposition = BTreeMap::new();
         let mut containment = BTreeSet::new();
         let authored_histories = self
@@ -3313,6 +3329,8 @@ impl ModelData {
                     ));
                 }
             } else if relation.kind != RelationshipKind::AssignsProductsToTask
+                && !(relation.kind == RelationshipKind::Groups
+                    && authored_assets.contains(relation.relating_id.as_str()))
                 && (relation.kind != RelationshipKind::AssignsToProduct
                     || !self.types.iter().any(|entry| {
                         !entry.id.is_empty() && entry.id == relation.relating_id

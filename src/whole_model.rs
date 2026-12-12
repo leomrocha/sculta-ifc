@@ -4,7 +4,7 @@ use crate::{
     ifc,
     model_data::{
         AuthoredGeometryReference, ModelData, ObjectData, Occurrence, OccurrenceKind,
-        PortFrameData, RelationshipKind,
+        PortFrameData, RelationshipData, RelationshipKind,
     },
     occurrence,
     schema_records::{
@@ -697,7 +697,7 @@ pub(crate) fn export(
     definitions.extend(whole::write_groups(&mut out, &mut ids, groups));
     whole::declare(&mut out, &mut ids, ctx.project, &definitions);
     whole_semantics::reserve(&mut out, meta, &mut by_id, &mut classes)?;
-    relations(&mut out, &mut ids, meta, &by_id, &classes)?;
+    let deferred_asset_groups = relations(&mut out, &mut ids, meta, &by_id, &classes)?;
     apertures(&mut out, &mut ids, meta, &by_id, &classes)?;
     crate::projections::write(&mut out, &mut ids, &meta.projections, &by_id)?;
     let deferred_boundaries = boundaries(&mut out, &mut ids, meta, &by_id, &classes, scene.unit)?;
@@ -798,6 +798,7 @@ pub(crate) fn export(
     write_performance_history_assignments(&mut out, &mut ids, meta, &records)?;
     write_task_assignments(&mut out, &mut ids, meta, &records)?;
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
+    write_asset_groups(&mut out, &mut ids, deferred_asset_groups, &records)?;
     write_structural_member_connections(&mut out, &mut ids, meta, &records)?;
     write_objective_associations(&mut out, &mut ids, meta, &records)?;
     records.validate_native_type_bindings(&meta.types, &meta.objects)?;
@@ -1348,15 +1349,26 @@ fn validate_grid_positioning_dependency(
     Ok(())
 }
 
-fn relations(
+struct DeferredAssetGroup<'data> {
+    index: usize,
+    row: &'data RelationshipData,
+}
+
+fn relations<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    meta: &ModelData,
+    meta: &'data ModelData,
     by_id: &BTreeMap<&str, Id>,
     classes: &BTreeMap<&str, &str>,
-) -> Result<(), ExportError> {
+) -> Result<Vec<DeferredAssetGroup<'data>>, ExportError> {
     validate_native_zone_groups(meta, classes)?;
+    let authored_assets = meta.authored_asset_ids();
+    let mut deferred_assets = Vec::new();
     for (index, r) in meta.relationships.iter().enumerate() {
+        if r.kind == RelationshipKind::Groups && authored_assets.contains(r.relating_id.as_str()) {
+            deferred_assets.push(DeferredAssetGroup { index, row: r });
+            continue;
+        }
         if matches!(
             r.kind,
             RelationshipKind::AssignsHistoryToEquipment
@@ -1462,12 +1474,7 @@ fn relations(
                 r.name.as_deref(),
                 r.description.as_deref(),
             ),
-            RelationshipKind::Groups => {
-                out.entity(
-                    "IFCRELASSIGNSTOGROUP",
-                    format_args!("{},$,$,$,{child_list},$,{parent}", Quoted(&guid)),
-                );
-            }
+            RelationshipKind::Groups => group_assignment(out, &guid, parent, &child_list),
             RelationshipKind::AssignsSystemsToPort | RelationshipKind::AssignsToProduct => {
                 out.entity(
                     "IFCRELASSIGNSTOPRODUCT",
@@ -1501,6 +1508,53 @@ fn relations(
                 unreachable!("relationship resolves after raw record reservation")
             }
         }
+    }
+    Ok(deferred_assets)
+}
+
+fn group_assignment(out: &mut Writer, guid: &str, group: Id, child_list: &str) {
+    out.entity(
+        "IFCRELASSIGNSTOGROUP",
+        format_args!("{},$,$,$,{child_list},$,{group}", Quoted(guid)),
+    );
+}
+
+/// Resolve the exact authored IfcAsset only after schema-record handles exist.
+/// Other groups keep the existing native emission path.
+fn write_asset_groups(
+    out: &mut Writer,
+    ids: &mut Ids,
+    deferred: Vec<DeferredAssetGroup<'_>>,
+    records: &PreparedRecords<'_, '_>,
+) -> Result<(), ExportError> {
+    if deferred.is_empty() {
+        return Ok(());
+    }
+    let schema = Schema::load()?;
+    for DeferredAssetGroup { index, row } in deferred {
+        let at = format!("relationships[{index}]");
+        let group = records.entity_reference(
+            &row.relating_id,
+            "IfcAsset",
+            &format!("{at}.relating_id"),
+        )?;
+        let members = row
+            .related_ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let field = format!("{at}.related_ids[{i}]");
+                let class = records.native_classes().get(id.as_str()).copied().unwrap_or("");
+                if !schema.is_subtype(class, "IfcObjectDefinition") {
+                    return Err(invalid(format!(
+                        "{field}: '{id}' has class '{class}'; requires an existing authored native IfcObjectDefinition"
+                    )));
+                }
+                resolve(records.native_ids(), id, &field)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let guid = row.id.clone().unwrap_or_else(|| ids.allocate());
+        group_assignment(out, &guid, group, &whole::list(&members));
     }
     Ok(())
 }

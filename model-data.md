@@ -264,6 +264,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 
 - [IfcSpatialZone](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSpatialZone.htm) is a separate spatial class with optional placement and geometry. Existing spatial-zone and generic group routes do not change. No zone name implies a thermal model, hierarchy, or membership.
 
+### Authored asset groups
+
+- To group modeled items under an existing [IfcAsset §6.4.3.1](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcAsset.htm), declare the asset in `ifc_records` and give it an explicit IFC GlobalId. For example, an existing roof assembly and skylight may be grouped as one asset for maintenance.
+- Use `relationships[].kind: "groups"`, set `relating_id` to that GlobalId, and name the existing native `IfcObjectDefinition` members in `related_ids`. Supply a nonempty list of distinct IDs. The optional relationship `id` preserves an authored GlobalId. Do not use a file-local alias in place of the asset GlobalId.
+- The exporter writes one [IfcRelAssignsToGroup §5.1.3.24](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssignsToGroup.htm). One item may belong to multiple groups. Omitting the relationship leaves the asset unassigned. The exporter does not create an asset, find members, compute costs, copy an owner, move or recontain geometry, or change existing group and raw record behavior.
+
 ### Material layer metadata
 
 - Use `element_id` for an occurrence, or set `type_id` to the GlobalId of an existing authored `IfcElementType` for an unpositioned layer set. Supply exactly one target. The type gets one authored [`IfcRelAssociatesMaterial`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssociatesMaterial.htm). This does not add occurrence associations, and an existing authored occurrence material remains the override.
