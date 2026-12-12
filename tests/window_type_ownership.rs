@@ -297,3 +297,86 @@ fn native_window_rejects_wrong_or_repeated_raw_type_bindings_without_touching_pu
         .1
         .ends_with(&format!(",({window}),{ty});")));
 }
+
+fn window_type_tag<'a>(wire: &'a str, type_id: &str) -> &'a str {
+    row(wire, "IFCWINDOWTYPE", type_id)
+        .1
+        .split(',')
+        .nth(6)
+        .unwrap()
+}
+
+#[test]
+fn authored_type_tag_matches_raw_window_type_and_stays_separate_from_instances() {
+    let mut native = model();
+    native["objects"][0]["tag"] = json!("INST-007");
+    native["types"][0]["tag"] = json!("Série d'été\\🏠");
+    let mut raw = native.clone();
+    bind_with_raw(&mut raw, "IfcWindowType");
+    raw["ifc_records"][0]["fields"]["Tag"] = json!("Série d'été\\🏠");
+    let expected = concat!(
+        r"'S\X2\00E9\X0\rie d''\X2\00E9\X0\t\X2\00E9\X0\",
+        r"\\",
+        r"\X4\0001F3E0\X0\'",
+    );
+    for input in [native, raw] {
+        let out = export(input, MODEL).unwrap();
+        assert_eq!(window_type_tag(&out, TYPE), expected);
+        let (window, fields) = row(&out, "IFCWINDOW", WINDOW);
+        let (ty, fields_type) = row(&out, "IFCWINDOWTYPE", TYPE);
+        assert_eq!(fields.split(',').nth(6), Some("'INST-007'"));
+        assert_eq!(
+            row(&out, "IFCWINDOW", UNTYPED).1.split(',').nth(6),
+            Some("$")
+        );
+        assert!(fields_type.ends_with(",.SKYLIGHT.,.SINGLE_PANEL.,$,$);"));
+        assert!(row(&out, "IFCRELDEFINESBYTYPE", LINK)
+            .1
+            .ends_with(&format!(",({window}),{ty});")));
+    }
+}
+
+#[test]
+fn type_tags_preserve_omission_empty_whitespace_and_do_not_coalesce_types() {
+    let mut input = model();
+    let omitted = export(input.clone(), MODEL).unwrap();
+    assert_eq!(window_type_tag(&omitted, TYPE), "$");
+    for (tag, want) in [(Value::Null, "$"), (json!(""), "''"), (json!("  "), "'  '")] {
+        input["types"][0]["tag"] = tag;
+        let out = export(input.clone(), MODEL).unwrap();
+        assert_eq!(window_type_tag(&out, TYPE), want);
+    }
+    const OTHER: &str = "0U00000000000000000014";
+    input["types"][0]["tag"] = json!("FAMILY-01");
+    input["types"].as_array_mut().unwrap().push(json!({
+        "id":OTHER,"ifc_class":"IfcWindowType","name":"Unassigned distinct type",
+        "predefined_type":"SKYLIGHT","operation_type":"SINGLE_PANEL","tag":"FAMILY-01"
+    }));
+    let out = export(input, MODEL).unwrap();
+    assert_eq!(window_type_tag(&out, TYPE), "'FAMILY-01'");
+    assert_eq!(window_type_tag(&out, OTHER), "'FAMILY-01'");
+    assert_eq!(out.matches("=IFCRELDEFINESBYTYPE(").count(), 1);
+}
+
+#[test]
+fn type_tag_uses_ifclabel_character_limit_and_rejects_the_wrong_json_kind() {
+    let mut input = model();
+    input["types"][0]["tag"] = json!("é".repeat(255));
+    let out = export(input.clone(), MODEL).unwrap();
+    assert_eq!(
+        window_type_tag(&out, TYPE).matches(r"\X2\00E9\X0\").count(),
+        255
+    );
+    input["types"][0]["tag"] = json!("é".repeat(256));
+    let why = export(input.clone(), MODEL).unwrap_err();
+    assert!(
+        why.contains("types[0].tag") && why.contains("IfcLabel allows at most 255 characters"),
+        "{why}"
+    );
+    input["types"][0]["tag"] = json!(17);
+    let why = export(input, MODEL).unwrap_err();
+    assert!(
+        why.contains("invalid type") && why.contains("expected a string"),
+        "{why}"
+    );
+}

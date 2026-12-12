@@ -123,3 +123,18 @@ fn mixed_route_keeps_optional_type_text_and_checks_exact_type_class() {
         "{why}"
     );
 }
+
+#[test]
+fn entrance_catalog_tag_stays_a_type_attribute_without_replacing_operation_or_instance_tag() {
+    let mut input = model();
+    input["types"][0]["tag"] = json!("FAMILY-D-01");
+    input["objects"][0]["tag"] = json!("ENTRY-001");
+    let wire = export(&input).unwrap();
+    let door = row(&wire, "IFCDOOR", DOOR);
+    let ty = row(&wire, "IFCDOORTYPE", TYPE);
+    assert_eq!(door.split(',').nth(7), Some("'ENTRY-001'"));
+    assert_eq!(ty.split(',').nth(7), Some("'FAMILY-D-01'"));
+    assert!(door.ends_with(",2.05,0.95,$,$,$);"));
+    assert!(ty.ends_with(",'FAMILY-D-01',$,.DOOR.,.SINGLE_SWING_LEFT.,$,$);"));
+    assert_eq!(wire.matches("=IFCRELDEFINESBYTYPE(").count(), 1);
+}

@@ -6929,6 +6929,7 @@
         "relationship_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "ifc_class": {"$ref": "#/$defs/entityName"},
         "name": {"$ref": "#/$defs/label"},
+        "tag": {"type": ["string", "null"], "maxLength": 255, "description": "Optional exact IfcTypeProduct.Tag; independent of occurrence tags."},
         "predefined_type": {"anyOf": [{"$ref": "#/$defs/enumLabel"}, {"type": "null"}]},
         "element_type": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
         "occurrence_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/globalId"}},

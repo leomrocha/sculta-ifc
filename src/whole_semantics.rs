@@ -1130,9 +1130,10 @@ fn write_types<'a>(
             &type_data.id,
             &token_name,
             format_args!(
-                "{},$,{},$,$,{properties},{maps},$,{}{tail}",
+                "{},$,{},$,$,{properties},{maps},{},{}{tail}",
                 Quoted(&entity_id),
                 Quoted(&type_data.name),
+                optional_text(type_data.tag.as_deref()),
                 optional_text(type_data.element_type.as_deref())
             ),
         );

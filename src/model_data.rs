@@ -508,6 +508,8 @@ pub struct TypeData {
     pub relationship_id: String,
     pub ifc_class: String,
     pub name: String,
+    /// Optional catalog or family label, distinct from each occurrence's Tag.
+    pub tag: Option<String>,
     pub predefined_type: Option<String>,
     pub element_type: Option<String>,
     #[serde(default)]
@@ -4302,6 +4304,7 @@ impl ModelData {
                 }
             }
             label(&data.name, "types[].name")?;
+            opt_ifc_label_literal(data.tag.as_deref(), || format!("types[{i}].tag"))?;
             object_type(&data.predefined_type, &data.element_type, "types[]")?;
             opt_label(&data.long_name, "types[].long_name")?;
             check_user_enum(
