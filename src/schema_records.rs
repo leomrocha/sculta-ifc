@@ -1191,10 +1191,12 @@ impl<'data> PreparedRecords<'data, '_> {
     ) -> Result<(), ExportError> {
         let outer = surface.fields.get("OuterBoundary");
         let outer_at = format!("{path}.OuterBoundary");
-        let indexed = authored_ref_key(outer, &outer_at)
+        let outer_class = authored_ref_key(outer, &outer_at)
             .ok()
             .and_then(|key| self.aliases.get(key))
-            .is_some_and(|(_, row)| row.entity == "IfcIndexedPolyCurve");
+            .map(|(_, row)| row.entity.as_str());
+        let indexed = outer_class == Some("IfcIndexedPolyCurve");
+        let polyline = outer_class == Some("IfcPolyline");
         if !surface
             .fields
             .get("InnerBoundaries")
@@ -1205,6 +1207,8 @@ impl<'data> PreparedRecords<'data, '_> {
                 &format!("{path}.InnerBoundaries"),
                 if indexed {
                     "the first-level authored indexed plane requires an explicit empty InnerBoundaries list"
+                } else if polyline {
+                    "the first-level authored polygonal plane requires an explicit empty InnerBoundaries list"
                 } else {
                     "the first-level authored circular plane requires an explicit empty InnerBoundaries list"
                 },
@@ -1212,6 +1216,9 @@ impl<'data> PreparedRecords<'data, '_> {
         }
         self.authored_bounded_plane_basis(surface, path)?;
 
+        if polyline {
+            return self.read_closed_polygon(outer, &outer_at).map(|_| ());
+        }
         if indexed {
             self.read_closed_polygon_curve(
                 outer,

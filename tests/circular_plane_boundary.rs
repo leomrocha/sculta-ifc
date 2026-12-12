@@ -489,3 +489,51 @@ fn indexed_attachment_rejects_lost_decimal_precision_without_changing_unbound_re
         assert!(wire_text(&input.to_string().replace(old, replaced)).is_ok());
     }
 }
+
+fn plain_ceiling() -> Value {
+    let mut m = indexed_ceiling();
+    resource(&mut m, "circular-plane-patch")["OuterBoundary"] = json!({"ref":"plain-ceiling-ring"});
+    let rows = m["ifc_records"].as_array_mut().unwrap();
+    for (key, coordinates) in [
+        ("plain-a", [0.0, 0.0]),
+        ("plain-b", [4.5, 0.0]),
+        ("plain-c", [4.5, 6.5]),
+        ("plain-d", [0.0, 6.5]),
+    ] {
+        rows.push(json!({"key":key,"entity":"IfcCartesianPoint",
+                         "fields":{"Coordinates":coordinates}}));
+    }
+    rows.push(json!({"key":"plain-ceiling-ring","entity":"IfcPolyline",
+        "fields":{"Points":[{"ref":"plain-a"},{"ref":"plain-b"},{"ref":"plain-c"},
+                            {"ref":"plain-d"},{"ref":"plain-a"}]}}));
+    m
+}
+
+#[test]
+fn attaches_the_exact_plain_polyline_and_reuses_its_first_point() {
+    let m = plain_ceiling();
+    let result = wire(&m).expect("existing closed ceiling ring");
+    let boundary = record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 41);
+    let at = boundary.split_once('(').unwrap().1.split(',').nth(6).unwrap();
+    let geometry = fields(&result, at, "IFCCONNECTIONSURFACEGEOMETRY");
+    let (surface, related) = geometry.split_once(',').unwrap();
+    assert_eq!(related, "$");
+    let surface = fields(&result, surface, "IFCCURVEBOUNDEDPLANE");
+    let cell = surface.split(',').collect::<Vec<_>>();
+    assert_eq!(cell[2], "()");
+    let ring = fields(&result, cell[1], "IFCPOLYLINE");
+    let points = ring.trim_matches(['(', ')']).split(',').collect::<Vec<_>>();
+    assert_eq!(points.len(), 5);
+    assert_eq!(points[0], points[4]);
+    assert_eq!(fields(&result, points[2], "IFCCARTESIANPOINT"), "(4.5,6.5)");
+}
+
+#[test]
+fn applies_existing_closed_polygon_checks_to_the_plain_first_level_ring() {
+    let mut m = plain_ceiling();
+    resource(&mut m, "plain-ceiling-ring")["Points"][4] = json!({"ref":"plain-b"});
+    rejects(&m, &["OuterBoundary", "must explicitly close"]);
+    let mut m = plain_ceiling();
+    resource(&mut m, "plain-ceiling-ring")["Points"][1] = json!({"ref":"plain-a"});
+    rejects(&m, &["OuterBoundary", "coincident consecutive"]);
+}

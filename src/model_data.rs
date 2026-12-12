@@ -2255,18 +2255,19 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
                 .and_then(|(_, row)| row.fields.get("Points"))
                 .and_then(|at| resolve(at, "IfcCartesianPointList2D"))
         };
-        let circle = if level == crate::SpaceBoundaryLevel::Second {
-            if let Some(points) = outer
-                .and_then(|at| resolve(at, "IfcPolyline"))
-                .and_then(|(_, row)| row.fields.get("Points"))
-                .and_then(Value::as_array)
-            {
-                for point in points {
-                    if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
-                        fields.insert((index, "Coordinates"));
-                    }
+        let polyline_points = outer
+            .and_then(|at| resolve(at, "IfcPolyline"))
+            .and_then(|(_, row)| row.fields.get("Points"))
+            .and_then(Value::as_array);
+        let circle = if let Some(points) = polyline_points {
+            for point in points {
+                if let Some((index, _)) = resolve(point, "IfcCartesianPoint") {
+                    fields.insert((index, "Coordinates"));
                 }
-            } else if let Some((index, _)) = indexed_points(true) {
+            }
+            None
+        } else if level == crate::SpaceBoundaryLevel::Second {
+            if let Some((index, _)) = indexed_points(true) {
                 // Validate the entire authored UV bank, including unused rows.
                 fields.insert((index, "CoordList"));
             } else {
