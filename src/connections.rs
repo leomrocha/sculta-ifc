@@ -74,6 +74,7 @@ pub struct RealizingElementConnection {
     pub connection_geometry: Option<ConnectionPointGeometry>,
     pub connection_surface_geometry: Option<ConnectionSurfaceGeometry<ElementContactSurface>>,
     pub connection_curve_geometry: Option<ConnectionCurveGeometry>,
+    pub connection_volume_ref: Option<AuthoredGeometryReference>,
 }
 
 /// Authored Cartesian points, each in its endpoint element's local frame.
@@ -461,7 +462,7 @@ pub(crate) fn write_deferred_interference_volumes(
             "element_interferences[{}].interference_volume_ref",
             row.index
         );
-        let id = records.interference_connection_volume(&reference.r#ref, &at)?;
+        let id = records.authored_connection_volume(&reference.r#ref, &at)?;
         row.emit(out, Some(id));
     }
     Ok(())
@@ -557,13 +558,44 @@ pub(crate) fn write_path_connections(
     Ok(())
 }
 
-pub(crate) fn write_realizing_element_connections(
+pub(crate) struct ReservedRealizingElementConnection<'data> {
+    id: Id,
+    guid: String,
+    relating: Id,
+    related: Id,
+    realizing: Vec<Id>,
+    row: &'data RealizingElementConnection,
+    index: usize,
+}
+
+impl ReservedRealizingElementConnection<'_> {
+    fn emit(self, out: &mut Writer, geometry: Option<Id>) {
+        let c = self.row;
+        let (relating, related) = (self.relating, self.related);
+        out.entity_at(
+            self.id,
+            "IFCRELCONNECTSWITHREALIZINGELEMENTS",
+            format_args!(
+                "{},$,{},{},{},{relating},{related},{},{}",
+                Quoted(&self.guid),
+                whole::optional_text(c.name.as_deref()),
+                whole::optional_text(c.description.as_deref()),
+                whole::optional_id(geometry),
+                whole::list(&self.realizing),
+                whole::optional_text(c.connection_type.as_deref()),
+            ),
+        );
+    }
+}
+
+pub(crate) fn write_realizing_element_connections<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    connections: &[RealizingElementConnection],
+    connections: &'data [RealizingElementConnection],
     index: &BTreeMap<&str, Id>,
     units: Unit,
-) -> Result<(), ExportError> {
+) -> Result<Vec<ReservedRealizingElementConnection<'data>>, ExportError> {
+    let mut deferred = Vec::new();
     for (i, c) in connections.iter().enumerate() {
         let at = format!("realizing_element_connections[{i}]");
         let relating = endpoint(index, &c.relating_id, &format!("{at}.relating_id"))?;
@@ -590,19 +622,36 @@ pub(crate) fn write_realizing_element_connections(
                 .map(|g| g.write(out, units, &format!("{at}.connection_curve_geometry")))
                 .transpose()?
         };
-        let guid = ids.provided_or_new(c.id.as_deref().unwrap_or_default());
-        out.entity(
-            "IFCRELCONNECTSWITHREALIZINGELEMENTS",
-            format_args!(
-                "{},$,{},{},{},{relating},{related},{},{}",
-                Quoted(&guid),
-                whole::optional_text(c.name.as_deref()),
-                whole::optional_text(c.description.as_deref()),
-                whole::optional_id(geometry),
-                whole::list(&realizing),
-                whole::optional_text(c.connection_type.as_deref()),
-            ),
-        );
+        let row = ReservedRealizingElementConnection {
+            id: out.reserve(),
+            guid: ids.provided_or_new(c.id.as_deref().unwrap_or_default()),
+            relating,
+            related,
+            realizing,
+            row: c,
+            index: i,
+        };
+        if c.connection_volume_ref.is_some() {
+            // Same reservation order; only the existing raw alias waits.
+            deferred.push(row);
+        } else {
+            row.emit(out, geometry);
+        }
+    }
+    Ok(deferred)
+}
+
+pub(crate) fn write_deferred_realizing_connection_volumes(
+    out: &mut Writer,
+    records: &PreparedRecords<'_, '_>,
+    deferred: Vec<ReservedRealizingElementConnection<'_>>,
+) -> Result<(), ExportError> {
+    for row in deferred {
+        let reference = row.row.connection_volume_ref.as_ref()
+            .expect("only authored realized connection volume aliases are deferred");
+        let at = format!("realizing_element_connections[{}].connection_volume_ref", row.index);
+        let geometry = records.authored_connection_volume(&reference.r#ref, &at)?;
+        row.emit(out, Some(geometry));
     }
     Ok(())
 }

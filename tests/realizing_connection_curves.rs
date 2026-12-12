@@ -271,7 +271,15 @@ fn reuses_project_length_representability_and_compiled_connection_curve_schema()
         defs["realizingElementConnection"]["not"]["anyOf"]
             .as_array()
             .unwrap()
-            .len(),
+            .iter()
+            .filter(|rule| {
+                !rule["required"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|field| field == "connection_volume_ref")
+            })
+            .count(),
         3
     );
 }

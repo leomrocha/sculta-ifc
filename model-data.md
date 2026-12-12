@@ -63,7 +63,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | `approval_associations` | Link existing authored approval records to explicitly selected native products or product types. No review or approval is performed. |
 | `element_connections` | Authored [direct element connections](#direct-element-connections), for example a wall bearing on an authored slab surface or a point where an eave meets a roof panel. |
 | `path_connections` | Authored [IFC path connections](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsPathElements.htm), for example wall corners and T-junctions. See the fields below. The geometry of the joined elements does not change. |
-| `realizing_element_connections` | Authored element connections realized by existing objects, for example two plates joined by specified bolts. Can include authored points, a planar interface, or 3D connection polylines. |
+| `realizing_element_connections` | Authored element connections realized by existing objects, for example two plates joined by specified bolts. Can include authored points, a planar interface, 3D connection polylines, or an existing authored volume. |
 | `element_interferences` | Authored [interference links](#element-interferences) between two physical elements or two spatial elements. No overlap is computed. |
 | `zones` | Authored `IfcSpatialZone` type and explicit member spaces. Membership does not reparent rooms. See [room group versus spatial zone](#room-group-versus-spatial-zone). |
 | `presentation_layers` | Named presentation membership referencing authored occurrence IDs. In IFC this binds shape representations, not construction layers or thermal properties. |
@@ -443,6 +443,21 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
   without computing an intersection, creating a zone, or changing either
   Body, placement or material. Other released combinations still use
   [schema-driven records](schema-records.md).
+
+### Authored volume on a realized element connection
+
+- Use `realizing_element_connections[].connection_volume_ref: {"ref":"<key>"}`
+  to bind one already authored
+  [IfcConnectionVolumeGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionVolumeGeometry.htm)
+  as the connection geometry of that
+  [IfcRelConnectsWithRealizingElements](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsWithRealizingElements.htm).
+- Keep the required relating solid or shell and any optional related solid or shell
+  in the respective supplied local frames. Select this volume or a point, surface
+  or curve. Omit the alias or set it to null to leave the prior output unchanged.
+- The exporter keeps the authored endpoint order and realizing elements. It does not
+  compute contact or create a solid or an element. Rust callers constructing
+  `RealizingElementConnection` by literal can set `connection_volume_ref: None`
+  for prior behavior.
 
 ### Distribution port connections
 

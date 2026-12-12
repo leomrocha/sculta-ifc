@@ -3090,6 +3090,15 @@ impl ModelData {
             if c.connection_geometry.is_some() && c.connection_surface_geometry.is_some() {
                 return err(format!("{at}: connection_geometry and connection_surface_geometry are mutually exclusive IFC geometry forms"));
             }
+            if c.connection_volume_ref.is_some()
+                && (c.connection_geometry.is_some()
+                    || c.connection_surface_geometry.is_some()
+                    || c.connection_curve_geometry.is_some())
+            {
+                return err(format!(
+                    "{at}.connection_volume_ref is mutually exclusive with the point, curve and surface IFC geometry forms"
+                ));
+            }
             if let Some(g) = &c.connection_curve_geometry {
                 let path = format!("{at}.connection_curve_geometry");
                 if c.connection_geometry.is_some() || c.connection_surface_geometry.is_some() {

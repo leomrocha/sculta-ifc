@@ -1071,7 +1071,7 @@ impl<'data> PreparedRecords<'data, '_> {
             .map(|(id, _)| id)
     }
 
-    pub(crate) fn interference_connection_volume(
+    pub(crate) fn authored_connection_volume(
         &self,
         key: &str,
         path: &str,

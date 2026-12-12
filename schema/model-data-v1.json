@@ -6135,7 +6135,7 @@
       "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
     },
     "realizingElementConnection": {
-      "description": "Explicit connection of two IFC elements by one or more already authored realizing elements, such as bolts. Optional point, planar surface, or 3D connection polyline geometry is exported only when supplied in the respective local frames.",
+      "description": "Explicit connection of two IFC elements by one or more already authored realizing elements, such as bolts. Optional point, planar surface, 3D connection polyline, or existing authored volume geometry is exported only when supplied in the respective local frames.",
       "type": "object",
       "additionalProperties": false,
       "required": ["relating_id", "related_id", "realizing_element_ids"],
@@ -6149,7 +6149,11 @@
         "connection_type": {"anyOf": [{"type": "string", "maxLength": 255}, {"type": "null"}]},
         "connection_geometry": {"anyOf": [{"$ref": "#/$defs/connectionPointGeometry"}, {"type": "null"}]},
         "connection_surface_geometry": {"anyOf": [{"$ref": "#/$defs/directContactSurfaceGeometry"}, {"type": "null"}]},
-        "connection_curve_geometry": {"anyOf": [{"$ref": "#/$defs/connectionCurveGeometry"}, {"type": "null"}]}
+        "connection_curve_geometry": {"anyOf": [{"$ref": "#/$defs/connectionCurveGeometry"}, {"type": "null"}]},
+        "connection_volume_ref": {
+          "description": "Optional key of one exact existing authored IfcConnectionVolumeGeometry raw record. Relating and optional related solid or shell retain their own endpoint frames. Mutually exclusive with point, curve or surface.",
+          "anyOf": [{"$ref": "#/$defs/widePropertyReferenceTarget"}, {"type": "null"}]
+        }
       },
       "not": {"anyOf": [
         {"required": ["connection_geometry", "connection_surface_geometry"],
@@ -6157,7 +6161,13 @@
         {"required": ["connection_geometry", "connection_curve_geometry"],
          "properties": {"connection_geometry": {"type": "object"}, "connection_curve_geometry": {"type": "object"}}},
         {"required": ["connection_surface_geometry", "connection_curve_geometry"],
-         "properties": {"connection_surface_geometry": {"type": "object"}, "connection_curve_geometry": {"type": "object"}}}
+         "properties": {"connection_surface_geometry": {"type": "object"}, "connection_curve_geometry": {"type": "object"}}},
+        {"required": ["connection_geometry", "connection_volume_ref"],
+         "properties": {"connection_geometry": {"type": "object"}, "connection_volume_ref": {"type": "object"}}},
+        {"required": ["connection_surface_geometry", "connection_volume_ref"],
+         "properties": {"connection_surface_geometry": {"type": "object"}, "connection_volume_ref": {"type": "object"}}},
+        {"required": ["connection_curve_geometry", "connection_volume_ref"],
+         "properties": {"connection_curve_geometry": {"type": "object"}, "connection_volume_ref": {"type": "object"}}}
       ]}
     },
     "connectionPointGeometry": {

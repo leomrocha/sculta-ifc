@@ -703,7 +703,7 @@ pub(crate) fn export(
         &by_id,
         scene.unit,
     )?;
-    crate::connections::write_realizing_element_connections(
+    let deferred_realizing_volumes = crate::connections::write_realizing_element_connections(
         &mut out,
         &mut ids,
         &meta.realizing_element_connections,
@@ -764,6 +764,11 @@ pub(crate) fn export(
             format_args!("{},{conn},{}", boundary.prefix, boundary.suffix),
         );
     }
+    crate::connections::write_deferred_realizing_connection_volumes(
+        &mut out,
+        &records,
+        deferred_realizing_volumes,
+    )?;
     crate::connections::write_deferred_interference_volumes(
         &mut out,
         &records,
