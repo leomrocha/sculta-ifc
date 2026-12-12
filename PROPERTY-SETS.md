@@ -199,6 +199,22 @@ Use `{"type":"heat_flux_density","value":...}` to write
   neither derives values from area nor transfers values between a room
   and a zone. An existing explicit `real` value remains `IfcReal`.
 
+## Authored room lighting design illuminance
+
+Use a `single` property named `Illuminance` in
+[`Pset_SpaceLightingDesign`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_SpaceLightingDesign.htm).
+Use `{"type":"illuminance","value":...}` to write
+[`IfcIlluminanceMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcIlluminanceMeasure.htm).
+
+- Supply `lx` for an explicit IFC lux unit or `klx` for lux with a KILO prefix.
+  The exporter does not scale the number. Omit the unit or use `null` to leave it unset.
+- Author `ArtificialLighting` separately as a Boolean if needed. The exporter adds
+  no lighting property, fixture, target, or project unit by default.
+- The value remains a design input and is not a daylighting or compliance result.
+  This does not reinterpret existing explicit `real` values.
+- Rust code that exhaustively matches `PropertyValue` or `PropertyUnit` needs
+  arms for the new illuminance and lux unit variants.
+
 ## Authored tube bundle fouling factor
 
 Use a `single` property named `FoulingFactor` in

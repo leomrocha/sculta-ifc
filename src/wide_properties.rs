@@ -186,6 +186,7 @@ pub enum PropertyValue {
     ThermalTransmittance(f64),
     ThermalConductivity(f64),
     ThermalResistance(ExactMechanicalReal),
+    Illuminance(ExactMechanicalReal),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -322,6 +323,10 @@ pub enum PropertyUnit {
     WattPerMetreKelvin,
     #[serde(rename = "m2*K/W", alias = "m²·K/W")]
     SquareMetreKelvinPerWatt,
+    #[serde(rename = "lx")]
+    Lux,
+    #[serde(rename = "klx")]
+    Kilolux,
     #[serde(rename = "m3/kg", alias = "m³/kg", alias = "m^3/kg")]
     CubicMetrePerKilogram,
     #[serde(rename = "kg/(s*m*Pa)", alias = "kg/(s·m·Pa)")]
@@ -391,6 +396,7 @@ enum Dimension {
     ThermalTransmittance,
     ThermalConductivity,
     ThermalResistance,
+    Illuminance,
 }
 
 impl PropertyValue {
@@ -441,6 +447,7 @@ impl PropertyValue {
             Self::ThermalTransmittance(_) => "IFCTHERMALTRANSMITTANCEMEASURE",
             Self::ThermalConductivity(_) => "IFCTHERMALCONDUCTIVITYMEASURE",
             Self::ThermalResistance(_) => "IFCTHERMALRESISTANCEMEASURE",
+            Self::Illuminance(_) => "IFCILLUMINANCEMEASURE",
         }
     }
 
@@ -476,6 +483,7 @@ impl PropertyValue {
             Self::ThermalTransmittance(_) => ThermalTransmittance,
             Self::ThermalConductivity(_) => ThermalConductivity,
             Self::ThermalResistance(_) => ThermalResistance,
+            Self::Illuminance(_) => Illuminance,
             _ => return None,
         })
     }
@@ -530,7 +538,8 @@ impl PropertyValue {
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
             | Self::SoundPressure(value)
-            | Self::ThermalResistance(value) => value.is_finite(),
+            | Self::ThermalResistance(value)
+            | Self::Illuminance(value) => value.is_finite(),
             _ => true,
         };
         if !in_domain || self.real().is_some_and(|r| !r.is_finite()) {
@@ -592,7 +601,8 @@ impl PropertyValue {
             | Self::SoundPressure(value)
             | Self::PositivePlaneAngle(value)
             | Self::Ph(value)
-            | Self::ThermalResistance(value) => value.to_step(),
+            | Self::ThermalResistance(value)
+            | Self::Illuminance(value) => value.to_step(),
             _ => Real(self.real().expect("real IFC value")).to_string(),
         };
         format!("{token}({data})")
@@ -661,6 +671,7 @@ impl PropertyUnit {
             Self::WattPerSquareMetreKelvin => ThermalTransmittance,
             Self::WattPerMetreKelvin => ThermalConductivity,
             Self::SquareMetreKelvinPerWatt => ThermalResistance,
+            Self::Lux | Self::Kilolux => Illuminance,
         }
     }
 
@@ -696,6 +707,7 @@ impl PropertyUnit {
             ThermalTransmittance => "THERMALTRANSMITTANCEUNIT",
             ThermalConductivity => "USERDEFINED",
             ThermalResistance => "THERMALRESISTANCEUNIT",
+            Illuminance => "ILLUMINANCEUNIT",
         }
     }
 }
@@ -1679,6 +1691,7 @@ impl UnitWriter {
                     Dimension::Frequency => "HERTZ",
                     Dimension::Energy => "JOULE",
                     Dimension::Power => "WATT",
+                    Dimension::Illuminance => "LUX",
                     Dimension::Temperature if unit == Celsius => "DEGREE_CELSIUS",
                     Dimension::Temperature => "KELVIN",
                     _ => unreachable!("derived units handled separately"),
@@ -1688,9 +1701,8 @@ impl UnitWriter {
                     Micrometre => ".MICRO.",
                     Millimetre | SquareMillimetre | CubicMillimetre => ".MILLI.",
                     Centimetre | SquareCentimetre | CubicCentimetre => ".CENTI.",
-                    Kilometre | Kilogram | Kilonewton | Kilopascal | Kilojoule | Kilowatt => {
-                        ".KILO."
-                    }
+                    Kilometre | Kilogram | Kilonewton | Kilopascal | Kilojoule | Kilowatt
+                    | Kilolux => ".KILO.",
                     Tonne | Megapascal => ".MEGA.",
                     _ => "$",
                 };

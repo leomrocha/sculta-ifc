@@ -967,6 +967,7 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "mass_flow_rate"
         | "heat_flux_density"
         | "thermal_resistance"
+        | "illuminance"
         | "torque"
         | "electric_voltage"
         | "electric_current"
@@ -994,6 +995,7 @@ fn collect_exact_value<'a>(
     | PropertyValue::MassFlowRate(real)
     | PropertyValue::HeatFluxDensity(real)
     | PropertyValue::ThermalResistance(real)
+    | PropertyValue::Illuminance(real)
     | PropertyValue::Torque(real)
     | PropertyValue::ElectricVoltage(real)
     | PropertyValue::ElectricCurrent(real)
