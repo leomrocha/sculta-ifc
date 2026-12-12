@@ -76,11 +76,11 @@ pub(crate) fn prepare(
     // a slab, the swept profile is at the minimum local Z of the body.
     let index = axis.index();
     let reference = if class == "IfcWall" { 0.0 } else { lo[index] };
-    let total = assignment
-        .layers
-        .iter()
-        .map(|l| l.thickness * scale)
-        .sum::<f64>();
+    let stack = data
+        .selected_wall_type_layers(assignment)
+        .map_err(|error| ExportError::Manifest(error.to_string()))?
+        .unwrap_or(assignment);
+    let total = stack.layers.iter().map(|l| l.thickness * scale).sum::<f64>();
     let start = reference + offset * scale;
     let end = match sense {
         LayerSense::Positive => start + total,
@@ -226,6 +226,46 @@ fn usage(a: &WholeLayerAssignment) -> Result<Option<(LayerAxis, LayerSense, f64)
             a.element_id.as_deref().unwrap_or_default()
         ))),
     }
+}
+
+fn write_positioned_layer_usage(
+    out: &mut Writer,
+    set: Id,
+    (axis, sense, offset): (LayerAxis, LayerSense, f64),
+    scale: f64,
+    reference_extent: Option<f64>,
+    target: &str,
+) -> Result<Id, ExportError> {
+    // The caller must run prepare against the actual written body first.
+    if !(offset * scale).is_finite() {
+        return Err(ExportError::Manifest(format!(
+            "material layers for '{target}': offset overflows declared IFC length units"
+        )));
+    }
+    Ok(out.entity(
+        "IFCMATERIALLAYERSETUSAGE",
+        format_args!(
+            "{set},{},{},{},{}",
+            axis.token(),
+            sense.token(),
+            Real(offset * scale),
+            reference_extent.map_or_else(|| "$".to_owned(), |value| Real(value).to_string())
+        ),
+    ))
+}
+
+fn associate_layer_material(
+    out: &mut Writer,
+    ids: &mut Ids,
+    association_id: Option<&str>,
+    target_wire: Id,
+    definition: Id,
+) {
+    let association = id_for(ids, association_id);
+    out.entity(
+        "IFCRELASSOCIATESMATERIAL",
+        format_args!("{},$,$,$,({target_wire}),{definition}", Quoted(&association)),
+    );
 }
 
 fn object<'a>(
@@ -990,6 +1030,10 @@ pub(crate) fn write(
         );
     }
 
+    let shared_layer_types = data.layer_assignments.iter()
+        .filter_map(|row| row.from_type_id.as_deref()).collect::<BTreeSet<_>>();
+    let mut shared_layer_ids = BTreeMap::new();
+    let mut deferred_layer_usage = Vec::new();
     for (assignment_index, a) in data.layer_assignments.iter().enumerate() {
         let at = format!("layer_assignments[{assignment_index}]");
         let (target_wire, target) = match a.target() {
@@ -1011,7 +1055,7 @@ pub(crate) fn write(
                 )));
             }
         };
-        if a.layers.is_empty() {
+        if a.layers.is_empty() && a.from_type_id.is_none() {
             return Err(ExportError::Manifest(format!(
                 "material layers for '{target}': IfcMaterialLayerSet requires at least one layer"
             )));
@@ -1033,6 +1077,15 @@ pub(crate) fn write(
         } else {
             None
         };
+        if let Some(from) = a.from_type_id.as_deref() {
+            let placement = usage.ok_or_else(|| ExportError::Manifest(format!(
+                "{at}.from_type_id requires AXIS2, sense and offset"
+            )))?;
+            // The chosen set may be authored after the wall. Queue only this
+            // route so existing rows keep allocation order without a selector.
+            deferred_layer_usage.push((a, target_wire, target, from, placement, reference_extent));
+            continue;
+        }
         let mut layers = Vec::with_capacity(a.layers.len());
         for (i, layer) in a.layers.iter().enumerate() {
             let err = |why: &str| {
@@ -1146,31 +1199,26 @@ pub(crate) fn write(
                 optional_text(a.description.as_deref()),
             ),
         );
-        let definition = if let Some((axis, sense, offset)) = usage {
-            // The caller must run prepare against the actual written body first.
-            if !(offset * scale).is_finite() {
+        if let Some(LayerAssignmentTarget::ElementType(type_id)) = a.target() {
+            if shared_layer_types.contains(type_id) && shared_layer_ids.insert(type_id, set).is_some() {
                 return Err(ExportError::Manifest(format!(
-                    "material layers for '{target}': offset overflows declared IFC length units"
+                    "{at}.type_id: '{type_id}' has multiple authored type layer sets"
                 )));
             }
-            out.entity(
-                "IFCMATERIALLAYERSETUSAGE",
-                format_args!(
-                    "{set},{},{},{},{}",
-                    axis.token(),
-                    sense.token(),
-                    Real(offset * scale),
-                    reference_extent.map_or_else(|| "$".to_owned(), |value| Real(value).to_string())
-                ),
-            )
+        }
+        let definition = if let Some(placement) = usage {
+            write_positioned_layer_usage(out, set, placement, scale, reference_extent, target)?
         } else {
             set
         };
-        let association = id_for(ids, a.association_id.as_deref());
-        out.entity(
-            "IFCRELASSOCIATESMATERIAL",
-            format_args!("{},$,$,$,({target_wire}),{definition}", Quoted(&association)),
-        );
+        associate_layer_material(out, ids, a.association_id.as_deref(), target_wire, definition);
+    }
+    for (assignment, target_wire, target, from, placement, reference_extent) in deferred_layer_usage {
+        let set = shared_layer_ids.get(from).copied().ok_or_else(|| ExportError::Manifest(format!(
+            "layer_assignments[].from_type_id: '{from}' requires an emitted authored type layer set"
+        )))?;
+        let definition = write_positioned_layer_usage(out, set, placement, scale, reference_extent, target)?;
+        associate_layer_material(out, ids, assignment.association_id.as_deref(), target_wire, definition);
     }
 
     let mut existing_targets = data

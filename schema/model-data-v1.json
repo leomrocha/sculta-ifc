@@ -6705,6 +6705,7 @@
       "properties": {
         "element_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "type_id": {"description": "Existing authored IfcElementType GlobalId for an unpositioned material layer set; exclusive with element_id.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "from_type_id": {"description": "For a positioned native IfcWall, reuse the exact ordinary material layer set assigned to this explicitly bound IfcWallType. Supply element_id, AXIS2, sense and offset. Omit layers or supply an empty list; omit a replacement name and description.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "association_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "name": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
         "description": {"description": "Optional authored IfcMaterialLayerSet.Description (IfcText) for the whole layer set; separate from individual layer descriptions.", "anyOf": [{"type": "string"}, {"type": "null"}]},
@@ -6714,13 +6715,11 @@
         "wall_axis": {"anyOf": [{"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, {"type": "null"}]},
         "reference_extent": {"description": "Explicit reference extent of positioned layer usage; required by the IFC application rules for a layer with edge offsets.", "anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]},
         "layers": {
-          "description": "Order is thickness accumulation in the author's declared sense.",
+          "description": "Order is thickness accumulation in the author's declared sense. Supply a nonempty list for a literal set; omit it or use an empty list when from_type_id selects an existing set.",
           "type": "array",
-          "items": {"$ref": "#/$defs/layer"},
-          "minItems": 1
+          "items": {"$ref": "#/$defs/layer"}
         }
       },
-      "required": ["layers"],
       "oneOf": [{"properties": {"axis": {"type": "null"}, "sense": {"type": "null"}, "offset": {"type": "null"}, "wall_axis": {"type": "null"}, "reference_extent": {"type": "null"}}}, {"required": ["axis", "sense", "offset"], "properties": {"axis": {"type": "string"}, "sense": {"type": "string"}, "offset": {"type": "number"}}}],
       "allOf": [
         {"oneOf": [
@@ -6729,7 +6728,10 @@
         ]},
         {"if": {"required": ["type_id"], "properties": {"type_id": {"type": "string"}}},
          "then": {"properties": {"axis": {"type": "null"}, "sense": {"type": "null"}, "offset": {"type": "null"}, "wall_axis": {"type": "null"}, "reference_extent": {"type": "null"}, "layers": {"items": {"properties": {"offsets": {"type": "null"}}}}}}},
-        {"if": {"properties": {"layers": {"contains": {"required": ["offsets"], "properties": {"offsets": {"type": "object"}}}}}}, "then": {"required": ["axis", "sense", "offset", "reference_extent"], "properties": {"reference_extent": {"type": "number"}}}}]
+        {"if": {"required": ["from_type_id"], "properties": {"from_type_id": {"type": "string"}}},
+         "then": {"required": ["element_id", "axis", "sense", "offset"], "properties": {"element_id": {"type": "string"}, "type_id": {"type": "null"}, "axis": {"const": "AXIS2"}, "sense": {"type": "string"}, "offset": {"type": "number"}, "layers": {"maxItems": 0}, "name": {"type": "null"}, "description": {"type": "null"}}},
+         "else": {"required": ["layers"], "properties": {"layers": {"minItems": 1}}}},
+        {"if": {"required": ["layers"], "properties": {"layers": {"contains": {"required": ["offsets"], "properties": {"offsets": {"type": "object"}}}}}}, "then": {"required": ["axis", "sense", "offset", "reference_extent"], "properties": {"reference_extent": {"type": "number"}}}}]
     },
     "layer": {
       "type": "object",

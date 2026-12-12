@@ -223,7 +223,11 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 ### Material layer metadata
 
 - Use `element_id` for an occurrence, or set `type_id` to the GlobalId of an existing authored `IfcElementType` for an unpositioned layer set. Supply exactly one target. The type gets one authored [`IfcRelAssociatesMaterial`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelAssociatesMaterial.htm). This does not add occurrence associations, and an existing authored occurrence material remains the override.
-- With `type_id`, omit `axis`, `sense`, `offset`, `wall_axis`, `reference_extent`, and `layers[].offsets`. Positioning and edge offsets remain on the existing occurrence route.
+- With `type_id`, omit `axis`, `sense`, `offset`, `wall_axis`, `reference_extent`, and `layers[].offsets`. The type association remains unpositioned.
+
+- To use the exact authored set on one positioned `IfcWall`, supply `element_id`, `from_type_id` set to the wall's explicitly assigned `IfcWallType` GlobalId, `axis: "AXIS2"`, `sense`, and `offset`. Omit `layers` or use `[]`. Omit usage-side set `name` and `description`; those remain on the source type set. `wall_axis` and `reference_extent` keep their existing occurrence meanings.
+
+- The selected type must have one ordinary authored layer set. Each selected wall gets its own [IfcMaterialLayerSetUsage](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerSetUsage.htm) with `ForLayerSet` pointing to the same set as the type association. The exporter does not copy layers or infer reuse for other occurrences. The existing layer fit check runs on the explicit usage and the selected stack. Other material associations and the raw record route remain unchanged.
 
 - Use `layer_assignments[].description` to supply [`IfcMaterialLayerSet.Description`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerSet.htm) for the whole layer set, including a set referenced by `IfcMaterialLayerSetUsage`. It is IFC text, separate from the set name and any `layers[].description`. An empty string stays empty. Omit the field or use `null` to leave it unset.
 
