@@ -37,7 +37,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
 `mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`,
-`linear_velocity`, `sound_pressure`, `ph`, and `electric_current`. Logical values use the strings
+`linear_velocity`, `sound_pressure`, `sound_power_level`, `ph`, and `electric_current`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
 
@@ -138,6 +138,24 @@ The exporter retains the supplied paired-value order, values, and owner.
 - Existing `pressure` or `real` values keep their IFC types. The
   wrapper is explicit; naming a property does not change its value
   or unit. Standard table rules still apply to both authored columns.
+
+### Sound power level
+
+For [Pset_EnvironmentalEmissions §5.4.4.13](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_EnvironmentalEmissions.htm),
+author `NoiseEmissions` with the `sound_power_level` value type on the
+applicable occurrence, type, or both. Example member:
+
+```json
+{"kind":"single","name":"NoiseEmissions","value":{"type":"sound_power_level","value":47.125}}
+```
+
+The value writes [IfcSoundPowerLevelMeasure §8.11.2.89](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSoundPowerLevelMeasure.htm).
+This IFC measure denotes a level in decibels with a picowatt reference. It is
+distinct from linear sound power in watts and sound pressure in pascals. Omit
+`unit` or use `null` for no property-level override. This native value type
+does not support an explicit unit override. It adds no project unit and
+calculates no sound level. Existing generic IFC records keep their behavior.
+
 
 ## Authored pH sensor property
 

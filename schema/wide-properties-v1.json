@@ -755,6 +755,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "sound_power_level"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "ph"
             },
             "value": {

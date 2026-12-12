@@ -187,6 +187,7 @@ pub enum PropertyValue {
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
     SoundPressure(ExactMechanicalReal),
+    SoundPowerLevel(ExactMechanicalReal),
     Ph(ExactMechanicalReal),
     Energy(f64),
     Power(f64),
@@ -407,6 +408,8 @@ enum Dimension {
     LinearVelocity,
     // Same SI dimensions as pressure; a distinct IFC measure and unit role.
     SoundPressure,
+    // Logarithmic sound power level, distinct from pressure and linear power.
+    SoundPowerLevel,
     Energy,
     Power,
     Temperature,
@@ -458,6 +461,7 @@ impl PropertyValue {
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
             Self::SoundPressure(_) => "IFCSOUNDPRESSUREMEASURE",
+            Self::SoundPowerLevel(_) => "IFCSOUNDPOWERLEVELMEASURE",
             Self::Ph(_) => "IFCPHMEASURE",
             Self::Energy(_) => "IFCENERGYMEASURE",
             Self::Power(_) => "IFCPOWERMEASURE",
@@ -496,6 +500,7 @@ impl PropertyValue {
             Self::RotationalFrequency(_) => RotationalFrequency,
             Self::LinearVelocity(_) => LinearVelocity,
             Self::SoundPressure(_) => SoundPressure,
+            Self::SoundPowerLevel(_) => SoundPowerLevel,
             Self::Energy(_) => Energy,
             Self::Power(_) => Power,
             Self::ThermodynamicTemperature(_) => Temperature,
@@ -558,6 +563,7 @@ impl PropertyValue {
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
             | Self::SoundPressure(value)
+            | Self::SoundPowerLevel(value)
             | Self::ThermalResistance(value)
             | Self::Illuminance(value) => value.is_finite(),
             _ => true,
@@ -620,6 +626,7 @@ impl PropertyValue {
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
             | Self::SoundPressure(value)
+            | Self::SoundPowerLevel(value)
             | Self::PositivePlaneAngle(value)
             | Self::Ph(value)
             | Self::ThermalResistance(value)
@@ -724,6 +731,7 @@ impl PropertyUnit {
             RotationalFrequency => "ROTATIONALFREQUENCYUNIT",
             LinearVelocity => "LINEARVELOCITYUNIT",
             SoundPressure => "SOUNDPRESSUREUNIT",
+            SoundPowerLevel => "SOUNDPOWERLEVELUNIT",
             Force => "FORCEUNIT",
             Torque => "TORQUEUNIT",
             Energy => "ENERGYUNIT",
