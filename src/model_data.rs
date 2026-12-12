@@ -4193,6 +4193,7 @@ impl ModelData {
                     "IfcPipeFittingType",
                     "IfcElementAssemblyType",
                     "IfcDuctFittingType",
+                    "IfcSpatialZoneType",
                 ];
                 if !supported
                     .iter()

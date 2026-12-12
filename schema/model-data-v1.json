@@ -6852,7 +6852,7 @@
         "predefined_type": {"anyOf": [{"$ref": "#/$defs/enumLabel"}, {"type": "null"}]},
         "element_type": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
         "occurrence_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/globalId"}},
-        "body_map_from_occurrence": {"description": "Optional existing mapped Body of an authored, assigned IfcDoor, IfcWindow, IfcBeam, IfcColumn, IfcSlab, IfcRoof, IfcSanitaryTerminal, IfcShadingDevice, IfcAirTerminal, IfcTank, IfcPipeFitting, IfcDuctFitting or IfcElementAssembly occurrence. Every assigned occurrence of the type must already use that same map. No map or Body is created.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "body_map_from_occurrence": {"description": "Optional existing mapped Body of an authored, assigned IfcDoor, IfcWindow, IfcBeam, IfcColumn, IfcSlab, IfcRoof, IfcSanitaryTerminal, IfcShadingDevice, IfcAirTerminal, IfcTank, IfcPipeFitting, IfcDuctFitting, IfcElementAssembly or IfcSpatialZone occurrence. Every assigned occurrence of the type must already use that same map. No map or Body is created.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "operation_type": {"anyOf": [{"$ref": "#/$defs/enumLabel"}, {"type": "null"}]},
         "door_lining": {"deprecated": true, "anyOf": [{"$ref": "#/$defs/doorLining"}, {"type": "null"}]},
         "user_defined_operation_type": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
@@ -6862,7 +6862,7 @@
       "required": ["ifc_class", "name"],
       "allOf": [
         {"if": {"required": ["body_map_from_occurrence"], "properties": {"body_map_from_occurrence": {"type": "string"}}},
-         "then": {"required": ["occurrence_ids"], "properties": {"occurrence_ids": {"minItems": 1}, "ifc_class": {"pattern": "^[Ii][Ff][Cc]([Dd][Oo][Oo][Rr]|[Ww][Ii][Nn][Dd][Oo][Ww]|[Bb][Ee][Aa][Mm]|[Cc][Oo][Ll][Uu][Mm][Nn]|[Ss][Ll][Aa][Bb]|[Rr][Oo][Oo][Ff]|[Ss][Aa][Nn][Ii][Tt][Aa][Rr][Yy][Tt][Ee][Rr][Mm][Ii][Nn][Aa][Ll]|[Ss][Hh][Aa][Dd][Ii][Nn][Gg][Dd][Ee][Vv][Ii][Cc][Ee]|[Aa][Ii][Rr][Tt][Ee][Rr][Mm][Ii][Nn][Aa][Ll]|[Pp][Ii][Pp][Ee][Ff][Ii][Tt][Tt][Ii][Nn][Gg]|[Ee][Ll][Ee][Mm][Ee][Nn][Tt][Aa][Ss][Ss][Ee][Mm][Bb][Ll][Yy]|[Dd][Uu][Cc][Tt][Ff][Ii][Tt][Tt][Ii][Nn][Gg]|[Tt][Aa][Nn][Kk])[Tt][Yy][Pp][Ee]$"}}}},
+         "then": {"required": ["occurrence_ids"], "properties": {"occurrence_ids": {"minItems": 1}, "ifc_class": {"pattern": "^[Ii][Ff][Cc]([Dd][Oo][Oo][Rr]|[Ww][Ii][Nn][Dd][Oo][Ww]|[Bb][Ee][Aa][Mm]|[Cc][Oo][Ll][Uu][Mm][Nn]|[Ss][Ll][Aa][Bb]|[Rr][Oo][Oo][Ff]|[Ss][Aa][Nn][Ii][Tt][Aa][Rr][Yy][Tt][Ee][Rr][Mm][Ii][Nn][Aa][Ll]|[Ss][Hh][Aa][Dd][Ii][Nn][Gg][Dd][Ee][Vv][Ii][Cc][Ee]|[Aa][Ii][Rr][Tt][Ee][Rr][Mm][Ii][Nn][Aa][Ll]|[Pp][Ii][Pp][Ee][Ff][Ii][Tt][Tt][Ii][Nn][Gg]|[Ee][Ll][Ee][Mm][Ee][Nn][Tt][Aa][Ss][Ss][Ee][Mm][Bb][Ll][Yy]|[Dd][Uu][Cc][Tt][Ff][Ii][Tt][Tt][Ii][Nn][Gg]|[Ss][Pp][Aa][Tt][Ii][Aa][Ll][Zz][Oo][Nn][Ee]|[Tt][Aa][Nn][Kk])[Tt][Yy][Pp][Ee]$"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcA[Cc][Tt][Uu][Aa][Tt][Oo][Rr][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/actuatorTypeLabel"}}}},
         {"if": {"required": ["predefined_type"], "properties": {"predefined_type": {"const": "USERDEFINED"}}},
          "then": {"required": ["element_type"], "properties": {"element_type": {"$ref": "#/$defs/label"}}}},
