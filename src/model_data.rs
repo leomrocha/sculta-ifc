@@ -3880,7 +3880,7 @@ impl ModelData {
         check_relation_cycles(&parents, "boundary parent")
     }
 
-    /// Resolve only an explicitly selected native wall or slab type and ordinary set.
+    /// Resolve an explicitly selected native wall, slab, or plate type and ordinary set.
     /// A matching list of layer values does not establish the set's identity.
     pub(crate) fn selected_positioned_type_layers(
         &self,
@@ -3897,7 +3897,8 @@ impl ModelData {
         let expected_type = match class {
             "IfcWall" => "IfcWallType",
             "IfcSlab" => "IfcSlabType",
-            _ => return err(format!("{at}: requires an IfcWall or IfcSlab occurrence")),
+            "IfcPlate" => "IfcPlateType",
+            _ => return err(format!("{at}: requires an IfcWall, IfcSlab, or IfcPlate occurrence")),
         };
         let selected = self.types.iter().find(|row| row.id == from && !row.id.is_empty())
             .ok_or_else(|| ModelDataError::new(format!("{at}: unknown authored type '{from}'")))?;
@@ -4027,7 +4028,12 @@ impl ModelData {
                 let Some(LayerAssignmentTarget::Occurrence(occurrence)) = assignment.target() else {
                     return err(format!("{at}.from_type_id requires an occurrence element_id"));
                 };
-                product_class(objects, occurrence, &["IfcWall", "IfcSlab"], &format!("{at}.element_id"))?;
+                product_class(
+                    objects,
+                    occurrence,
+                    &["IfcWall", "IfcSlab", "IfcPlate"],
+                    &format!("{at}.element_id"),
+                )?;
                 let class = objects[occurrence].ifc_class.as_deref()
                     .expect("checked occurrence class");
                 if !assignment.layers.is_empty() || assignment.name.is_some() || assignment.description.is_some() {

@@ -1090,8 +1090,8 @@ fn refuses_layer_roles_or_geometry_that_cannot_define_a_positioned_plate_atomica
         scene,
         &selected,
         &tmp.file("plate-type-selector"),
-        "layer_assignments[0].element_id",
-        "IfcWall or IfcSlab",
+        "from_type_id",
+        "ordinary authored type layer set",
     );
 
     let (scene, data) = literal_panel_model(true, false);
@@ -1106,5 +1106,162 @@ fn refuses_layer_roles_or_geometry_that_cannot_define_a_positioned_plate_atomica
         &tmp.file("perforated-plate"),
         "material layers",
         "representable rectangular swept body",
+    );
+}
+
+
+fn make_shared_plate_input(data: &mut Value) {
+    for id in [FIRST, SECOND] {
+        occurrence_mut(data, id)["ifc_class"] = json!("IfcPlate");
+    }
+    data["types"][0]["ifc_class"] = json!("IfcPlateType");
+    data["types"][0]["predefined_type"] = json!("SHEET");
+}
+
+#[test]
+fn shared_plate_layers_preserve_the_exact_type_set_and_positioned_bodies() {
+    let tmp = Scratch::new();
+    for reorder in [false, true] {
+        let (scene, mut slab) = slab_usage_model();
+        append_slab_usage(&mut slab, slab_usage(7, true));
+        append_slab_usage(&mut slab, slab_usage(8, false));
+        if reorder {
+            slab["layer_assignments"]
+                .as_array_mut()
+                .unwrap()
+                .rotate_left(1);
+        }
+        let mut plate = slab.clone();
+        make_shared_plate_input(&mut plate);
+        let old = succeeds(scene, &slab, &tmp.file(&format!("shared-slab-{reorder}")));
+        let new = succeeds(scene, &plate, &tmp.file(&format!("shared-plate-{reorder}")));
+        let common = slab_set_row(&old);
+        let lower = exact_slab_usage(&old, 7, common, "POSITIVE", "0.0", "0.25");
+        let upper = exact_slab_usage(&old, 8, common, "NEGATIVE", "0.25", "$");
+        assert_ne!(lower, upper);
+        let mut expected = old.clone();
+        for n in [7, 8] {
+            let (_, row) = slab_root(&old, "IFCSLAB", n);
+            expected = expected.replace(row, &row.replacen("=IFCSLAB(", "=IFCPLATE(", 1));
+        }
+        let (_, row) = slab_root(&old, "IFCSLABTYPE", 30);
+        expected = expected.replace(
+            row,
+            &row.replacen("=IFCSLABTYPE(", "=IFCPLATETYPE(", 1).replacen(
+                ".FLOOR.);",
+                ".SHEET.);",
+                1,
+            ),
+        );
+        assert_eq!(entries(&expected), entries(&new));
+        assert_eq!(new.matches("=IFCMATERIALLAYERSET(").count(), 1);
+        assert_eq!(new.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 2);
+        assert_eq!(new.matches("'Axis'").count(), 0);
+    }
+}
+
+#[test]
+fn selected_plate_does_not_replace_an_independent_literal_layer_set() {
+    let tmp = Scratch::new();
+    let (scene, mut plate) = slab_usage_model();
+    make_shared_plate_input(&mut plate);
+    append_slab_usage(&mut plate, slab_usage(7, false));
+    append_slab_usage(&mut plate, literal_panel_usage(8));
+    let wire = succeeds(scene, &plate, &tmp.file("selected-and-literal-plate"));
+    let (ty, _) = slab_root(&wire, "IFCPLATETYPE", 30);
+    let common = slab_root(&wire, "IFCRELASSOCIATESMATERIAL", 34)
+        .1
+        .split_once(&format!(",({ty}),"))
+        .unwrap()
+        .1
+        .trim_end_matches(");");
+    for (n, assoc, sense, offset, extent, shared) in [
+        (7, 36, "POSITIVE", "0.0", "0.25", true),
+        (8, 37, "NEGATIVE", "0.25", "$", false),
+    ] {
+        let (owner, _) = slab_root(&wire, "IFCPLATE", n);
+        let usage = slab_root(&wire, "IFCRELASSOCIATESMATERIAL", assoc)
+            .1
+            .split_once(&format!(",({owner}),"))
+            .unwrap()
+            .1
+            .trim_end_matches(");");
+        let usage = slab_step_row(&wire, usage);
+        let set = usage
+            .split_once("=IFCMATERIALLAYERSETUSAGE(")
+            .unwrap()
+            .1
+            .split_once(',')
+            .unwrap()
+            .0;
+        assert_eq!(set == common, shared);
+        assert!(usage.ends_with(&format!(",.AXIS3.,.{sense}.,{offset},{extent});")));
+    }
+    assert_eq!(wire.matches("=IFCMATERIALLAYERSET(").count(), 2);
+    assert_eq!(wire.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 2);
+}
+
+#[test]
+fn shared_positioned_plate_checks_type_membership_geometry_and_raw_overlap_atomically() {
+    let tmp = Scratch::new();
+    let (scene, mut base) = slab_usage_model();
+    make_shared_plate_input(&mut base);
+    append_slab_usage(&mut base, slab_usage(7, false));
+    for (i, section, field, value, at, why) in [
+        (
+            1,
+            "layer_assignments",
+            "axis",
+            json!("AXIS2"),
+            "from_type_id",
+            "AXIS3",
+        ),
+        (
+            1,
+            "layer_assignments",
+            "wall_axis",
+            json!([-1, 1]),
+            "wall_axis",
+            "AXIS2",
+        ),
+        (
+            1,
+            "layer_assignments",
+            "offset",
+            json!(0.125),
+            "material layers",
+            "do not fit",
+        ),
+        (
+            0,
+            "types",
+            "ifc_class",
+            json!("IfcSlabType"),
+            "from_type_id",
+            "IfcPlateType",
+        ),
+        (
+            0,
+            "types",
+            "occurrence_ids",
+            json!([SECOND]),
+            "from_type_id",
+            "type binding",
+        ),
+    ] {
+        let mut probe = base.clone();
+        probe[section][i][field] = value;
+        refuses_at(scene, &probe, &tmp.file(field), at, why);
+    }
+    base["ifc_records"] = json!([{"entity":"IfcRelDefinesByType","fields":{
+        "GlobalId":slab_usage_guid(40),"RelatingType":{"ref":slab_usage_guid(30)},
+        "RelatedObjects":[{"ref":FIRST}]
+    }}]);
+    refuses_at(
+        scene,
+        &base,
+        &tmp.file("plate-raw-type-overlap"),
+        "RelatedObjects",
+        "IfcRelDefinesByType",
     );
 }

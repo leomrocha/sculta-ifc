@@ -6912,7 +6912,7 @@
       "properties": {
         "element_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "type_id": {"description": "Existing authored IfcElementType GlobalId for an unpositioned material layer set; exclusive with element_id.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
-        "from_type_id": {"description": "For a positioned native IfcWall or IfcSlab, reuse the exact ordinary material layer set assigned to its explicitly bound IfcWallType or IfcSlabType respectively. Supply element_id, AXIS2 for a wall or AXIS3 for a slab, sense and offset. Omit layers or supply an empty list; omit a replacement name and description.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
+        "from_type_id": {"description": "For a positioned native IfcWall, IfcSlab, or IfcPlate, reuse the exact ordinary material layer set assigned to its explicitly bound IfcWallType, IfcSlabType, or IfcPlateType respectively. Supply element_id, AXIS2 for a wall or AXIS3 for a slab or plate, sense and offset. Omit layers or supply an empty list; omit a replacement name and description.", "anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "association_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "name": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
         "description": {"description": "Optional authored IfcMaterialLayerSet.Description (IfcText) for the whole layer set; separate from individual layer descriptions.", "anyOf": [{"type": "string"}, {"type": "null"}]},
