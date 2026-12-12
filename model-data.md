@@ -71,7 +71,7 @@ Without `select`, an object record declares an authored entity with an explicit 
 | `openings` | Explicit opening or voiding feature occurrence, its host ID, and `BODY` or `REFERENCE` mode. Optional `voids_name` and `voids_description` describe only the host relationship. Fillings are available for `IfcOpeningElement` only. See [opening host text](#opening-host-text), [opening fillings](#opening-fillings) and [voiding features](#voiding-features). |
 | `projections` | Authored [projection elements and host links](#architectural-projections), for example a separate solid pilaster attached to a wall. |
 | `materials`, `material_assignments`, `layer_assignments` | Authored physical materials, optional direct assignment, or ordered layer membership. Source styles and author physics are separate. No catalog, guessed properties, or name matching. See [material layer metadata](#material-layer-metadata) and [material layer edge offsets](#material-layer-edge-offsets). |
-| `element_thermal` | Authored assembly U-value and optional glazing optical ratios. SHGC, visible light transmittance and direct solar transmittance are separate. |
+| `element_thermal` | Authored assembly U-value on an existing wall, slab, roof, window, door or curtain wall. On a door or window, SHGC, visible light transmittance and direct solar transmittance are separate fields. |
 | `types`, `classifications`, `quantities` | Authored type definitions and assignments, external classification identifiers, and explicit typed quantities. No inferred class or quantity. |
 | `true_north`, `georeferencing` | Optional nonzero model-space 2D direction; authored projected CRS and map conversion are separate and optional. Coordinates are map coordinates; scale maps one source scene unit to map units. |
 | `systems`, `port_connections` | Authored distribution systems, explicit spatial service references and distribution-port connections. Omit `systems[].member_ids` or use `[]` for a system without assignment. Supply `assignment_id` only with at least one member. The exporter infers no members, containment or port ownership. |
@@ -107,6 +107,12 @@ Without `select`, an object record declares an authored entity with an explicit 
 The JSON schema describes how to encode authoring data. The exporter checks the applicable IFC classes, enum members, references and geometry. If it cannot encode an authored field in a supported IFC entity, it should fail with a diagnostic, not silently lose that field. Canonical model concepts are defined in the [buildingSMART IFC 4.3.2.0 documentation](https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/).
 
 Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach a separately authored solid or hollow swept disk to an existing Body. It does not derive a sweep from an Axis, a Body, or a port.
+
+### Authored curtain wall U-value
+
+- Give the GlobalId of an existing native `IfcCurtainWall` in `element_thermal[].element_id`. Supply the assembly value as `common.u_value_w_m2_k` in W/(m²·K), with optional `pset_id` and `relationship_id`. The exporter writes `ThermalTransmittance` in [`Pset_CurtainWallCommon`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_CurtainWallCommon.htm) as an `IfcThermalTransmittanceMeasure` with that unit, even when the model geometry uses millimetres.
+- On the same occurrence, supply this set through only one route: `element_thermal`, `property_sets`, or `ifc_records`. A separate occurrence or type can use its own set with the same IFC name. The exporter reports a decimal it cannot write without changing its value.
+- This field attaches to the occurrence, not its type, glazing, or constituent parts. The exporter keeps the supplied value and existing geometry and relationships. It does not derive the assembly value, assign a material, or create optical data. Omit the row if there is no authored value. The schema-record and door/window glazing paths stay separate.
 
 ### Ventilation duct sealant
 

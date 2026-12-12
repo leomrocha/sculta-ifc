@@ -738,6 +738,8 @@ pub struct WholeLayerOffsets {
     pub values: [f64; 2],
 }
 
+pub(crate) const CURTAIN_WALL_COMMON_PSET: &str = "Pset_CurtainWallCommon";
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WholeElementThermal {
@@ -860,6 +862,10 @@ pub fn parse_model_data(source: &str) -> Result<ModelData, ModelDataError> {
         error.line = Some(begin_line);
         error
     })?;
+    verify_curtain_wall_thermal_decimals(&payload, &data).map_err(|mut error| {
+        error.line = Some(begin_line);
+        error
+    })?;
     verify_named_material_ratio_decimals(&payload, &mut data).map_err(|mut error| {
         error.line = Some(begin_line);
         error
@@ -869,6 +875,49 @@ pub fn parse_model_data(source: &str) -> Result<ModelData, ModelDataError> {
         error
     })?;
     Ok(data)
+}
+
+/// Check the exact decimal written by the existing f64 U-value writer before
+/// the new curtain-wall route publishes the value. Other occurrences keep
+/// their existing authoring behavior.
+fn verify_curtain_wall_thermal_decimals(payload: &str, data: &ModelData) -> Result<(), ModelDataError> {
+    use serde_json::value::RawValue;
+
+    let targets = data.objects.iter()
+        .filter(|o| o.ifc_class.as_deref() == Some("IfcCurtainWall"))
+        .filter_map(|o| o.id.as_deref()).collect::<BTreeSet<_>>();
+    if !data.element_thermal.iter().any(|r| r.common.is_some() && targets.contains(r.element_id.as_str())) {
+        return Ok(());
+    }
+
+    #[derive(Deserialize)]
+    struct Payload<'a> {
+        #[serde(borrow)]
+        element_thermal: Vec<Row<'a>>,
+    }
+    #[derive(Deserialize)]
+    struct Row<'a> {
+        #[serde(borrow)]
+        common: Option<Common<'a>>,
+    }
+    #[derive(Deserialize)]
+    struct Common<'a> {
+        #[serde(borrow)]
+        u_value_w_m2_k: &'a RawValue,
+    }
+    let raw: Payload<'_> = serde_json::from_str(payload)
+        .map_err(|e| ModelDataError::new(format!("element_thermal: cannot read authored decimal: {e}")))?;
+    for (i, (row, raw)) in data.element_thermal.iter().zip(raw.element_thermal).enumerate() {
+        if let (Some(common), Some(raw)) = (row.common.as_ref(), raw.common) {
+            if targets.contains(row.element_id.as_str()) {
+                let authored = canonical_decimal(raw.u_value_w_m2_k.get());
+                if authored.is_none() || authored != canonical_decimal(&common.u_value_w_m2_k.to_string()) {
+                    return err(format!("element_thermal[{i}].common.u_value_w_m2_k: authored decimal cannot be written without changing its value"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Compare a source number with the decimal token emitted by the raw IFC
@@ -4274,7 +4323,8 @@ impl ModelData {
                 }
             }
         }
-        for thermal in &self.element_thermal {
+        let mut curtain_thermal_targets = BTreeSet::new();
+        for (i, thermal) in self.element_thermal.iter().enumerate() {
             if thermal.common.is_none() && thermal.glazing.is_none() {
                 return err("element_thermal[] requires common or glazing data");
             }
@@ -4282,13 +4332,21 @@ impl ModelData {
                 product_class(
                     objects,
                     &thermal.element_id,
-                    &["IfcWall", "IfcSlab", "IfcRoof", "IfcWindow", "IfcDoor"],
+                    &[
+                        "IfcWall", "IfcSlab", "IfcRoof", "IfcWindow", "IfcDoor", "IfcCurtainWall",
+                    ],
                     "element_thermal[].element_id",
                 )?;
                 finite(
                     &[common.u_value_w_m2_k],
                     "element_thermal[].common.u_value_w_m2_k",
                 )?;
+                if objects.get(thermal.element_id.as_str()).and_then(|o| o.ifc_class.as_deref())
+                    == Some("IfcCurtainWall")
+                    && !curtain_thermal_targets.insert(thermal.element_id.as_str())
+                {
+                    return err(format!("element_thermal[{i}].common: duplicate {CURTAIN_WALL_COMMON_PSET} for curtain wall '{}' (IfcObject.UniquePropertySetNames)", thermal.element_id));
+                }
             }
             if let Some(glazing) = &thermal.glazing {
                 product_class(
@@ -4312,6 +4370,51 @@ impl ModelData {
                 {
                     return err("element_thermal[].glazing ratios must be in [0, 1]");
                 }
+            }
+        }
+        self.validate_curtain_wall_thermal_property_ownership(&curtain_thermal_targets)?;
+        Ok(())
+    }
+
+    fn validate_curtain_wall_thermal_property_ownership(
+        &self,
+        targets: &BTreeSet<&str>,
+    ) -> Result<(), ModelDataError> {
+        if targets.is_empty() {
+            return Ok(());
+        }
+        // IfcObject.UniquePropertySetNames applies to occurrence definitions,
+        // not to separate occurrences or the related IfcCurtainWallType.
+        for (i, set) in self.property_sets.iter().enumerate() {
+            if set.name == CURTAIN_WALL_COMMON_PSET && set.object_ids.iter().any(|id| targets.contains(id.as_str())) {
+                return err(format!("property_sets[{i}].name: {CURTAIN_WALL_COMMON_PSET} is already authored by element_thermal on an assigned occurrence (IfcObject.UniquePropertySetNames)"));
+            }
+        }
+        let aliases: BTreeSet<_> = self.ifc_records.iter()
+            .filter(|r| r.entity == "IfcPropertySet"
+                && r.fields.get("Name").and_then(serde_json::Value::as_str) == Some(CURTAIN_WALL_COMMON_PSET))
+            .flat_map(|r| r.key.as_deref().into_iter().chain(r.authored_global_id()))
+            .collect();
+        if aliases.is_empty() {
+            return Ok(());
+        }
+        fn reference(v: &serde_json::Value) -> Option<&str> {
+            v.get("ref").and_then(serde_json::Value::as_str)
+        }
+        for (i, link) in self.ifc_records.iter().enumerate().filter(|(_, r)| r.entity == "IfcRelDefinesByProperties") {
+            if !link.fields.get("RelatedObjects").and_then(serde_json::Value::as_array).is_some_and(|members|
+                members.iter().filter_map(reference).any(|id| targets.contains(id))
+            ) {
+                continue;
+            }
+            let Some(definition) = link.fields.get("RelatingPropertyDefinition") else { continue; };
+            let definitions = if definition.get("as").and_then(serde_json::Value::as_str) == Some("IfcPropertySetDefinitionSet") {
+                definition.get("value").and_then(serde_json::Value::as_array).map(Vec::as_slice).unwrap_or_default()
+            } else {
+                std::slice::from_ref(definition)
+            };
+            if definitions.iter().filter_map(reference).any(|id| aliases.contains(id)) {
+                return err(format!("ifc_records[{i}].fields.RelatingPropertyDefinition: {CURTAIN_WALL_COMMON_PSET} is already authored by element_thermal on an assigned occurrence (IfcObject.UniquePropertySetNames)"));
             }
         }
         Ok(())

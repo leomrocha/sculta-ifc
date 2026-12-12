@@ -1204,3 +1204,203 @@ fn exports_base_first_and_second_boundary_forms_without_guessing_a_level() {
     assert_eq!(first[1].1.fields[9], first[0].0);
     assert_eq!(second[0].1.fields[10], "$");
 }
+
+fn curtain_wall_thermal_fixture(u_value: f64) -> Value {
+    json!({
+        "objects":[
+            part(5,"assembly","IfcCurtainWall","Assembly with supplied U-value",[4.0,5.0,6.0],90.0),
+            part(6,"panel","IfcPlate","Authored panel",[0.0;3],0.0),
+            part(7,"second","IfcCurtainWall","Assembly with no U-value",[0.0;3],0.0)
+        ],
+        "relationships":[relation(20,"aggregates",5,&[6])],
+        "element_thermal":[{"element_id":guid(5),"common":{
+            "u_value_w_m2_k":u_value,"pset_id":guid(21),"relationship_id":guid(22)
+        }}]
+    })
+}
+
+const CURTAIN_WALL_THERMAL_SCENE: &str = r#"units("m")
+assembly = box(3.0,0.2,2.4,z0=0)
+panel = box(2.8,0.03,2.2,z0=0)
+second = box(2.0,0.2,2.4,z0=0)
+"#;
+
+#[test]
+fn curtain_wall_exports_only_its_authored_assembly_u_value_and_preserves_geometry() {
+    for value in [1.375, 0.0, 0.000125] {
+        let data = curtain_wall_thermal_fixture(value);
+        let wire = cli(&annotation(CURTAIN_WALL_THERMAL_SCENE, &data));
+        let file = File::parse(&wire);
+        let (assembly_id, assembly) = file.with_guid("IFCCURTAINWALL", 5);
+        let (panel_id, _) = file.with_guid("IFCPLATE", 6);
+        let (_, second) = file.with_guid("IFCCURTAINWALL", 7);
+        let (set_id, set) = file.with_guid("IFCPROPERTYSET", 21);
+        let (_, bind) = file.with_guid("IFCRELDEFINESBYPROPERTIES", 22);
+        assert_eq!(list(bind.fields[4]), [assembly_id]);
+        assert_eq!(bind.fields[5], set_id);
+        assert_eq!(set.fields[2], "'Pset_CurtainWallCommon'");
+        assert_eq!(
+            file.rows("IFCPROPERTYSET")
+                .filter(|(_, row)| row.fields[2] == "'Pset_CurtainWallCommon'")
+                .count(),
+            1
+        );
+        let property = file.row(list(set.fields[4])[0], "IFCPROPERTYSINGLEVALUE");
+        assert_eq!(property.fields[0], "'ThermalTransmittance'");
+        assert_eq!(
+            property.fields[2]
+                .strip_prefix("IFCTHERMALTRANSMITTANCEMEASURE(")
+                .and_then(|token| token.strip_suffix(')'))
+                .and_then(|number| number.parse::<f64>().ok()),
+            Some(value)
+        );
+        assert_eq!(
+            file.row(property.fields[3], "IFCDERIVEDUNIT").fields[1],
+            ".THERMALTRANSMITTANCEUNIT."
+        );
+        let (_, agg) = file.with_guid("IFCRELAGGREGATES", 20);
+        assert_eq!(agg.fields[4], assembly_id);
+        assert_eq!(list(agg.fields[5]), [panel_id]);
+        assert_eq!(file.rows("IFCMATERIAL").count(), 0);
+
+        let mut omitted = data;
+        omitted.as_object_mut().unwrap().remove("element_thermal");
+        let baseline = cli(&annotation(CURTAIN_WALL_THERMAL_SCENE, &omitted));
+        let control = File::parse(&baseline);
+        assert_eq!(
+            control
+                .rows("IFCPROPERTYSET")
+                .filter(|(_, row)| row.fields[2] == "'Pset_CurtainWallCommon'")
+                .count(),
+            0
+        );
+        for (n, item) in [(5, assembly), (7, second)] {
+            let (_, prior) = control.with_guid("IFCCURTAINWALL", n);
+            let current = file.tessellation(item, "Body");
+            let previous = control.tessellation(prior, "Body");
+            compare(current.volume(), previous.volume());
+            let (lo, hi) = current.bounds();
+            let (prior_lo, prior_hi) = previous.bounds();
+            compare_points(lo, prior_lo);
+            compare_points(hi, prior_hi);
+        }
+    }
+}
+
+#[test]
+fn curtain_wall_thermal_authoring_refuses_wrong_targets_and_optical_glazing_atomically() {
+    let mut panel = curtain_wall_thermal_fixture(1.375);
+    panel["element_thermal"][0]["element_id"] = json!(guid(6));
+    let mut optical = curtain_wall_thermal_fixture(1.375);
+    optical["element_thermal"][0]["glazing"] = json!({"shgc":0.44});
+    let mut unknown = curtain_wall_thermal_fixture(1.375);
+    unknown["element_thermal"][0]["element_id"] = json!(guid(999));
+    for (model, reason) in [
+        (panel, "IfcDoor or IfcCurtainWall"),
+        (optical, "requires ifc_class IfcWindow or IfcDoor"),
+        (unknown, "unknown object"),
+    ] {
+        let dir = Scratch::new();
+        let script = annotation(CURTAIN_WALL_THERMAL_SCENE, &model);
+        let missing = dir.0.join("missing.ifc");
+        let existing = dir.0.join("existing.ifc");
+        std::fs::write(&existing, b"previous IFC bytes").unwrap();
+        for path in [&missing, &existing] {
+            let output = run_cli(&script, path);
+            assert!(!output.status.success());
+            let diagnostic = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                diagnostic.contains("element_thermal") && diagnostic.contains(reason),
+                "{diagnostic}"
+            );
+        }
+        assert!(!missing.exists());
+        assert_eq!(std::fs::read(existing).unwrap(), b"previous IFC bytes");
+    }
+}
+
+fn raw_curtain_wall_pset(member: u16, wrapped: bool) -> Value {
+    let property = json!({"entity":"IfcPropertySingleValue","key":"existing-tag",
+        "fields":{"Name":"BuilderNote","NominalValue":{"as":"IfcLabel","value":"Authored separately"}}});
+    let set = json!({"entity":"IfcPropertySet","key":"existing-envelope",
+        "fields":{"GlobalId":guid(34),"Name":"Pset_CurtainWallCommon","HasProperties":[{"ref":"existing-tag"}]}});
+    let definition = if wrapped {
+        json!({"as":"IfcPropertySetDefinitionSet","value":[{"ref":guid(34)}]})
+    } else {
+        json!({"ref":"existing-envelope"})
+    };
+    json!([property, set, {"entity":"IfcRelDefinesByProperties","fields":{
+        "GlobalId":guid(35),"RelatedObjects":[{"ref":guid(member)}],
+        "RelatingPropertyDefinition":definition
+    }}])
+}
+
+#[test]
+fn curtain_wall_thermal_refuses_duplicate_occurrence_sets_across_authoring_routes() {
+    let seed = curtain_wall_thermal_fixture(1.375);
+    let mut repeated = seed.clone();
+    repeated["element_thermal"].as_array_mut().unwrap().push(json!({
+        "element_id":guid(5),"common":{"u_value_w_m2_k":0.7,"pset_id":guid(30),"relationship_id":guid(31)}
+    }));
+    let mut generic = seed.clone();
+    generic["property_sets"] = json!([{"id":guid(30),"relationship_id":guid(31),
+        "name":"Pset_CurtainWallCommon","object_ids":[guid(5)],"properties":[{
+            "kind":"single","name":"BuilderNote","value":{"type":"label","value":"Authored separately"}
+        }]
+    }]);
+    let mut direct = seed.clone();
+    direct["ifc_records"] = raw_curtain_wall_pset(5, false);
+    let mut selected = seed.clone();
+    selected["ifc_records"] = raw_curtain_wall_pset(5, true);
+    for model in [repeated, generic, direct, selected] {
+        let dir = Scratch::new();
+        let path = dir.0.join("not-written.ifc");
+        let p = run_cli(&annotation(CURTAIN_WALL_THERMAL_SCENE, &model), &path);
+        let message = String::from_utf8_lossy(&p.stderr);
+        assert!(
+            message.contains("Pset_CurtainWallCommon")
+                && message.contains("IfcObject.UniquePropertySetNames"),
+            "{message}"
+        );
+        assert!(!p.status.success());
+        assert!(!path.exists());
+    }
+    let mut other = seed;
+    other["ifc_records"] = raw_curtain_wall_pset(7, true);
+    let text = cli(&annotation(CURTAIN_WALL_THERMAL_SCENE, &other));
+    let out = File::parse(&text);
+    let (a, _) = out.with_guid("IFCCURTAINWALL", 5);
+    let (b, _) = out.with_guid("IFCCURTAINWALL", 7);
+    let (_, native) = out.with_guid("IFCRELDEFINESBYPROPERTIES", 22);
+    let (_, raw) = out.with_guid("IFCRELDEFINESBYPROPERTIES", 35);
+    assert_eq!(list(native.fields[4]), [a]);
+    assert_eq!(list(raw.fields[4]), [b]);
+    assert_eq!(
+        out.rows("IFCPROPERTYSET")
+            .filter(|(_, row)| row.fields[2] == "'Pset_CurtainWallCommon'")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn curtain_wall_thermal_keeps_decimal_value_or_refuses_before_writing() {
+    let source = annotation(
+        CURTAIN_WALL_THERMAL_SCENE,
+        &curtain_wall_thermal_fixture(1.375),
+    );
+    let same_value = source.replacen("1.375", "137500e-5", 1);
+    assert!(cli(&same_value).contains("IFCTHERMALTRANSMITTANCEMEASURE(1.375)"));
+    let lossy = source.replacen("1.375", "1.375000000000000000001", 1);
+    let dir = Scratch::new();
+    let path = dir.0.join("not-written.ifc");
+    let result = run_cli(&lossy, &path);
+    let diagnostic = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        diagnostic.contains("common.u_value_w_m2_k")
+            && diagnostic.contains("without changing its value"),
+        "{diagnostic}"
+    );
+    assert!(!result.status.success());
+    assert!(!path.exists());
+}

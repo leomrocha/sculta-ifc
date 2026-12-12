@@ -1264,6 +1264,7 @@ pub(crate) fn write<'data>(
                 "IfcRoof" => "Pset_RoofCommon",
                 "IfcWindow" => "Pset_WindowCommon",
                 "IfcDoor" => "Pset_DoorCommon",
+                "IfcCurtainWall" => crate::model_data::CURTAIN_WALL_COMMON_PSET,
                 _ => return Err(ExportError::Manifest(format!(
                     "thermal properties for '{}': no supported ThermalTransmittance property set for {class}",
                     thermal.element_id

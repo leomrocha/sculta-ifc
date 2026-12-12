@@ -7014,7 +7014,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "element_id": {"$ref": "#/$defs/globalId"},
+        "element_id": {"$ref": "#/$defs/globalId", "description": "Existing native occurrence ID. Assembly U-values support IfcWall, IfcSlab, IfcRoof, IfcWindow, IfcDoor and IfcCurtainWall; optical glazing fields support only IfcWindow and IfcDoor."},
         "common": {"anyOf": [{"$ref": "#/$defs/commonThermal"}, {"type": "null"}]},
         "glazing": {"anyOf": [{"$ref": "#/$defs/glazing"}, {"type": "null"}]}
       },
