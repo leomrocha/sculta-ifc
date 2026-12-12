@@ -1250,15 +1250,7 @@ impl<'data> PreparedRecords<'data, '_> {
             return Ok(());
         }
         if indexed {
-            self.read_closed_polygon_curve(
-                outer,
-                &outer_at,
-                PolygonCurveMode::IndexedImplicit {
-                    precision: project_length.context_precision(),
-                    subject: "indexed outer boundary",
-                },
-            )?;
-            return Ok(());
+            return self.indexed_space_boundary_outer(outer, &outer_at, project_length);
         }
         let circle_path = outer_at;
         let (_, circle) = self.authored_record_reference(outer, "IfcCircle", &circle_path)?;
@@ -1311,41 +1303,56 @@ impl<'data> PreparedRecords<'data, '_> {
                 "this curve requires explicit level: first in the current native route; the second-level route requires an authored polygonal boundary",
             )),
             Some("IfcIndexedPolyCurve") => {
-                let (_, curve) = self.exact_authored_record(key, "IfcIndexedPolyCurve", &at)?;
-                let precision = project_length.context_precision();
-                if supplied_field(curve, "Segments").is_none() {
-                    return self.read_closed_polygon_curve(
-                        outer,
-                        &at,
-                        PolygonCurveMode::IndexedImplicit {
-                            precision,
-                            subject: "indexed outer boundary",
-                        },
-                    ).map(|_| ());
-                }
-                if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
-                    return Err(invalid(
-                        &format!("{at}.SelfIntersect"),
-                        "an indexed outer boundary cannot declare SelfIntersect true",
-                    ));
-                }
-                let polygon = self.read_closed_polygon_curve(
-                    outer, &at, PolygonCurveMode::IndexedStraight,
-                )?;
-                // The checked traversal already joins segment groups and omits only
-                // the closing duplicate. Unreferenced point-bank rows remain on wire.
-                for (i, (&a, &b)) in polygon.iter().zip(polygon.iter().cycle().skip(1)).enumerate() {
-                    if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
-                        return Err(invalid(
-                            &format!("{at}.Segments"),
-                            format_args!("indexed outer boundary edge {} has endpoints that coincide at IFC context precision", i + 1),
-                        ));
-                    }
-                }
-                Ok(())
+                self.indexed_space_boundary_outer(outer, &at, project_length)
             }
             _ => self.read_closed_polygon(outer, &at).map(|_| ()),
         }
+    }
+
+    /// Validate either authored indexed path without rebuilding the point bank.
+    fn indexed_space_boundary_outer(
+        &self,
+        outer: Option<&Value>,
+        at: &str,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
+        let (_, curve) = self.authored_record_reference(outer, "IfcIndexedPolyCurve", at)?;
+        let precision = project_length.context_precision();
+        if supplied_field(curve, "Segments").is_none() {
+            return self
+                .read_closed_polygon_curve(
+                    outer,
+                    at,
+                    PolygonCurveMode::IndexedImplicit {
+                        precision,
+                        subject: "indexed outer boundary",
+                    },
+                )
+                .map(|_| ());
+        }
+        if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
+            return Err(invalid(
+                &format!("{at}.SelfIntersect"),
+                "an indexed outer boundary cannot declare SelfIntersect true",
+            ));
+        }
+        let polygon =
+            self.read_closed_polygon_curve(outer, at, PolygonCurveMode::IndexedStraight)?;
+        // The checked traversal already joins segment groups and omits only
+        // the closing duplicate. Unreferenced point-bank rows remain on wire.
+        for (i, (&a, &b)) in polygon
+            .iter()
+            .zip(polygon.iter().cycle().skip(1))
+            .enumerate()
+        {
+            if (a[0] - b[0]).hypot(a[1] - b[1]) <= precision {
+                return Err(invalid(
+                    &format!("{at}.Segments"),
+                    format_args!("indexed outer boundary edge {} has endpoints that coincide at IFC context precision", i + 1),
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn authored_bounded_plane_basis(

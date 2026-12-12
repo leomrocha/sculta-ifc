@@ -276,15 +276,15 @@ fn typed_path_still_requires_an_encodable_raw_face_graph() {
 }
 
 #[test]
-fn compiled_schema_describes_only_the_explicit_first_level_alias() {
+fn compiled_schema_describes_the_explicit_first_level_faceted_route() {
     let parsed: Value = serde_json::from_str(model_data_schema()).unwrap();
     let field = &parsed["$defs"]["spaceBoundary"]["properties"]["connection_geometry_ref"];
     let descr = field["description"].as_str().unwrap();
     assert!(
         descr.contains("IfcSurfaceOfLinearExtrusion")
-            && descr.contains("IfcFaceBasedSurfaceModel")
-            && descr.contains("PHYSICAL first-level")
-            && descr.contains("Related side stays omitted")
+            && descr.contains("For first level")
+            && descr.contains("IfcFaceBasedSurfaceModel for a PHYSICAL boundary")
+            && descr.contains("Leave the related-element side omitted or null")
     );
     assert_eq!(field["anyOf"][1]["type"], "null");
 }

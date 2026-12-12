@@ -2267,12 +2267,12 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         {
             continue;
         }
-        let indexed_points = |allow_line_indices: bool| {
+        let indexed_points = || {
             outer
                 .and_then(|at| resolve(at, "IfcIndexedPolyCurve"))
                 .filter(|(_, row)| {
                     row.fields.get("Segments").is_none_or(|steps| {
-                        steps.is_null() || allow_line_indices && steps.as_array().is_some_and(|steps| {
+                        steps.is_null() || steps.as_array().is_some_and(|steps| {
                             !steps.is_empty() && steps.iter().all(|step| {
                                 step.get("as").and_then(Value::as_str) == Some("IfcLineIndex")
                             })
@@ -2298,7 +2298,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
             }
             None
         } else if level == crate::SpaceBoundaryLevel::Second {
-            if let Some((index, _)) = indexed_points(true) {
+            if let Some((index, _)) = indexed_points() {
                 // Validate the entire authored UV bank, including unused rows.
                 fields.insert((index, "CoordList"));
             } else {
@@ -2308,7 +2308,7 @@ fn verify_attached_curve_decimals(payload: &str, data: &ModelData) -> Result<(),
         } else if let Some((index, circle)) = outer.and_then(|at| resolve(at, "IfcCircle")) {
             fields.insert((index, "Radius"));
             Some(circle)
-        } else if let Some((index, _)) = indexed_points(false) {
+        } else if let Some((index, _)) = indexed_points() {
             // Validate the selected plane's exact authored UV source decimals.
             // Unbound and ordinary raw records retain their existing handling.
             fields.insert((index, "CoordList"));

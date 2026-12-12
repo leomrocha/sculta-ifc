@@ -289,9 +289,10 @@ fn compiled_schema_describes_the_exact_circle_option_on_the_existing_alias() {
         "IfcCurveBoundedPlane",
         "2D IfcCircle",
         "closed 2D IfcIndexedPolyCurve",
-        "omitted or null Segments",
+        "Omit or set Segments to null",
+        "straight IfcLineIndex groups",
         "no inner rings",
-        "Related side stays omitted",
+        "Leave the related-element side omitted or null",
     ] {
         assert!(descr.contains(term), "{descr}");
     }
@@ -420,15 +421,15 @@ fn indexed_outer_region_checks_exact_closure_crossings_and_precision() {
 }
 
 #[test]
-fn indexed_outer_region_does_not_accept_segments_true_flag_or_inner_rings() {
+fn indexed_outer_region_does_not_accept_arcs_true_flag_or_inner_rings() {
     let original = indexed_ceiling();
     for (key, attr, value, path, msg) in [
         (
             "ceiling-ring",
             "Segments",
-            json!([{"as":"IfcLineIndex","value":[1,2,3,4,1]}]),
+            json!([{"as":"IfcArcIndex","value":[1,2,3]},{"as":"IfcLineIndex","value":[3,4,1]}]),
             ".OuterBoundary.Segments",
-            "indexed outer boundary requires omitted or null Segments",
+            "only authored straight IfcLineIndex",
         ),
         (
             "ceiling-ring",
@@ -448,6 +449,137 @@ fn indexed_outer_region_does_not_accept_segments_true_flag_or_inner_rings() {
         let mut input = original.clone();
         resource(&mut input, key)[attr] = value;
         rejects(&input, &[path, msg]);
+    }
+}
+
+fn line_groups(groups: &[&[u32]]) -> Value {
+    Value::Array(
+        groups
+            .iter()
+            .map(|indices| json!({"as":"IfcLineIndex","value":indices}))
+            .collect(),
+    )
+}
+
+fn explicitly_indexed_ceiling() -> Value {
+    let mut input = indexed_ceiling();
+    let bank = resource(&mut input, "ceiling-points");
+    bank["CoordList"] = json!([[4.5, 6.5], [90, 92], [0, 6.5], [0, 0], [4.5, 0]]);
+    bank["TagList"] = json!(["opposite", "unused", "far", "start", "near"]);
+    resource(&mut input, "ceiling-ring")["Segments"] = line_groups(&[&[4, 5, 1], &[1, 3, 4]]);
+    input
+}
+
+#[test]
+fn attaches_shuffled_explicit_indices_on_the_existing_first_level_boundary() {
+    let mut input = explicitly_indexed_ceiling();
+    for flag in [false, true] {
+        if flag {
+            resource(&mut input, "ceiling-ring")["SelfIntersect"] = Value::Null;
+        }
+        let result = wire(&input).unwrap();
+        let link = record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 41);
+        let rel = link
+            .split_once('(')
+            .unwrap()
+            .1
+            .split(',')
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rel[4],
+            record(&result, "IFCSPACE", 15).split_once('=').unwrap().0
+        );
+        assert_eq!(
+            rel[5],
+            record(&result, "IFCROOF", 9).split_once('=').unwrap().0
+        );
+        let geo = fields(&result, rel[6], "IFCCONNECTIONSURFACEGEOMETRY");
+        let (surface_id, related) = geo.split_once(',').unwrap();
+        assert_eq!(related, "$");
+        let surface = fields(&result, surface_id, "IFCCURVEBOUNDEDPLANE");
+        let parts = surface.split(',').collect::<Vec<_>>();
+        assert_eq!(parts[2], "()");
+        let ring = fields(&result, parts[1], "IFCINDEXEDPOLYCURVE");
+        let (vertices, segments) = ring.split_once(',').unwrap();
+        let expected = if flag { "$" } else { ".F." };
+        assert_eq!(
+            segments,
+            format!("(IFCLINEINDEX((4,5,1)),IFCLINEINDEX((1,3,4))),{expected}")
+        );
+        assert_eq!(
+            fields(&result, vertices, "IFCCARTESIANPOINTLIST2D"),
+            "((4.5,6.5),(90.0,92.0),(0.0,6.5),(0.0,0.0),(4.5,0.0)),('opposite','unused','far','start','near')"
+        );
+        assert_eq!(result.matches("=IFCCURVEBOUNDEDPLANE(").count(), 1);
+        assert_eq!(result.matches("=IFCINDEXEDPOLYCURVE(").count(), 1);
+        assert!(record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 42).contains(",$,.PHYSICAL."));
+    }
+}
+
+#[test]
+fn scoped_explicit_traversal_rejects_invalid_indices_and_precision() {
+    for (groups, reason) in [
+        (line_groups(&[&[4, 5, 1], &[3, 4]]), "start index differs"),
+        (line_groups(&[&[4, 5, 1], &[1, 3]]), "final index"),
+        (
+            line_groups(&[&[4, 6, 1], &[1, 3, 4]]),
+            "indices must be between 1 and 5",
+        ),
+        (
+            line_groups(&[&[4, 1, 5], &[5, 3, 4]]),
+            "self-intersecting planar outline",
+        ),
+    ] {
+        let mut input = explicitly_indexed_ceiling();
+        resource(&mut input, "ceiling-ring")["Segments"] = groups;
+        let error = wire(&input).unwrap_err();
+        assert!(
+            error.contains(".OuterBoundary") && error.to_ascii_lowercase().contains(reason),
+            "{error}"
+        );
+    }
+    let mut input = explicitly_indexed_ceiling();
+    resource(&mut input, "ceiling-points")["CoordList"][4] = json!([0.000000001, 0]);
+    rejects(
+        &input,
+        &[
+            ".OuterBoundary.Segments",
+            "coincide at IFC context precision",
+        ],
+    );
+}
+
+#[test]
+fn raw_unattached_explicit_groups_keep_their_exact_tokens() {
+    let mut input = explicitly_indexed_ceiling();
+    input["space_boundaries"][1]["connection_geometry_ref"] = Value::Null;
+    let result = wire(&input).unwrap();
+    assert!(record(&result, "IFCRELSPACEBOUNDARY1STLEVEL", 41).contains(",$,.PHYSICAL."));
+    assert!(result
+        .lines()
+        .any(|row| row.contains("=IFCINDEXEDPOLYCURVE(")
+            && row.ends_with(",(IFCLINEINDEX((4,5,1)),IFCLINEINDEX((1,3,4))),.F.);")));
+}
+
+#[test]
+fn explicit_attachment_retains_exact_decimal_checks() {
+    let mut input = explicitly_indexed_ceiling();
+    let old = r#""CoordList":[[4.5,6.5],[90,92]"#;
+    let attached = input.to_string();
+    assert_eq!(attached.matches(old).count(), 1);
+    input["space_boundaries"][1]["connection_geometry_ref"] = Value::Null;
+    let unbound = input.to_string();
+    assert_eq!(unbound.matches(old).count(), 1);
+    for changed in [
+        r#""CoordList":[[4.5000000000000000001,6.5],[90,92]"#,
+        r#""CoordList":[[4.5,6.5],[90.00000000000000001,92]"#,
+    ] {
+        let error = wire_text(&attached.replace(old, changed)).unwrap_err();
+        assert!(
+            error.contains("CoordList") && error.contains("without changing its value"),
+            "{error}"
+        );
+        assert!(wire_text(&unbound.replace(old, changed)).is_ok());
     }
 }
 

@@ -303,7 +303,7 @@ fn indexed_room_faces_use_exact_uv_bank_tags_segments_and_existing_pair_links() 
 }
 
 #[test]
-fn first_level_keeps_implicit_indexed_scope_and_polygon_only_is_local_to_level_two() {
+fn first_level_preserves_the_bank_and_authored_explicit_line_groups() {
     let (scene, mut data) = fixture([Curve::Implicit; 4]);
     for face in data["space_boundaries"].as_array_mut().unwrap() {
         let boundary = face.as_object_mut().unwrap();
@@ -314,15 +314,32 @@ fn first_level_keeps_implicit_indexed_scope_and_polygon_only_is_local_to_level_t
     let first = write(&script(scene, &data)).unwrap();
     assert_eq!(first.matches("=IFCRELSPACEBOUNDARY1STLEVEL(").count(), 4);
     assert_eq!(first.matches("=IFCINDEXEDPOLYCURVE(").count(), 4);
+    let selected = |wire: &str| {
+        let (_, boundary) = object(wire, "IFCRELSPACEBOUNDARY1STLEVEL", 31);
+        let conn_id = boundary.split(',').nth(5).unwrap();
+        let conn = entity(wire, conn_id, "IFCCONNECTIONSURFACEGEOMETRY");
+        let (surface, related) = conn.split_once(',').unwrap();
+        assert_eq!(related, "$");
+        let surface = entity(wire, surface, "IFCCURVEBOUNDEDPLANE");
+        let slots = surface.split(',').collect::<Vec<_>>();
+        assert_eq!(slots[2], "()");
+        let plane = entity(wire, slots[0], "IFCPLANE");
+        let (points, segments) = entity(wire, slots[1], "IFCINDEXEDPOLYCURVE")
+            .split_once(',')
+            .unwrap();
+        let bank = entity(wire, points, "IFCCARTESIANPOINTLIST2D");
+        (plane.to_string(), bank.to_string(), segments.to_string())
+    };
+    let original = selected(&first);
+    assert_eq!(original.2, "$,$");
     fields(&mut data, 31, "curve")["Segments"] = groups(&[1, 2, 3], &[3, 4, 1]);
-    rejects(
-        scene,
-        &data,
-        &[
-            "OuterBoundary.Segments",
-            "requires omitted or null Segments",
-        ],
-    );
+    let second = write(&script(scene, &data)).unwrap();
+    assert_eq!(second.matches("=IFCRELSPACEBOUNDARY1STLEVEL(").count(), 4);
+    assert_eq!(second.matches("=IFCINDEXEDPOLYCURVE(").count(), 4);
+    let explicit = selected(&second);
+    assert_eq!(explicit.0, original.0);
+    assert_eq!(explicit.1, original.1);
+    assert_eq!(explicit.2, "(IFCLINEINDEX((1,2,3)),IFCLINEINDEX((3,4,1))),$");
 }
 
 #[test]
