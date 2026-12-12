@@ -525,6 +525,37 @@ is a dot. The signed value demonstrates syntax, not a material measurement.
 }
 ```
 
+## Molecular weight
+
+Use the released [Pset_MaterialCommon](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_MaterialCommon.htm)
+member `MolecularWeight` to retain a material's supplied molecular weight.
+For example:
+
+```json
+{
+  "kind": "single",
+  "name": "MolecularWeight",
+  "value": {"type": "molecular_weight", "value": 40.0125},
+  "unit": "g/mol"
+}
+```
+
+- Use `molecular_weight` for [IfcMolecularWeightMeasure](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMolecularWeightMeasure.htm).
+  The IFC type is REAL and has no separate sign or range rule. The exporter
+  rejects a decimal it cannot write without changing its value.
+- Use `g/mol` or `kg/mol` for an explicit, property-scoped
+  [IfcDerivedUnit](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDerivedUnit.htm)
+  with role `MOLECULARWEIGHTUNIT`. Both use the mole factor with exponent
+  `-1`. The mass factor has exponent `+1` and uses GRAM with no prefix
+  for `g/mol` or GRAM with KILO for `kg/mol`.
+- Omit `unit` or set it to `null` to keep IFC `Unit` unset. IFC uses a
+  matching project unit if one is declared. The exporter supplies neither
+  a default molecular-weight unit nor a conversion, and does not add this
+  unit to the project. Omit `value` or set it to `null` to leave
+  `NominalValue` unset independently.
+- This member describes the authored material. It does not assign a gas
+  to a product, calculate gas properties, or change the raw IFC route.
+
 ## Existing material properties and conflicts
 
 `Pset_MaterialCommon.MassDensity` and
@@ -535,12 +566,10 @@ single-value input. The dedicated fields write the exact
 `IfcMassDensityMeasure` in kg/m³ and `IfcSpecificHeatCapacityMeasure` in
 J/(kg·K). Use either the dedicated `thermal_conductivity_w_m_k` field or
 the typed `Pset_MaterialThermal.ThermalConductivity` member, not both.
-`Pset_MaterialCommon.MolecularWeight` requires `IfcMolecularWeightMeasure`,
-which is not supported in this native input. The [explicit IFC record
-route](schema-records.md) can encode that measure with an explicitly
-authored IFC material definition and property record. A native material
-key is not a raw IFC graph reference. These member-specific restrictions
-apply only to the exact set and member names above.
+The [explicit IFC record route](schema-records.md) remains available.
+A native material key is not a raw IFC graph reference. These
+member-specific restrictions apply only to the exact set and member names
+above.
 
 For one material, an explicit `Pset_MaterialCommon` merges with its
 dedicated mass-density value, and an explicit `Pset_MaterialThermal`

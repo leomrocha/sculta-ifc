@@ -474,3 +474,276 @@ fn invalid_standard_members_or_input_structure_do_not_publish() {
         scratch.reject(json!([set]), &[fragment]);
     }
 }
+
+fn molecular_member(value: Option<Value>, unit: Option<Value>) -> Value {
+    let mut property = json!({"kind":"single","name":"MolecularWeight"});
+    if let Some(value) = value {
+        property["value"] = value;
+    }
+    if let Some(unit) = unit {
+        property["unit"] = unit;
+    }
+    property
+}
+
+fn add_molecular_member(data: &mut Value, property: Value) {
+    data["materials"][0]["property_sets"][0]["properties"]
+        .as_array_mut()
+        .expect("authored Pset_MaterialCommon")
+        .push(property);
+}
+
+fn molecular_export(source: &str) -> Result<String, String> {
+    let data = parse_model_data(source).map_err(|e| e.to_string())?;
+    let mut scene = Scene::new();
+    eval_script_typed(&mut scene, Dialect::Pipe, source).map_err(|e| e.to_string())?;
+    export_scene_ifc_with_data(&scene, &data, "molecular-weight.ifc")
+        .map_err(|e| e.to_string())
+        .map(|bytes| String::from_utf8(bytes).expect("IFC output string"))
+}
+
+fn verify_molecular_unit(wire: &str, id: &str, mass: &str, mole: &str) {
+    let marker = format!("{id}=IFCDERIVEDUNIT((");
+    let line = wire.lines().find(|line| line.starts_with(&marker)).unwrap();
+    let factors = line
+        .strip_prefix(&marker)
+        .unwrap()
+        .strip_suffix("),.MOLECULARWEIGHTUNIT.,$,$);")
+        .unwrap();
+    let (a, b) = factors.split_once(',').unwrap();
+    assert!(wire.contains(&format!("{a}=IFCDERIVEDUNITELEMENT({mass},1);")));
+    assert!(wire.contains(&format!("{b}=IFCDERIVEDUNITELEMENT({mole},-1);")));
+}
+
+fn check_only_property_units(
+    wire: &str,
+    g_per_mol: Option<&str>,
+    kg_per_mol: Option<&str>,
+    mole: Option<&str>,
+) {
+    let assignments = lines_matching(wire, &["IFCUNITASSIGNMENT("]);
+    let [assigned] = assignments.as_slice() else {
+        panic!("one project unit assignment required");
+    };
+    let units: Vec<_> = assigned
+        .split_once("=IFCUNITASSIGNMENT((")
+        .unwrap()
+        .1
+        .strip_suffix("));")
+        .unwrap()
+        .split(',')
+        .collect();
+    for scoped in [g_per_mol, kg_per_mol, mole].into_iter().flatten() {
+        assert!(!units.contains(&scoped), "unrequested project unit {scoped}");
+    }
+}
+
+#[test]
+fn molecular_weight_keeps_explicit_scales_and_the_existing_material_members() {
+    let mut data = with_properties();
+    add_molecular_member(
+        &mut data,
+        molecular_member(
+            Some(json!({"type":"molecular_weight","value":40.0125})),
+            Some(json!("g/mol")),
+        ),
+    );
+    data["materials"][1]["property_sets"] = json!([{
+        "name": "Pset_MaterialCommon",
+        "properties": [molecular_member(
+            Some(json!({"type":"molecular_weight","value":0.0400125})),
+            Some(json!("kg/mol")),
+        )]
+    }]);
+    // Same explicitly authored unit in the ordinary typed property lane.
+    data["property_sets"] = json!([{
+        "name":"Authored measure",
+        "object_ids":[BRACE],
+        "properties":[{
+            "kind":"single","name":"Authored molecular-weight witness",
+            "value":{"type":"molecular_weight","value":40.0125},"unit":"g/mol"
+        }]
+    }]);
+
+    let wire = molecular_export(&script(&data)).unwrap();
+    let g = row(&wire, "IFCSIUNIT(*,.MASSUNIT.,$,.GRAM.)");
+    let kg = row(&wire, "IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)");
+    let mole = row(&wire, "IFCSIUNIT(*,.AMOUNTOFSUBSTANCEUNIT.,$,.MOLE.)");
+    let mut overrides = Vec::new();
+    for (value, mass) in [("40.0125", g), ("0.0400125", kg)] {
+        let marker = format!("=IFCPROPERTYSINGLEVALUE('MolecularWeight',$,IFCMOLECULARWEIGHTMEASURE({value}),");
+        let (property, unit) = wire
+            .lines()
+            .find_map(|line| line.split_once(&marker))
+            .unwrap();
+        let unit = unit.strip_suffix(");").unwrap();
+        verify_molecular_unit(&wire, unit, mass, mole);
+        overrides.push((property, unit));
+    }
+    assert_ne!(overrides[0].1, overrides[1].1);
+    assert_eq!(wire.matches(".MOLECULARWEIGHTUNIT.").count(), 2);
+    check_only_property_units(&wire, Some(overrides[0].1), Some(overrides[1].1), Some(mole));
+    row(
+        &wire,
+        &format!(
+            "IFCPROPERTYSINGLEVALUE('Authored molecular-weight witness',$,IFCMOLECULARWEIGHTMEASURE(40.0125),{});",
+            overrides[0].1
+        ),
+    );
+
+    let board = row(&wire, "IFCMATERIAL('Authored board stock',$,$)");
+    let porosity = row(&wire, "IFCPROPERTYSINGLEVALUE('Porosity','Volume fraction',");
+    let density = row(&wire, "IFCPROPERTYSINGLEVALUE('MassDensity',$,IFCMASSDENSITYMEASURE(481.5),");
+    let common = wire
+        .lines()
+        .find(|line| {
+            line.contains("=IFCMATERIALPROPERTIES('Pset_MaterialCommon','Supplier''s sample',")
+        })
+        .unwrap();
+    for member in [porosity, density, overrides[0].0] {
+        assert!(common.contains(member), "{common}");
+    }
+    assert!(common.ends_with(&format!(",{board});")));
+    assert_eq!(wire.matches("=IFCRELASSOCIATESMATERIAL(").count(), 2);
+    assert!(wire.contains("IFCTHERMALCONDUCTIVITYMEASURE(0.119)"));
+}
+
+#[test]
+fn molecular_weight_does_not_infer_a_value_unit_or_sign_bound() {
+    for unit in [None, Some(Value::Null)] {
+        for number in [0.0, -4.25] {
+            let mut data = with_properties();
+            add_molecular_member(
+                &mut data,
+                molecular_member(
+                    Some(json!({"type":"molecular_weight","value":number})),
+                    unit.clone(),
+                ),
+            );
+            let wire = molecular_export(&script(&data)).unwrap();
+            let expected = if number == 0.0 { "0.0" } else { "-4.25" };
+            row(
+                &wire,
+                &format!(
+                    "IFCPROPERTYSINGLEVALUE('MolecularWeight',$,IFCMOLECULARWEIGHTMEASURE({expected}),$);"
+                ),
+            );
+            assert!(!wire.contains(".MOLECULARWEIGHTUNIT."));
+            assert!(!wire.contains(".AMOUNTOFSUBSTANCEUNIT."));
+        }
+    }
+    for value in [None, Some(Value::Null)] {
+        let mut data = with_properties();
+        add_molecular_member(&mut data, molecular_member(value.clone(), None));
+        let wire = molecular_export(&script(&data)).unwrap();
+        row(&wire, "IFCPROPERTYSINGLEVALUE('MolecularWeight',$,$,$);");
+        assert!(!wire.contains(".MOLECULARWEIGHTUNIT."));
+
+        let mut data = with_properties();
+        add_molecular_member(&mut data, molecular_member(value, Some(json!("g/mol"))));
+        let wire = molecular_export(&script(&data)).unwrap();
+        let mole = row(&wire, "IFCSIUNIT(*,.AMOUNTOFSUBSTANCEUNIT.,$,.MOLE.)");
+        let gram = row(&wire, "IFCSIUNIT(*,.MASSUNIT.,$,.GRAM.)");
+        let mark = "=IFCPROPERTYSINGLEVALUE('MolecularWeight',$,$,";
+        let (_, unit) = wire.lines().find_map(|line| line.split_once(mark)).unwrap();
+        let unit = unit.strip_suffix(");").unwrap();
+        verify_molecular_unit(&wire, unit, gram, mole);
+        check_only_property_units(&wire, Some(unit), None, Some(mole));
+    }
+}
+
+#[test]
+fn molecular_weight_checks_the_named_member_and_exact_literal_only_where_applicable() {
+    for (value, unit, expected) in [
+        (
+            Some(json!({"type":"real","value":40.0125})),
+            None,
+            "Pset_MaterialCommon.MolecularWeight requires IfcMolecularWeightMeasure",
+        ),
+        (
+            Some(json!({"type":"molecular_weight","value":40.0125})),
+            Some(json!("kg")),
+            "explicit unit does not match IfcMolecularWeightMeasure",
+        ),
+        (
+            None,
+            Some(json!("kg")),
+            "explicit unit does not match IfcMolecularWeightMeasure",
+        ),
+        (
+            None,
+            Some(json!("Kg/mol")),
+            "unknown variant",
+        ),
+        (
+            None,
+            Some(json!("mol")),
+            "unknown variant",
+        ),
+    ] {
+        let mut data = with_properties();
+        add_molecular_member(&mut data, molecular_member(value, unit));
+        let why = molecular_export(&script(&data)).unwrap_err();
+        assert!(why.contains(expected), "{why}");
+    }
+    let mut data = with_properties();
+    add_molecular_member(
+        &mut data,
+        molecular_member(
+            Some(json!({"type":"molecular_weight","value":"AUTHORED_DECIMAL"})),
+            Some(json!("g/mol")),
+        ),
+    );
+    let text = script(&data);
+    let lossy = text.replace("\"AUTHORED_DECIMAL\"", "40.01250000000000000000001");
+    let why = molecular_export(&lossy).unwrap_err();
+    assert!(
+        why.contains("authored decimal cannot be written without changing its value"),
+        "{why}"
+    );
+    let exact = text.replace("\"AUTHORED_DECIMAL\"", "4.00125e+1");
+    let wire = molecular_export(&exact).unwrap();
+    row(
+        &wire,
+        "IFCPROPERTYSINGLEVALUE('MolecularWeight',$,IFCMOLECULARWEIGHTMEASURE(40.0125),#",
+    );
+
+    let mut custom = with_properties();
+    custom["materials"][0]["property_sets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name":"CustomMaterialProperties",
+            "properties":[molecular_member(Some(json!({"type":"length","value":2})),Some(json!("m")))]
+        }));
+    let wire = molecular_export(&script(&custom)).unwrap();
+    row(&wire, "IFCPROPERTYSINGLEVALUE('MolecularWeight',$,IFCLENGTHMEASURE(2.0),#");
+}
+
+#[test]
+fn compiled_schema_keeps_molecular_types_and_units_scoped_without_a_range_rule() {
+    let schema: Value =
+        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let defs = &schema["$defs"];
+    let values = defs["widePropertyValue"]["oneOf"].as_array().unwrap();
+    let molecular = values
+        .iter()
+        .find(|entry| entry["properties"]["type"]["const"] == "molecular_weight")
+        .unwrap();
+    assert_eq!(molecular["properties"]["value"], json!({"type":"number"}));
+    let units = defs["widePropertyUnit"]["enum"].as_array().unwrap();
+    assert!(units.contains(&json!("g/mol")) && units.contains(&json!("kg/mol")));
+    assert!(!units.contains(&json!("mol")));
+    let common = &defs["materialCommonPropertyConstraints"];
+    assert_eq!(common["properties"]["name"]["not"]["const"], "MassDensity");
+    let rule = common["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["if"]["properties"]["name"]["const"] == "MolecularWeight")
+        .unwrap();
+    assert_eq!(
+        rule["then"]["properties"]["unit"]["enum"],
+        json!(["g/mol", "kg/mol", null])
+    );
+}

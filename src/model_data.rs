@@ -981,7 +981,10 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "sound_pressure"
         | "positive_plane_angle"
         | "ph" => Some("mechanical"),
-        "isothermal_moisture_capacity" | "vapor_permeability" | "moisture_diffusivity" => {
+        "isothermal_moisture_capacity"
+        | "vapor_permeability"
+        | "moisture_diffusivity"
+        | "molecular_weight" => {
             Some("material")
         }
         _ => None,
@@ -1011,7 +1014,8 @@ fn collect_exact_value<'a>(
     | PropertyValue::Ph(real)
     | PropertyValue::IsothermalMoistureCapacity(real)
     | PropertyValue::VaporPermeability(real)
-    | PropertyValue::MoistureDiffusivity(real) = value
+    | PropertyValue::MoistureDiffusivity(real)
+    | PropertyValue::MolecularWeight(real) = value
     {
         targets.insert(path, real);
     }

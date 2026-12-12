@@ -83,6 +83,8 @@
         "m²·K/W",
         "lx",
         "klx",
+        "g/mol",
+        "kg/mol",
         "m3/kg",
         "m³/kg",
         "m^3/kg",
@@ -772,6 +774,22 @@
           "properties": {
             "type": {
               "const": "thermal_conductivity"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "molecular_weight"
             },
             "value": {
               "type": "number"

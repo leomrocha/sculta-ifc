@@ -5474,6 +5474,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "molecular_weight"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "thermal_resistance"
             },
             "value": {
@@ -5629,6 +5645,8 @@
         "m²·K/W",
         "lx",
         "klx",
+        "g/mol",
+        "kg/mol",
         "m3/kg",
         "m³/kg",
         "m^3/kg",
@@ -6396,22 +6414,40 @@
     "materialCommonPropertyConstraints": {
       "properties": {
         "name": {
-          "not": {"enum": ["MassDensity", "MolecularWeight"]},
-          "description": "Use materials[].mass_density_kg_m3 for MassDensity. MolecularWeight has no exact nominal type in this native lane."
+          "not": {"const": "MassDensity"},
+          "description": "Use materials[].mass_density_kg_m3 for MassDensity."
         }
       },
-      "if": {"required": ["name"], "properties": {"name": {"const": "Porosity"}}},
-      "then": {
-        "properties": {
-          "value": {
-            "anyOf": [
-              {"type": "object", "required": ["type"], "properties": {"type": {"const": "normalised_ratio"}}},
-              {"type": "null"}
-            ]
-          },
-          "unit": {"type": "null"}
+      "allOf": [
+        {
+          "if": {"required": ["name"], "properties": {"name": {"const": "Porosity"}}},
+          "then": {
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {"type": "object", "required": ["type"], "properties": {"type": {"const": "normalised_ratio"}}},
+                  {"type": "null"}
+                ]
+              },
+              "unit": {"type": "null"}
+            }
+          }
+        },
+        {
+          "if": {"required": ["name"], "properties": {"name": {"const": "MolecularWeight"}}},
+          "then": {
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {"type": "object", "required": ["type"], "properties": {"type": {"const": "molecular_weight"}}},
+                  {"type": "null"}
+                ]
+              },
+              "unit": {"enum": ["g/mol", "kg/mol", null]}
+            }
+          }
         }
-      }
+      ]
     },
     "materialThermalPropertyConstraints": {
       "properties": {

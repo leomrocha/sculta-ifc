@@ -165,6 +165,7 @@ pub enum PropertyValue {
     Pressure(f64),
     ModulusOfElasticity(f64),
     DynamicViscosity(ExactMechanicalReal),
+    MolecularWeight(ExactMaterialReal),
     ThermalExpansionCoefficient(ExactMechanicalReal),
     IsothermalMoistureCapacity(ExactMaterialReal),
     VaporPermeability(ExactMaterialReal),
@@ -339,6 +340,10 @@ pub enum PropertyUnit {
     CubicMetrePerHour,
     #[serde(rename = "kg/s")]
     KilogramPerSecond,
+    #[serde(rename = "g/mol")]
+    GramPerMole,
+    #[serde(rename = "kg/mol")]
+    KilogramPerMole,
     #[serde(rename = "W/m2", alias = "W/m²", alias = "W/m^2")]
     WattPerSquareMetre,
     #[serde(rename = "V")]
@@ -351,6 +356,9 @@ pub enum PropertyUnit {
     RevolutionsPerSecond,
     #[serde(rename = "m/s")]
     MetrePerSecond,
+    // Internal SI factor for the explicit molecular-weight units.
+    #[serde(skip)]
+    Mole,
     // Internal derived-unit identities are selected from explicit typed values.
     #[serde(skip)]
     PascalForSoundPressure,
@@ -373,6 +381,8 @@ enum Dimension {
     Torque,
     Pressure,
     DynamicViscosity,
+    MolecularWeight,
+    AmountOfSubstance,
     ThermalExpansionCoefficient,
     IsothermalMoistureCapacity,
     // The SI exponents reduce to time, but the IFC quantity and unit role differ.
@@ -426,6 +436,7 @@ impl PropertyValue {
             Self::Pressure(_) => "IFCPRESSUREMEASURE",
             Self::ModulusOfElasticity(_) => "IFCMODULUSOFELASTICITYMEASURE",
             Self::DynamicViscosity(_) => "IFCDYNAMICVISCOSITYMEASURE",
+            Self::MolecularWeight(_) => "IFCMOLECULARWEIGHTMEASURE",
             Self::ThermalExpansionCoefficient(_) => "IFCTHERMALEXPANSIONCOEFFICIENTMEASURE",
             Self::IsothermalMoistureCapacity(_) => "IFCISOTHERMALMOISTURECAPACITYMEASURE",
             Self::VaporPermeability(_) => "IFCVAPORPERMEABILITYMEASURE",
@@ -463,6 +474,7 @@ impl PropertyValue {
             Self::Force(_) => Force,
             Self::Pressure(_) | Self::ModulusOfElasticity(_) => Pressure,
             Self::DynamicViscosity(_) => DynamicViscosity,
+            Self::MolecularWeight(_) => MolecularWeight,
             Self::ThermalExpansionCoefficient(_) => ThermalExpansionCoefficient,
             Self::IsothermalMoistureCapacity(_) => IsothermalMoistureCapacity,
             Self::VaporPermeability(_) => VaporPermeability,
@@ -524,6 +536,7 @@ impl PropertyValue {
             Self::PositivePlaneAngle(v) => v.as_f64().is_some_and(|n| n.is_finite() && n > 0.0),
             Self::Ph(v) => v.as_f64().is_some_and(|n| (0.0..=14.0).contains(&n)),
             Self::DynamicViscosity(value)
+            | Self::MolecularWeight(value)
             | Self::ThermalExpansionCoefficient(value)
             | Self::IsothermalMoistureCapacity(value)
             | Self::VaporPermeability(value)
@@ -585,6 +598,7 @@ impl PropertyValue {
             Self::Boolean(false) => ".F.".into(),
             Self::Logical(value) => value.spf_token().into(),
             Self::DynamicViscosity(value)
+            | Self::MolecularWeight(value)
             | Self::ThermalExpansionCoefficient(value)
             | Self::IsothermalMoistureCapacity(value)
             | Self::VaporPermeability(value)
@@ -658,6 +672,8 @@ impl PropertyUnit {
                 VolumetricFlowRate
             }
             Self::KilogramPerSecond => MassFlowRate,
+            Self::GramPerMole | Self::KilogramPerMole => MolecularWeight,
+            Self::Mole => AmountOfSubstance,
             Self::WattPerSquareMetre => HeatFluxDensity,
             Self::Volt => ElectricVoltage,
             Self::Ampere => ElectricCurrent,
@@ -686,6 +702,8 @@ impl PropertyUnit {
             PlaneAngle => "PLANEANGLEUNIT",
             Pressure => "PRESSUREUNIT",
             DynamicViscosity => "DYNAMICVISCOSITYUNIT",
+            MolecularWeight => "MOLECULARWEIGHTUNIT",
+            AmountOfSubstance => "AMOUNTOFSUBSTANCEUNIT",
             ThermalExpansionCoefficient => "THERMALEXPANSIONCOEFFICIENTUNIT",
             IsothermalMoistureCapacity => "ISOTHERMALMOISTURECAPACITYUNIT",
             VaporPermeability => "VAPORPERMEABILITYUNIT",
@@ -874,9 +892,22 @@ impl MaterialPropertySetData {
                 ));
             }
             (Some("Pset_MaterialCommon"), "MolecularWeight") => {
-                return Err(format!(
-                    "{field}.name: Pset_MaterialCommon.MolecularWeight requires IfcMolecularWeightMeasure, unsupported in materials[].property_sets"
-                ));
+                if property
+                    .value
+                    .as_ref()
+                    .is_some_and(|v| !matches!(v, PropertyValue::MolecularWeight(_)))
+                {
+                    return Err(format!(
+                        "{field}.value: Pset_MaterialCommon.MolecularWeight requires IfcMolecularWeightMeasure"
+                    ));
+                }
+                if property.unit.is_some_and(|unit| {
+                    !matches!(unit, PropertyUnit::GramPerMole | PropertyUnit::KilogramPerMole)
+                }) {
+                    return Err(format!(
+                        "{field}.unit: explicit unit does not match IfcMolecularWeightMeasure for Pset_MaterialCommon.MolecularWeight; use g/mol or kg/mol"
+                    ));
+                }
             }
             (Some("Pset_MaterialCommon"), "Porosity") => {
                 if property
@@ -1514,7 +1545,7 @@ struct VaporPermeabilityFactors {
     second: Option<Id>,
 }
 
-/// Share the exact hygroscopic units, including role-local SI factor hints.
+/// Share exact material measure units, including role-local SI factor hints.
 pub(crate) struct MaterialMeasureUnitReuse {
     isothermal_volume: Option<Id>,
     isothermal_kilogram: Option<Id>,
@@ -1522,6 +1553,9 @@ pub(crate) struct MaterialMeasureUnitReuse {
     vapor_permeability_factors: VaporPermeabilityFactors,
     vapor_permeability_unit: Option<Id>,
     moisture_diffusivity_unit: Option<Id>,
+    molecular_weight_g_per_mol_unit: Option<Id>,
+    molecular_weight_kg_per_mol_unit: Option<Id>,
+    molecular_weight_mole: Option<Id>,
 }
 
 impl UnitWriter {
@@ -1539,6 +1573,9 @@ impl UnitWriter {
                 PropertyUnit::CubicMetrePerSecond,
                 reuse.moisture_diffusivity_unit,
             ),
+            (PropertyUnit::GramPerMole, reuse.molecular_weight_g_per_mol_unit),
+            (PropertyUnit::KilogramPerMole, reuse.molecular_weight_kg_per_mol_unit),
+            (PropertyUnit::Mole, reuse.molecular_weight_mole),
         ] {
             if let Some(unit) = unit {
                 self.ids.entry(role).or_insert(unit);
@@ -1585,6 +1622,17 @@ impl UnitWriter {
                 let pascal = self.emit(out, Pascal);
                 let second = self.emit(out, Second);
                 Self::derived_elements(out, unit, None, &[(pascal, 1), (second, 1)])
+            }
+            GramPerMole | KilogramPerMole => {
+                // IFC models mass as GRAM with an optional KILO prefix.
+                // Keep the stated scale; both forms divide by one SI mole.
+                let mass = if unit == KilogramPerMole {
+                    self.isothermal_kilogram.unwrap_or_else(|| self.emit(out, Kilogram))
+                } else {
+                    self.emit(out, Gram)
+                };
+                let mole = self.emit(out, Mole);
+                Self::derived_elements(out, unit, None, &[(mass, 1), (mole, -1)])
             }
             PerKelvin => {
                 let kelvin = self.emit(out, Kelvin);
@@ -1682,6 +1730,7 @@ impl UnitWriter {
                     Dimension::Area => "SQUARE_METRE",
                     Dimension::Volume => "CUBIC_METRE",
                     Dimension::Mass => "GRAM",
+                    Dimension::AmountOfSubstance => "MOLE",
                     Dimension::Time => "SECOND",
                     Dimension::PlaneAngle => "RADIAN",
                     Dimension::Pressure => "PASCAL",
@@ -1916,6 +1965,9 @@ impl MaterialPropertyWriter {
             },
             vapor_permeability_unit: cached(PropertyUnit::KilogramPerSecondMetrePascal),
             moisture_diffusivity_unit: cached(PropertyUnit::CubicMetrePerSecond),
+            molecular_weight_g_per_mol_unit: cached(PropertyUnit::GramPerMole),
+            molecular_weight_kg_per_mol_unit: cached(PropertyUnit::KilogramPerMole),
+            molecular_weight_mole: cached(PropertyUnit::Mole),
         }
     }
 
@@ -3542,7 +3594,7 @@ mod material_property_tests {
             (
                 "Pset_MaterialCommon",
                 json!({"kind":"single","name":"MolecularWeight","value":{"type":"real","value":2}}),
-                "requires IfcMolecularWeightMeasure, unsupported",
+                "requires IfcMolecularWeightMeasure",
             ),
             (
                 "Pset_MaterialThermal",
