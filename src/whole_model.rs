@@ -1464,7 +1464,12 @@ fn relations<'data>(
             RelationshipKind::Contains => {
                 out.entity(
                     "IFCRELCONTAINEDINSPATIALSTRUCTURE",
-                    format_args!("{},$,$,$,{child_list},{parent}", Quoted(&guid)),
+                    format_args!(
+                        "{},$,{},{},{child_list},{parent}",
+                        Quoted(&guid),
+                        whole::optional_text(r.name.as_deref()),
+                        whole::optional_text(r.description.as_deref()),
+                    ),
                 );
             }
             RelationshipKind::References => reference(

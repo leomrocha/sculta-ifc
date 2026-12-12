@@ -276,15 +276,17 @@ fn refuses_reference_text_from_other_kinds_or_invalid_value_types_atomically() {
     for (source, terms) in [
         (
             stair_reference_variant(|m| {
-                m["relationships"][2]["name"] = "wrong row".into();
+                assert_eq!(m["relationships"][0]["kind"], "aggregates");
+                m["relationships"][0]["name"] = "wrong row".into();
             }),
-            ("relationships[2].name", "only references"),
+            ("relationships[0].name", "only contains and references"),
         ),
         (
             stair_reference_variant(|m| {
-                m["relationships"][2]["description"] = "wrong row".into();
+                assert_eq!(m["relationships"][0]["kind"], "aggregates");
+                m["relationships"][0]["description"] = "wrong row".into();
             }),
-            ("relationships[2].description", "only references"),
+            ("relationships[0].description", "only contains and references"),
         ),
         (
             stair_reference_variant(|m| {

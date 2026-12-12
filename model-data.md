@@ -187,6 +187,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - A port can originate more than one authored group. The assignment adds no port, port ownership, connection, member, system, or inferred operating state. It is separate from group membership and `port_connections`.
 - See [IfcDistributionSystem assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionSystem.htm) and [IfcDistributionCircuit assignment use](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionCircuit.htm). The broader IFC entity remains available via schema-driven `ifc_records`; this native relationship kind handles only system or circuit origins at a distribution port.
 
+### Authored spatial containment text
+
+- Use `relationships[].kind: "contains"` for an existing authored containment relation. Put the existing spatial element in `relating_id` and its explicitly contained products in `related_ids`.
+- Supply `name` and `description` on that row to write the optional [IfcRoot fields](https://standards.buildingsmart.org/IFC/RELEASE/IFC_4_3/HTML/lexical/IfcRoot.htm) of [IfcRelContainedInSpatialStructure §5.4.3.52](https://standards.buildingsmart.org/IFC/RELEASE/IFC_4_3/HTML/lexical/IfcRelContainedInSpatialStructure.htm). Name is an IfcLabel of up to 255 Unicode characters. Description is IfcText, subject to the Part 21 encoded string length limit. Omit either field or supply null to leave its slot unset. An empty string stays empty.
+- This text describes the relationship, not the storey or the contained products. It does not change membership, placement, geometry, or decomposition. Existing spatial references, automatic relationships, and raw IFC records are unchanged.
+
 ### Authored spatial reference text
 
 - Use `relationships[].kind: "references"` to reference an existing product or group from an existing spatial element, separate from containment. For example, a stair contained in the lower storey can have a reference from the upper storey. Put the referencing spatial element in `relating_id` and the referenced members in `related_ids`.

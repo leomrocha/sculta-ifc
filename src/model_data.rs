@@ -410,9 +410,9 @@ pub struct RelationshipData {
     pub id: Option<String>,
     pub relating_id: String,
     pub related_ids: Vec<String>,
-    /// Optional IfcRoot.Name for an authored spatial reference.
+    /// Optional IfcRoot.Name for authored spatial containment or reference.
     pub name: Option<String>,
-    /// Optional IfcRoot.Description for an authored spatial reference.
+    /// Optional IfcRoot.Description for authored spatial containment or reference.
     pub description: Option<String>,
     #[serde(default, deserialize_with = "group_factor")]
     pub factor: Option<GroupFactor>,
@@ -3304,7 +3304,10 @@ impl ModelData {
                     endpoints
                 }
             };
-            if relation.kind == RelationshipKind::References {
+            if matches!(
+                relation.kind,
+                RelationshipKind::Contains | RelationshipKind::References
+            ) {
                 opt_ifc_label_literal(relation.name.as_deref(), || format!("{at}.name"))?;
                 crate::wide_properties::check_part21_text(
                     relation.description.as_deref(),
@@ -3314,12 +3317,12 @@ impl ModelData {
             } else {
                 if relation.name.is_some() {
                     return err(format!(
-                        "{at}.name: only references accepts an authored spatial reference name"
+                        "{at}.name: only contains and references accept an authored spatial relationship name"
                     ));
                 }
                 if relation.description.is_some() {
                     return err(format!(
-                        "{at}.description: only references accepts an authored spatial reference description"
+                        "{at}.description: only contains and references accept an authored spatial relationship description"
                     ));
                 }
             }
