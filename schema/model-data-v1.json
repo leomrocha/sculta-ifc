@@ -5456,6 +5456,22 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "electric_resistance"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "frequency"
             },
             "value": {
@@ -5763,6 +5779,8 @@
         "W/m^2",
         "V",
         "A",
+        "ohm",
+        "Ω",
         "Hz",
         "rev/s",
         "rev/min",

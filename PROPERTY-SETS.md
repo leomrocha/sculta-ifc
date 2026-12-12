@@ -37,7 +37,7 @@ A value is `{"type":"label","value":"Example"}`. Supported types are
 `thermal_transmittance`, `thermal_conductivity`, `isothermal_moisture_capacity`,
 `vapor_permeability`, `moisture_diffusivity`, `volumetric_flow_rate`,
 `mass_flow_rate`, `heat_flux_density`, `torque`, `frequency`, `rotational_frequency`,
-`linear_velocity`, `sound_pressure`, `sound_power_level`, `ph`, and `electric_current`. Logical values use the strings
+`linear_velocity`, `sound_pressure`, `sound_power_level`, `ph`, `electric_current`, and `electric_resistance`. Logical values use the strings
 `"true"`, `"false"`, or `"unknown"`; use a JSON Boolean for `type: "boolean"`.
 Omission leaves a nullable IFC value unset.
 
@@ -77,6 +77,8 @@ number already uses the IFC project unit for its dimension or no unit applies.
   `HEATFLUXDENSITYUNIT` with the number unchanged.
 - Electric current: `A` (ampere). Writes an explicit named IFC SI unit
   with `ELECTRICCURRENTUNIT` and name `AMPERE`. The number is unchanged.
+- Electric resistance: `ohm` or `Ω`. Writes one named IFC SI unit with
+  `ELECTRICRESISTANCEUNIT` and name `OHM`. The number is unchanged.
 - Frequency: `Hz` (hertz). Writes an explicit SI unit with
   `FREQUENCYUNIT` and name `HERTZ`. The number is unchanged.
 - Rotational frequency: `rev/s` (revolutions per second). Writes
@@ -95,6 +97,17 @@ For a runnable example, see
 [`authored-sets.sculta`](tests/fixtures/wide_properties/authored-sets.sculta).
 The exporter writes the supplied names and values. It does not populate any
 named set from a catalog or certify the contents against a use-specific template.
+
+## Authored electrical resistance value
+
+Use a `single` property `NetImpedance` in
+[`Pset_DistributionSystemTypeElectrical`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_DistributionSystemTypeElectrical.htm)
+on an existing electrical distribution system. Set the value to
+`{"type":"electric_resistance","value":1.5625}` to write
+[`IfcElectricResistanceMeasure`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcElectricResistanceMeasure.htm).
+Use `"unit":"ohm"` or `"unit":"Ω"` to specify the unit on the property.
+Omitted or null units remain unset. The exporter does not add a unit to the
+project assignment, change current or voltage values, or calculate impedance.
 
 ## Authored fan flow-rate value
 

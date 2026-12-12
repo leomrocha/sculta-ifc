@@ -191,3 +191,107 @@ fn discovery_exposes_the_exact_numeric_wrapper_and_unit() {
         assert_eq!(current[0]["properties"]["value"], json!({"type":"number"}));
     }
 }
+
+const ELECTRICAL_SYSTEM: &str = "0B22200000000000000001";
+const ELECTRICAL_SET: &str = "0B22200000000000000003";
+const ELECTRICAL_BINDING: &str = "0B22200000000000000004";
+
+fn resistance_value(unit: Option<Value>) -> Value {
+    let mut m = input(vec![
+        bounded("RatedVoltage", "electric_voltage", Some(json!("V"))),
+        bounded("RatedCurrent", "electric_current", Some(json!("A"))),
+        bounded("NominalFrequencyRange", "frequency", Some(json!("Hz"))),
+    ]);
+    m["systems"] = json!([{
+        "id": ELECTRICAL_SYSTEM, "name":"Electrical system", "predefined_type":"ELECTRICAL",
+        "member_ids":[ACTUATOR],"assignment_id":"0B22200000000000000002"
+    }]);
+    let mut property = json!({"kind":"single","name":"NetImpedance",
+        "value":{"type":"electric_resistance","value":1.5625}});
+    if let Some(unit) = unit {
+        property["unit"] = unit;
+    }
+    m["property_sets"].as_array_mut().unwrap().push(json!({
+        "id":ELECTRICAL_SET,"relationship_id":ELECTRICAL_BINDING,
+        "name":"Pset_DistributionSystemTypeElectrical","object_ids":[ELECTRICAL_SYSTEM],
+        "properties":[property]
+    }));
+    m
+}
+
+#[test]
+fn explicit_ohm_belongs_only_to_the_authored_electrical_resistance_property() {
+    for spelling in ["ohm", "Ω"] {
+        let wire = export(&resistance_value(Some(json!(spelling))).to_string()).unwrap();
+        let ohm = id(row(
+            &wire,
+            "=IFCSIUNIT(*,.ELECTRICRESISTANCEUNIT.,$,.OHM.);",
+        ));
+        let val = row(&wire, "=IFCPROPERTYSINGLEVALUE('NetImpedance'");
+        assert!(val.ends_with(&format!(",IFCELECTRICRESISTANCEMEASURE(1.5625),{ohm});")));
+        let system = id(row(
+            &wire,
+            &format!("=IFCDISTRIBUTIONSYSTEM('{ELECTRICAL_SYSTEM}'"),
+        ));
+        let set = row(&wire, &format!("=IFCPROPERTYSET('{ELECTRICAL_SET}'"));
+        assert!(set.ends_with(&format!("$,({}));", id(val))));
+        let binding = row(
+            &wire,
+            &format!("=IFCRELDEFINESBYPROPERTIES('{ELECTRICAL_BINDING}'"),
+        );
+        assert!(binding.ends_with(&format!(",({system}),{});", id(set))));
+        for token in [
+            ".ELECTRICVOLTAGEUNIT.,$,.VOLT.",
+            ".ELECTRICCURRENTUNIT.,$,.AMPERE.",
+            ".FREQUENCYUNIT.,$,.HERTZ.",
+        ] {
+            assert_ne!(id(row(&wire, token)), ohm);
+        }
+        assert!(!row(&wire, "=IFCUNITASSIGNMENT(")
+            .split(['(', ')', ','])
+            .any(|x| x == ohm));
+    }
+}
+
+#[test]
+fn absent_ohm_stays_absent_and_legacy_real_stays_real() {
+    for unit in [None, Some(Value::Null)] {
+        let m = resistance_value(unit);
+        let wire = export(&m.to_string()).unwrap();
+        assert!(!wire.contains(".ELECTRICRESISTANCEUNIT."));
+        assert!(row(&wire, "=IFCPROPERTYSINGLEVALUE('NetImpedance'")
+            .ends_with(",IFCELECTRICRESISTANCEMEASURE(1.5625),$);"));
+        let mut legacy = m;
+        legacy["property_sets"][1]["properties"][0]["value"]["type"] = json!("real");
+        let wire = export(&legacy.to_string()).unwrap();
+        assert!(
+            row(&wire, "=IFCPROPERTYSINGLEVALUE('NetImpedance'").ends_with(",IFCREAL(1.5625),$);")
+        );
+    }
+}
+
+#[test]
+fn resistance_refuses_other_unit_roles_and_lossy_values() {
+    for unit in ["A", "V", "Hz"] {
+        let error = export(&resistance_value(Some(json!(unit))).to_string()).unwrap_err();
+        assert!(
+            error.contains("explicit unit does not match IFCELECTRICRESISTANCEMEASURE"),
+            "{error}"
+        );
+    }
+    let mut unit_without_measure = resistance_value(Some(json!("ohm")));
+    unit_without_measure["property_sets"][1]["properties"][0]["value"]["type"] = json!("real");
+    let error = export(&unit_without_measure.to_string()).unwrap_err();
+    assert!(
+        error.contains("explicit unit does not match IFCREAL"),
+        "{error}"
+    );
+    let number = resistance_value(Some(json!("ohm"))).to_string();
+    let equivalent = number.replace("1.5625", "156250e-5");
+    assert!(export(&equivalent)
+        .unwrap()
+        .contains("IFCELECTRICRESISTANCEMEASURE(1.5625)"));
+    let lossy = number.replace("1.5625", "1.562500000000000000001");
+    let error = export(&lossy).unwrap_err();
+    assert!(error.contains("without changing its value"), "{error}");
+}

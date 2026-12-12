@@ -1042,6 +1042,7 @@ fn exact_material_nominal_category(kind: &str) -> Option<&'static str> {
         | "torque"
         | "electric_voltage"
         | "electric_current"
+        | "electric_resistance"
         | "frequency"
         | "rotational_frequency"
         | "linear_velocity"
@@ -1074,6 +1075,7 @@ fn collect_exact_value<'a>(
     | PropertyValue::Torque(real)
     | PropertyValue::ElectricVoltage(real)
     | PropertyValue::ElectricCurrent(real)
+    | PropertyValue::ElectricResistance(real)
     | PropertyValue::Frequency(real)
     | PropertyValue::RotationalFrequency(real)
     | PropertyValue::LinearVelocity(real)

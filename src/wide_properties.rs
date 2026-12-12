@@ -183,6 +183,7 @@ pub enum PropertyValue {
     Torque(ExactMechanicalReal),
     ElectricVoltage(ExactMechanicalReal),
     ElectricCurrent(ExactMechanicalReal),
+    ElectricResistance(ExactMechanicalReal),
     Frequency(ExactMechanicalReal),
     RotationalFrequency(ExactMechanicalReal),
     LinearVelocity(ExactMechanicalReal),
@@ -360,6 +361,8 @@ pub enum PropertyUnit {
     Volt,
     #[serde(rename = "A")]
     Ampere,
+    #[serde(rename = "ohm", alias = "Ω")]
+    Ohm,
     #[serde(rename = "Hz")]
     Hertz,
     #[serde(rename = "rev/s")]
@@ -406,6 +409,7 @@ enum Dimension {
     HeatFluxDensity,
     ElectricVoltage,
     ElectricCurrent,
+    ElectricResistance,
     // Same time exponent, distinct named IFC unit/measure from rotation.
     Frequency,
     RotationalFrequency,
@@ -461,6 +465,7 @@ impl PropertyValue {
             Self::Torque(_) => "IFCTORQUEMEASURE",
             Self::ElectricVoltage(_) => "IFCELECTRICVOLTAGEMEASURE",
             Self::ElectricCurrent(_) => "IFCELECTRICCURRENTMEASURE",
+            Self::ElectricResistance(_) => "IFCELECTRICRESISTANCEMEASURE",
             Self::Frequency(_) => "IFCFREQUENCYMEASURE",
             Self::RotationalFrequency(_) => "IFCROTATIONALFREQUENCYMEASURE",
             Self::LinearVelocity(_) => "IFCLINEARVELOCITYMEASURE",
@@ -500,6 +505,7 @@ impl PropertyValue {
             Self::Torque(_) => Torque,
             Self::ElectricVoltage(_) => ElectricVoltage,
             Self::ElectricCurrent(_) => ElectricCurrent,
+            Self::ElectricResistance(_) => ElectricResistance,
             Self::Frequency(_) => Frequency,
             Self::RotationalFrequency(_) => RotationalFrequency,
             Self::LinearVelocity(_) => LinearVelocity,
@@ -563,6 +569,7 @@ impl PropertyValue {
             | Self::Torque(value)
             | Self::ElectricVoltage(value)
             | Self::ElectricCurrent(value)
+            | Self::ElectricResistance(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
@@ -626,6 +633,7 @@ impl PropertyValue {
             | Self::Torque(value)
             | Self::ElectricVoltage(value)
             | Self::ElectricCurrent(value)
+            | Self::ElectricResistance(value)
             | Self::Frequency(value)
             | Self::RotationalFrequency(value)
             | Self::LinearVelocity(value)
@@ -696,6 +704,7 @@ impl PropertyUnit {
             Self::WattPerSquareMetre => HeatFluxDensity,
             Self::Volt => ElectricVoltage,
             Self::Ampere => ElectricCurrent,
+            Self::Ohm => ElectricResistance,
             Self::Hertz => Frequency,
             Self::RevolutionsPerSecond | Self::RevolutionsPerMinute => RotationalFrequency,
             Self::MetrePerSecond => LinearVelocity,
@@ -732,6 +741,7 @@ impl PropertyUnit {
             HeatFluxDensity => "HEATFLUXDENSITYUNIT",
             ElectricVoltage => "ELECTRICVOLTAGEUNIT",
             ElectricCurrent => "ELECTRICCURRENTUNIT",
+            ElectricResistance => "ELECTRICRESISTANCEUNIT",
             Frequency => "FREQUENCYUNIT",
             RotationalFrequency => "ROTATIONALFREQUENCYUNIT",
             LinearVelocity => "LINEARVELOCITYUNIT",
@@ -1789,6 +1799,7 @@ impl UnitWriter {
                     Dimension::Force => "NEWTON",
                     Dimension::ElectricVoltage => "VOLT",
                     Dimension::ElectricCurrent => "AMPERE",
+                    Dimension::ElectricResistance => "OHM",
                     Dimension::Frequency => "HERTZ",
                     Dimension::Energy => "JOULE",
                     Dimension::Power => "WATT",
