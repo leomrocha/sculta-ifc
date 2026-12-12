@@ -1483,7 +1483,7 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(FootprintCurve::Direct(id))
     }
 
-    /// Validate a straight, single-arc or supported polygonal Reference sweep.
+    /// Validate a straight, circular or supported mixed/polygonal Reference sweep.
     /// The graph writer retains the original item and local coordinates.
     pub(crate) fn reference_swept_disk_solid(
         &self,
@@ -1596,7 +1596,16 @@ impl<'data> PreparedRecords<'data, '_> {
             let outer = radius
                 .as_f64()
                 .ok_or_else(|| invalid(&format!("{path}.Radius"), "expected a finite length"))?;
-            self.validate_disk_arc(directrix, &directrix_at, outer, project_length)?;
+            if let Some(segments) = directrix
+                .fields
+                .get("Segments")
+                .and_then(Value::as_array)
+                .filter(|segments| segments.len() == 3)
+            {
+                self.validate_line_arc_line_disk(directrix, segments, &directrix_at, outer, project_length)?;
+            } else {
+                self.validate_disk_arc(directrix, &directrix_at, outer, project_length)?;
+            }
         } else {
             self.validate_disk_line(directrix, &directrix_at)?;
         }
@@ -1852,6 +1861,89 @@ impl<'data> PreparedRecords<'data, '_> {
             previous = Some(xyz);
         }
         Ok(())
+    }
+
+    /// Reuse an authored open minor arc with one forward tangent straight run at each end.
+    fn validate_line_arc_line_disk(
+        &self,
+        curve: &AuthoredRecord,
+        steps: &[Value],
+        path: &str,
+        outer_radius: f64,
+        project_length: IfcLength,
+    ) -> Result<(), ExportError> {
+        let segments_at = format!("{path}.Segments");
+        let mut segments = [Vec::new(), Vec::new(), Vec::new()];
+        let expected = [("IfcLineIndex", 2), ("IfcArcIndex", 3), ("IfcLineIndex", 2)];
+        for (i, ((step, indices), (class, count))) in steps
+            .iter()
+            .zip(&mut segments)
+            .zip(expected)
+            .enumerate()
+        {
+            let at = format!("{segments_at}[{i}]");
+            if step.get("as").and_then(Value::as_str) != Some(class) {
+                return Err(invalid(&at, format_args!("expected authored {class}")));
+            }
+            *indices = Self::authored_segment_indices(step, &at)?;
+            if indices.len() != count {
+                return Err(invalid(
+                    &at,
+                    format_args!("{class} requires {count} one-based indices for this Reference attachment"),
+                ));
+            }
+        }
+        if supplied_field(curve, "SelfIntersect").and_then(Value::as_bool) == Some(true) {
+            return Err(invalid(
+                &format!("{path}.SelfIntersect"),
+                "the swept disk Directrix must not self-intersect",
+            ));
+        }
+        let (_, points) = self.authored_record_reference(
+            curve.fields.get("Points"),
+            "IfcCartesianPointList3D",
+            &format!("{path}.Points"),
+        )?;
+        let at = format!("{path}.Points.CoordList");
+        let rows = points
+            .fields
+            .get("CoordList")
+            .and_then(Value::as_array)
+            .ok_or_else(|| invalid(&at, "expected authored 3D coordinates"))?;
+        validate_segment_indices(segments.iter().map(Vec::as_slice), rows.len())
+            .map_err(|why| invalid(&segments_at, format_args!("IfcConsecutiveSegments: {why}")))?;
+        let requested = [
+            segments[0][0], segments[1][0], segments[1][1], segments[1][2], segments[2][1],
+        ];
+        if requested.into_iter().collect::<BTreeSet<_>>().len() != 5 {
+            return Err(invalid(&segments_at, "line-arc-line Directrix must be open and use distinct vertices"));
+        }
+        let mut coordinates = [[0.0; 3]; 5];
+        for (index, xyz) in requested.into_iter().zip(&mut coordinates) {
+            let point = format!("{at}[{}]", index - 1);
+            let fields = rows[index - 1]
+                .as_array()
+                .filter(|values| values.len() == 3)
+                .ok_or_else(|| invalid(&point, "expected three finite coordinates"))?;
+            for (value, component) in fields.iter().zip(xyz) {
+                *component = value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| invalid(&point, "expected three finite coordinates"))?;
+            }
+        }
+        let [inlet, start, middle, end, outlet] = coordinates.each_ref().map(|row| row.as_slice());
+        let metres = project_length.metres();
+        let arc = CircularArcGeometry::at_context_precision([start, middle, end], metres)
+            .ok_or_else(|| invalid(&segments_at, "IfcArcIndex has coincident or collinear points within IFC context precision (1e-8 m)"))?;
+        if !arc.sweep_radius_fits(outer_radius * metres) {
+            return Err(invalid(
+                path,
+                "IfcSweptDiskSolid arc radius must be greater than the authored disk Radius",
+            ));
+        }
+        arc.validate_forward_tangent_runs([inlet, start, middle, end, outlet], metres)
+            .map_err(|why| invalid(&segments_at, why))
     }
 
     fn read_indexed_arc_points(

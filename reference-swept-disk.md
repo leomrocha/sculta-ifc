@@ -10,7 +10,7 @@
 
 | IFC field | Input |
 |---|---|
-| `Directrix` | A two-point `IfcPolyline` or one circular arc in an `IfcIndexedPolyCurve` for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the polygonal attachment. All use occurrence-local 3D coordinates. |
+| `Directrix` | A two-point `IfcPolyline` or an `IfcIndexedPolyCurve` with one circular arc or the straight-arc-straight form below for `IfcSweptDiskSolid`. A nondegenerate open `IfcPolyline` with at least three ordered 3D points or open `IfcIndexedPolyCurve` with at least two ordered 3D points and no explicit `Segments` for the polygonal attachment. All use occurrence-local 3D coordinates. |
 | `Radius` | Required finite outer radius greater than zero. |
 | `InnerRadius` | Optional finite radius greater than zero and less than the outer radius. An omitted or null value leaves a solid disk. |
 | `FilletRadius` | Optional for either supported polygonal directrix. Omit it or use null when no fillet was authored. |
@@ -31,6 +31,16 @@ Supply an `IfcPolyline` with two distinct authored `IfcCartesianPoint` endpoints
 3. The three one-based indices select the start, an intermediate point on the arc, and the end, in that order. Use noncollinear points within the IFC representation context precision (1e-8 m, expressed in project units). For numerical stability, place the intermediate point near the middle of the arc, as described in the IFC specification.
 
 4. Specify a disk `Radius` smaller than the radius of the circle defined by those points. Omit `SelfIntersect`, use null, or set it to false. The exporter keeps the supplied indices, coordinates, and optional point tags; it does not construct an arc or change any geometry.
+
+### Straight-arc-straight Directrix
+
+1. Supply one `IfcCartesianPointList3D` and three ordered `IfcIndexedPolyCurve.Segments`: a two-index `IfcLineIndex`, a three-index minor `IfcArcIndex`, and a two-index `IfcLineIndex`.
+
+2. Use the exact preceding end index as the next start index. The path stays open. The straight runs must follow the arc tangent at both joins, in the forward direction and within the IFC context precision.
+
+3. Author a disk `Radius` strictly smaller than the arc radius. Omit `SelfIntersect`, use null, or set it to false. Keep trims unset. The exporter attaches the authored resource and preserves its coordinates, indices and tags.
+
+This is the tangent form in [IfcSweptDiskSolid Figure 8.8.3.43.A](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcSweptDiskSolid.htm). The check does not qualify arbitrary sweeps or miters. Use the existing schema-driven record route for other IFC forms.
 
 ### Polygonal Directrix
 

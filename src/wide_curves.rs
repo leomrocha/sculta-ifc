@@ -950,6 +950,47 @@ impl CircularArcGeometry {
         })
     }
 
+    /// Check the narrow mixed directrix without supplying computed geometry to the writer.
+    pub(crate) fn validate_forward_tangent_runs(
+        &self,
+        [inlet, start, middle, end, outlet]: [&[f64]; 5],
+        metres_per_unit: f64,
+    ) -> Result<(), &'static str> {
+        let [inlet, start, middle, end, outlet] = [inlet, start, middle, end, outlet].map(xyz);
+        let u = ((middle - start) * metres_per_unit) / self.span_metres;
+        let v = ((end - start) * metres_per_unit) / self.span_metres;
+        let normal = u.cross(v);
+        // Circle center relative to the arc start, in normalized chord coordinates.
+        let center = (v.cross(normal) * u.len_sq() + normal.cross(u) * v.len_sq())
+            / (2.0 * normal.len_sq());
+        let radial = [-center, v - center];
+        let sector = normal.dot(radial[0].cross(radial[1]));
+        if !center.is_finite() || !sector.is_finite() || sector <= 0.0 {
+            return Err("line-arc-line Directrix requires an authored minor arc");
+        }
+        let runs = [start - inlet, outlet - end];
+        for (run, r) in runs.into_iter().zip(radial) {
+            let physical = run * metres_per_unit;
+            let length = physical.len();
+            if !length.is_finite() || length <= IFC_PRECISION_METRES {
+                return Err("line-arc-line Directrix requires two nondegenerate straight runs");
+            }
+            let t = normal.cross(r);
+            let tangent_length = t.len();
+            if !tangent_length.is_finite() || tangent_length == 0.0 {
+                return Err("cannot resolve the authored arc tangent");
+            }
+            let actual = physical / length;
+            let tangent = t / tangent_length;
+            // Express the directional difference as a displacement at both existing scales.
+            let offset = actual.cross(tangent).len() * length.max(self.span_metres);
+            if actual.dot(tangent) <= 0.0 || offset > IFC_PRECISION_METRES {
+                return Err("line-arc-line Directrix requires forward tangent joins within IFC context precision (1e-8 m)");
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn sweep_radius_fits(&self, radius_metres: f64) -> bool {
         // Circumradius R = abc / (4 * triangle area) = abc / (2 * |u × v|).
         let bend = self.sides.into_iter().product::<f64>() / (2.0 * self.cross);

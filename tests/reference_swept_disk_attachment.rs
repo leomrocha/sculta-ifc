@@ -346,6 +346,177 @@ fn arc_exact_values_and_generic_route_stay_separate() {
     assert!(!spf.contains("'AdvancedSweptSolid'"));
 }
 
+const ELBOW_TYPE: &str = "0T00000000000000000011";
+const ELBOW_TYPED_BY: &str = "0T00000000000000000012";
+const UPSTREAM_PORT: &str = "0T00000000000000000013";
+const ELBOW_LINK: &str = "0T00000000000000000014";
+const WATER_SYSTEM: &str = "0T00000000000000000015";
+const WATER_ASSIGNMENT: &str = "0T00000000000000000016";
+
+fn tangent_elbow() -> Value {
+    let mut m = elbow();
+    m["objects"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("predefined_type");
+    m["objects"][1]["port_flow_direction"] = json!("SINK");
+    m["objects"].as_array_mut().unwrap().push(json!({
+        "id": UPSTREAM_PORT, "ifc_class": "IfcDistributionPort",
+        "predefined_type": "PIPE", "port_flow_direction": "SOURCE"
+    }));
+    m["types"] = json!([{
+        "id": ELBOW_TYPE, "relationship_id": ELBOW_TYPED_BY,
+        "ifc_class": "IfcPipeFittingType", "name": "Authored bend type",
+        "predefined_type": "BEND", "occurrence_ids": [PIPE]
+    }]);
+    m["port_connections"] = json!([{
+        "id": ELBOW_LINK, "relating_port_id": UPSTREAM_PORT, "related_port_id": PORT
+    }]);
+    m["systems"] = json!([{
+        "id": WATER_SYSTEM, "assignment_id": WATER_ASSIGNMENT,
+        "predefined_type": "DOMESTICCOLDWATER", "member_ids": [PIPE]
+    }]);
+    m["ifc_records"][0]["fields"]["Radius"] = json!(6.125);
+    m["ifc_records"][0]["fields"]["InnerRadius"] = json!(3.25);
+    m["ifc_records"][1]["fields"]["Segments"] = json!([
+        {"as":"IfcLineIndex","value":[3,5]},
+        {"as":"IfcArcIndex","value":[5,2,6]},
+        {"as":"IfcLineIndex","value":[6,1]}
+    ]);
+    m["ifc_records"][2]["fields"]["CoordList"] = json!([
+        [29, 70, 4],
+        [20, 8, 4],
+        [-40, 0, 4],
+        [700, -220, 154],
+        [0, 0, 4],
+        [29, 29, 4]
+    ]);
+    m["ifc_records"][2]["fields"]["TagList"] =
+        json!(["outlet", "arc-mid", "inlet", "unused", "arc-start", "arc-end"]);
+    m
+}
+
+fn disk_guid_row<'a>(spf: &'a str, entity: &str, guid: &str) -> (&'a str, &'a str) {
+    let key = format!("={entity}('{guid}',");
+    spf.lines()
+        .find_map(|line| line.split_once(&key))
+        .unwrap_or_else(|| panic!("missing authored row {key}"))
+}
+
+fn assert_tangent_elbow_graph(spf: &str) {
+    let (fitting, fields) = disk_guid_row(spf, "IFCPIPEFITTING", PIPE);
+    assert!(fields.ends_with(",$,$);"));
+    let scene_pose = fields.split(',').nth(4).unwrap();
+    assert!(spf.contains(&format!("{scene_pose}=IFCLOCALPLACEMENT(")));
+    assert!(spf.contains("IFCCARTESIANPOINT((70.0,30.0,-5.0));"));
+    let (ty, fields) = disk_guid_row(spf, "IFCPIPEFITTINGTYPE", ELBOW_TYPE);
+    assert!(fields.ends_with(",.BEND.);"));
+    let (_, fields) = disk_guid_row(spf, "IFCRELDEFINESBYTYPE", ELBOW_TYPED_BY);
+    assert_eq!(fields, format!("$,$,$,({fitting}),{ty});"));
+
+    let (port, _) = disk_guid_row(spf, "IFCDISTRIBUTIONPORT", PORT);
+    let (upstream, _) = disk_guid_row(spf, "IFCDISTRIBUTIONPORT", UPSTREAM_PORT);
+    let (_, fields) = disk_guid_row(spf, "IFCRELNESTS", NEST);
+    assert_eq!(fields, format!("$,$,$,{fitting},({port}));"));
+    let (_, fields) = disk_guid_row(spf, "IFCRELCONNECTSPORTS", ELBOW_LINK);
+    assert_eq!(fields, format!("$,$,$,{upstream},{port},$);"));
+    let (system, fields) = disk_guid_row(spf, "IFCDISTRIBUTIONSYSTEM", WATER_SYSTEM);
+    assert!(fields.ends_with(",.DOMESTICCOLDWATER.);"));
+    let (_, fields) = disk_guid_row(spf, "IFCRELASSIGNSTOGROUP", WATER_ASSIGNMENT);
+    assert_eq!(fields, format!("$,$,$,({fitting}),$,{system});"));
+
+    assert_eq!(spf.matches("=IFCDISTRIBUTIONPORT(").count(), 2);
+    assert_eq!(spf.matches("=IFCRELCONNECTSPORTS(").count(), 1);
+    assert_eq!(spf.matches("'Axis','Curve3D'").count(), 1);
+    assert_eq!(
+        spf.matches("'Body','Brep'").count() + spf.matches("'Body','Tessellation'").count(),
+        1
+    );
+}
+
+#[test]
+fn tangent_line_arc_line_attaches_original_sweep_without_changing_the_graph() {
+    let mut m = tangent_elbow();
+    for (flag, wire) in [(json!(false), ".F."), (Value::Null, "$")] {
+        m["ifc_records"][1]["fields"]["SelfIntersect"] = flag;
+        let spf = export(&source(&m)).expect("authored tangent line/arc/line");
+        let (sweep, attrs) = spf
+            .lines()
+            .find_map(|row| row.split_once("=IFCSWEPTDISKSOLID("))
+            .unwrap();
+        let (path, params) = attrs.split_once(',').unwrap();
+        assert_eq!(params, "6.125,3.25,$,$);");
+        let curve = spf
+            .lines()
+            .find_map(|row| row.strip_prefix(&format!("{path}=IFCINDEXEDPOLYCURVE(")))
+            .unwrap();
+        let (points, segments) = curve.split_once(',').unwrap();
+        assert_eq!(
+            segments,
+            format!("(IFCLINEINDEX((3,5)),IFCARCINDEX((5,2,6)),IFCLINEINDEX((6,1))),{wire});")
+        );
+        assert!(spf.contains(&format!("{points}=IFCCARTESIANPOINTLIST3D(((29.0,70.0,4.0),(20.0,8.0,4.0),(-40.0,0.0,4.0),(700.0,-220.0,154.0),(0.0,0.0,4.0),(29.0,29.0,4.0)),('outlet','arc-mid','inlet','unused','arc-start','arc-end'));")));
+        assert_eq!(spf.matches("=IFCSWEPTDISKSOLID(").count(), 1);
+        assert!(spf.contains(&format!(",'Reference','AdvancedSweptSolid',({sweep}));")));
+        assert_tangent_elbow_graph(&spf);
+    }
+
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    let no_request = export(&source(&m)).expect("authored sweep without request");
+    assert_tangent_elbow_graph(&no_request);
+    assert_eq!(no_request.matches("=IFCSWEPTDISKSOLID(").count(), 1);
+    assert!(!no_request.contains("'Reference','AdvancedSweptSolid'"));
+}
+
+#[test]
+fn tangent_line_arc_line_refuses_unusable_joins_and_keeps_the_raw_miter() {
+    for (field, replacement, hint) in [
+        (
+            "/ifc_records/1/fields/Segments/0/value/0",
+            json!(7),
+            "1 and 6",
+        ),
+        (
+            "/ifc_records/1/fields/Segments/2/value/0",
+            json!(3),
+            "consecutive",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/0",
+            json!([29, 70, 9]),
+            "tangent",
+        ),
+        (
+            "/ifc_records/2/fields/CoordList/0",
+            json!([29, -12, 4]),
+            "tangent",
+        ),
+        ("/ifc_records/0/fields/Radius", json!(29), "arc radius"),
+        (
+            "/ifc_records/1/fields/SelfIntersect",
+            json!(true),
+            "self-intersect",
+        ),
+    ] {
+        let mut m = tangent_elbow();
+        *m.pointer_mut(field).unwrap() = replacement;
+        let error = export(&source(&m)).expect_err("invalid for this native attachment");
+        assert!(
+            error.contains("reference_swept_disk_solid") && error.to_ascii_lowercase().contains(hint),
+            "{field}: {error}"
+        );
+    }
+
+    let mut m = tangent_elbow();
+    m["objects"][0]["reference_swept_disk_solid"] = Value::Null;
+    m["ifc_records"][2]["fields"]["CoordList"][0] = json!([29, 70, 9]);
+    let raw = export(&source(&m)).expect("unchanged general IFC record route");
+    assert!(raw.contains("IFCLINEINDEX((3,5)),IFCARCINDEX((5,2,6)),IFCLINEINDEX((6,1))"));
+    assert!(raw.contains("(29.0,70.0,9.0),(20.0,8.0,4.0)"));
+    assert!(!raw.contains("'Reference','AdvancedSweptSolid'"));
+    assert_tangent_elbow_graph(&raw);
+}
+
 fn polygonal_metadata() -> Value {
     let mut m = metadata();
     m["ifc_records"][0]["entity"] = json!("IfcSweptDiskSolidPolygonal");
