@@ -344,6 +344,8 @@ pub enum PropertyUnit {
     CubicMetrePerSecond,
     #[serde(rename = "L/s")]
     LitrePerSecond,
+    #[serde(rename = "L/min", alias = "l/min")]
+    LitrePerMinute,
     #[serde(rename = "m3/h", alias = "m³/h", alias = "m^3/h")]
     CubicMetrePerHour,
     #[serde(rename = "kg/s")]
@@ -684,9 +686,10 @@ impl PropertyUnit {
             Self::CubicMetrePerKilogram => IsothermalMoistureCapacity,
             Self::KilogramPerSecondMetrePascal => VaporPermeability,
             Self::CubicMetrePerSecond => MoistureDiffusivity,
-            Self::FlowCubicMetrePerSecond | Self::LitrePerSecond | Self::CubicMetrePerHour => {
-                VolumetricFlowRate
-            }
+            Self::FlowCubicMetrePerSecond
+            | Self::LitrePerSecond
+            | Self::LitrePerMinute
+            | Self::CubicMetrePerHour => VolumetricFlowRate,
             Self::KilogramPerSecond => MassFlowRate,
             Self::GramPerMole | Self::KilogramPerMole => MolecularWeight,
             Self::Mole => AmountOfSubstance,
@@ -1742,10 +1745,10 @@ impl UnitWriter {
                 );
                 Self::derived_elements(out, unit, None, &[(time, -1)])
             }
-            FlowCubicMetrePerSecond | LitrePerSecond | CubicMetrePerHour => {
+            FlowCubicMetrePerSecond | LitrePerSecond | LitrePerMinute | CubicMetrePerHour => {
                 let length = self.emit(
                     out,
-                    if unit == LitrePerSecond {
+                    if matches!(unit, LitrePerSecond | LitrePerMinute) {
                         FlowDecimetre
                     } else {
                         Metre
@@ -1753,10 +1756,10 @@ impl UnitWriter {
                 );
                 let time = self.emit(
                     out,
-                    if unit == CubicMetrePerHour {
-                        Hour
-                    } else {
-                        Second
+                    match unit {
+                        LitrePerMinute => Minute,
+                        CubicMetrePerHour => Hour,
+                        _ => Second,
                     },
                 );
                 Self::derived_elements(out, unit, None, &[(length, 3), (time, -1)])

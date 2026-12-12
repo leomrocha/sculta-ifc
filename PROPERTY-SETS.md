@@ -64,12 +64,13 @@ number already uses the IFC project unit for its dimension or no unit applies.
 - Vapor permeability: `kg/(s*m*Pa)`, `kg/(s·m·Pa)`. These symbols select
   the same explicit unit. A duration unit such as `s` cannot replace it.
   See the [permeability value and unit rules](material-properties.md#vapor-permeability).
-- Volumetric flow rate: `m3/s`, `m³/s`, `m^3/s`, `L/s`, `m3/h`,
-  `m³/h` or `m^3/h`. With `volumetric_flow_rate`, the per-second
-  spellings use metre cubed per second or decimetre cubed per second.
-  The three hour spellings use metre cubed per hour with an exact
-  3,600 seconds-per-hour unit factor. All write
-  `VOLUMETRICFLOWRATEUNIT` with the supplied number unchanged.
+- Volumetric flow rate: `m3/s`, `m³/s`, `m^3/s`, `L/s`, `L/min` (alias
+  `l/min`), `m3/h`, `m³/h` or `m^3/h`. With `volumetric_flow_rate`,
+  the per-second spellings use metre cubed or decimetre cubed per second.
+  `L/min` uses decimetre cubed per minute, with exactly 60 seconds per
+  minute. The hour spellings use metre cubed per hour, with exactly
+  3,600 seconds per hour. All write `VOLUMETRICFLOWRATEUNIT` with the
+  supplied number unchanged.
 - Mass flow rate: `kg/s`. Writes `MASSFLOWRATEUNIT` with the number
   unchanged. This unit is distinct from a volume-per-time or moisture unit.
 - Heat flux density: `W/m2`, `W/m²`, or `W/m^2`. Writes
@@ -109,14 +110,21 @@ occurrence. No value is copied between them.
   its IFC unit unset. The exporter adds no project unit for this dimension.
 - Only a supplied `volumetric_flow_rate` wrapper selects volumetric-flow
   meaning for the shared cubic-metre-per-second spelling. `real` stays
-  `IfcReal`. If the nominal value is absent, `L/s` and `m3/h` are
-  unambiguous. Use a schema-driven IFC record to explicitly identify
+  `IfcReal`. If the nominal value is absent, `L/s`, `L/min` and `m3/h`
+  still specify a flow unit. Use a schema-driven IFC record to explicitly identify
   metres cubed per second as a flow unit without a nominal value.
 - Use an explicit `m3/h` when the authored number is in cubic metres
   per hour. This also applies to the bounded `AirFlowRateRange` in
   [Pset_AirTerminalTypeCommon](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_AirTerminalTypeCommon.htm).
   The unit factor describes the unit; it does not convert the number
   or change existing project units.
+- Use `L/min` (alias `l/min`) when the number is supplied in litres per
+  minute. For example,
+  [Pset_FlowMeterTypeWaterMeter.MaximumFlowRate](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_FlowMeterTypeWaterMeter.htm)
+  uses this same IFC measure. The unit applies to the property only. The
+  exporter does not convert the number or add a project-level flow unit.
+  Rust callers with exhaustive `PropertyUnit` matches must handle
+  `PropertyUnit::LitrePerMinute`.
 - The exporter passes along the authored finite IFC real. It does not derive
   a flow rate from shape or connections, calculate performance or insert
   a value into any other property.

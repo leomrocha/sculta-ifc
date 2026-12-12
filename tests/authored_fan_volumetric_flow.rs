@@ -258,3 +258,154 @@ fn compiled_schema_and_discovery_fragment_expose_the_same_flow_authoring() {
         .iter()
         .any(|shape| shape["properties"]["type"]["const"] == "volumetric_flow_rate"));
 }
+
+#[test]
+fn authored_litres_per_minute_share_decimetre_and_use_exact_minute() {
+    let mut data = scene(
+        property(
+            "NominalAirFlowRate",
+            atom("volumetric_flow_rate", 4.125),
+            json!("L/min"),
+        ),
+        property(
+            "NominalAirFlowRate",
+            atom("volumetric_flow_rate", 28.125),
+            json!("L/s"),
+        ),
+    );
+    data["property_sets"][1]["properties"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            property(
+                "AuthoredPerMinuteAlias",
+                atom("volumetric_flow_rate", -3.125),
+                json!("l/min"),
+            ),
+            property("AuthoredDuration", atom("time", 2.5), json!("min")),
+        ]);
+    let wire = export(&data).expect("authored explicit litre and clock units");
+    let decimetre = exact_id(&wire, "IFCSIUNIT(*,.LENGTHUNIT.,.DECI.,.METRE.)");
+    let second = exact_id(&wire, "IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)");
+    let conversion = exact_id(
+        &wire,
+        &format!("IFCMEASUREWITHUNIT(IFCTIMEMEASURE(60.0),{second});"),
+    );
+    let minute_row = wire
+        .lines()
+        .find(|line| line.contains(",.TIMEUNIT.,'minute',"))
+        .unwrap();
+    assert!(minute_row.ends_with(&format!(",{conversion});")));
+    let minute = minute_row.split_once('=').unwrap().0;
+    assert_eq!(wire.matches(",.TIMEUNIT.,'minute',").count(), 1);
+
+    let from_time = |base: &str| {
+        let exponent = exact_id(&wire, &format!("IFCDERIVEDUNITELEMENT({base},-1);"));
+        wire.lines()
+            .find_map(|line| {
+                let (id, fields) = line.split_once('=')?;
+                let fields = fields.strip_prefix("IFCDERIVEDUNIT((")?;
+                let (elements, _) = fields.split_once("),.VOLUMETRICFLOWRATEUNIT.")?;
+                let (vol, clock) = elements.split_once(',')?;
+                if clock != exponent {
+                    return None;
+                }
+                assert!(wire.contains(&format!("{vol}=IFCDERIVEDUNITELEMENT({decimetre},3);")));
+                Some(id)
+            })
+            .expect("volumetric unit with the exact named time factor")
+    };
+    let per_minute = from_time(minute);
+    let per_second = from_time(second);
+    assert_ne!(per_minute, per_second);
+    assert_eq!(wire.matches(".VOLUMETRICFLOWRATEUNIT.").count(), 2);
+    for (name, value, unit) in [
+        ("NominalAirFlowRate", "4.125", per_minute),
+        ("AuthoredPerMinuteAlias", "-3.125", per_minute),
+        ("NominalAirFlowRate", "28.125", per_second),
+    ] {
+        assert!(wire.contains(&format!(
+            "IFCPROPERTYSINGLEVALUE('{name}',$,IFCVOLUMETRICFLOWRATEMEASURE({value}),{unit});"
+        )));
+    }
+    assert!(wire.contains(&format!(
+        "IFCPROPERTYSINGLEVALUE('AuthoredDuration',$,IFCTIMEMEASURE(2.5),{minute});"
+    )));
+    let assignment = wire
+        .lines()
+        .find(|row| row.contains("=IFCUNITASSIGNMENT("))
+        .unwrap();
+    for unit in [minute, per_minute, per_second] {
+        assert!(!assignment.split(['(', ')', ',']).any(|field| field == unit));
+    }
+}
+
+#[test]
+fn per_minute_override_does_not_coerce_other_measures_or_round_volumetric_values() {
+    let untyped = property("NominalAirFlowRate", atom("real", 1.25), Value::Null);
+    for (tag, expected) in [
+        ("pressure", "IFCPRESSUREMEASURE"),
+        ("moisture_diffusivity", "IFCMOISTUREDIFFUSIVITYMEASURE"),
+        ("real", "IFCREAL"),
+        ("rotational_frequency", "IFCROTATIONALFREQUENCYMEASURE"),
+    ] {
+        let probe = property("Authored", atom(tag, 4.125), json!("L/min"));
+        let why = export(&scene(probe, untyped.clone())).unwrap_err();
+        assert!(
+            why.contains("explicit unit does not match") && why.contains(expected),
+            "{why}"
+        );
+    }
+    let wrong_spelling = property(
+        "Authored",
+        atom("volumetric_flow_rate", 4.125),
+        json!("L/MIN"),
+    );
+    let why = export(&scene(wrong_spelling, untyped.clone())).unwrap_err();
+    assert!(
+        why.contains("unknown variant") && why.contains("L/MIN"),
+        "{why}"
+    );
+    let data = scene(
+        property(
+            "NominalAirFlowRate",
+            atom("volumetric_flow_rate", 9_007_199_254_740_993_i64),
+            json!("L/min"),
+        ),
+        property(
+            "NominalAirFlowRate",
+            atom("volumetric_flow_rate", 4.125),
+            Value::Null,
+        ),
+    );
+    let json = data.to_string();
+    let wire = export_json(&json).unwrap();
+    assert!(wire.contains("IFCVOLUMETRICFLOWRATEMEASURE(9007199254740993.0)"));
+    assert!(wire.contains("IFCVOLUMETRICFLOWRATEMEASURE(4.125),$);"));
+    let lossy = json.replace("9007199254740993", "4.12500000000000000000001");
+    let why = export_json(&lossy).unwrap_err();
+    assert!(
+        why.contains("authored decimal cannot be written without changing its value"),
+        "{why}"
+    );
+}
+
+#[test]
+fn compiled_and_fragment_units_allow_only_the_two_explicit_minute_spellings() {
+    let compiled: Value =
+        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let fragment: Value =
+        serde_json::from_str(include_str!("../schema/wide-properties-v1.json")).unwrap();
+    let path = |root: &Value| {
+        root["$defs"]["widePropertyUnit"]["enum"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let a = path(&compiled);
+    assert_eq!(a, path(&fragment));
+    for unit in ["L/min", "l/min", "L/s", "m3/h", "m3/s"] {
+        assert_eq!(a.iter().filter(|value| **value == json!(unit)).count(), 1);
+    }
+    assert!(!a.contains(&json!("L/MIN")));
+}
