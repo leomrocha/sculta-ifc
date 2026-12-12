@@ -586,3 +586,127 @@ fn raw_duct_map_still_reuses_the_authored_representation_reference() {
         authored_row(&file, "IFCRELDEFINESBYTYPE", TYPING).ends_with(&format!(",({a},{b}),{t});"))
     );
 }
+
+fn heat_exchanger_model() -> Value {
+    let mut data = duct_segment_model();
+    data["types"][0]["ifc_class"] = json!("IfcHeatExchangerType");
+    data["types"][0]["name"] = json!("Authored exchanger stock type");
+    data["types"][0]["predefined_type"] = json!("PLATE");
+    data["types"][0]["tag"] = json!("HX-STOCK-01");
+    for (index, name) in [(0, "Authored exchanger A"), (1, "Authored exchanger B")] {
+        data["objects"][index]["ifc_class"] = json!("IfcHeatExchanger");
+        data["objects"][index]["name"] = json!(name);
+    }
+    data
+}
+
+#[test]
+fn heat_exchanger_type_attaches_only_the_existing_body_map() {
+    let mut data = heat_exchanger_model();
+    let first = export(data.clone(), SCRIPT).expect("existing exchanger Body map");
+    let (type_row, map_list) = duct_type_wire_for(&first, "IFCHEATEXCHANGERTYPE");
+    let map = map_list.trim_matches(['(', ')']);
+    assert!(map.starts_with('#'));
+    assert_eq!(map_list, format!("({map})"));
+    assert!(type_row.ends_with(",'HX-STOCK-01',$,.PLATE.);"));
+    assert_eq!(first.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(first.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+    assert_eq!(first.matches(",'Axis','Curve3D',").count(), 1);
+
+    let graph = duct_graph_for(&first, "IFCHEATEXCHANGER", "IFCHEATEXCHANGERTYPE");
+    data["types"][0][FIELD] = json!(SECOND);
+    data["types"][0]["ifc_class"] = json!("IfcHeAtExChAnGeRtYpE");
+    let second = export(data.clone(), SCRIPT).expect("second member already uses the same map");
+    assert_eq!(
+        duct_type_wire_for(&second, "IFCHEATEXCHANGERTYPE"),
+        (type_row, map_list)
+    );
+    assert_eq!(geometry(&first), geometry(&second));
+
+    for explicit_null in [true, false] {
+        if explicit_null {
+            data["types"][0][FIELD] = Value::Null;
+        } else {
+            data["types"][0].as_object_mut().unwrap().remove(FIELD);
+        }
+        let other = export(data.clone(), SCRIPT).expect("type map not requested");
+        let (omitted, field) = duct_type_wire_for(&other, "IFCHEATEXCHANGERTYPE");
+        assert_eq!(field, "$");
+        assert_eq!(
+            type_row.replacen(&format!(",{map_list},"), ",$,", 1),
+            omitted
+        );
+        assert_eq!(geometry(&first), geometry(&other));
+        assert_eq!(
+            graph,
+            duct_graph_for(&other, "IFCHEATEXCHANGER", "IFCHEATEXCHANGERTYPE")
+        );
+        assert_eq!(
+            authored_row(&first, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43)),
+            authored_row(&other, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43))
+        );
+    }
+}
+
+#[test]
+fn heat_exchanger_type_cannot_choose_a_distinct_unassigned_or_unmapped_body() {
+    let distinct_script = format!(
+        "{SCRIPT}other_stock=box(56,15,12,z0=0)\ninst(other_stock,at=[(70,30,16)],rot=(0,0,90),name=\"other_exchanger\",group=\"plumbing/bends\")"
+    );
+    let mut distinct = heat_exchanger_model();
+    distinct["objects"][1]["select"]["name"] = json!("other_exchanger");
+    let why = export(distinct.clone(), &distinct_script).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("same native Body map"),
+        "{why}"
+    );
+    distinct["types"][0][FIELD] = Value::Null;
+    let wire = export(distinct, &distinct_script).expect("both separate maps are preserved");
+    assert_eq!(duct_type_wire_for(&wire, "IFCHEATEXCHANGERTYPE").1, "$");
+    assert_eq!(wire.matches("=IFCREPRESENTATIONMAP(").count(), 3);
+
+    let mut omitted = heat_exchanger_model();
+    omitted["types"][0][FIELD] = json!(STOCK);
+    let why = export(omitted, SCRIPT).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("authored member"),
+        "{why}"
+    );
+
+    let mut direct = heat_exchanger_model();
+    direct["objects"][0]["select"] = json!({"kind":"part","name":"direct_exchanger"});
+    let direct_script = format!("{SCRIPT}\ndirect_exchanger=box(56,15,12,z0=0)");
+    let why = export(direct, &direct_script).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("no existing native mapped Body"),
+        "{why}"
+    );
+}
+
+#[test]
+fn heat_exchanger_map_needs_an_exact_selected_member_and_does_not_add_filter_map_scope() {
+    let mut single = heat_exchanger_model();
+    single["types"][0]["occurrence_ids"] = json!([FIRST]);
+    let wire = export(single, SCRIPT).expect("single already mapped exchanger");
+    let (typ, map) = duct_type_wire_for(&wire, "IFCHEATEXCHANGERTYPE");
+    assert!(map.starts_with("(#") && map.ends_with(')'));
+    let first = step_id(authored_row(&wire, "IFCHEATEXCHANGER", FIRST));
+    let type_id = step_id(typ);
+    assert!(authored_row(&wire, "IFCRELDEFINESBYTYPE", TYPING)
+        .ends_with(&format!(",({first}),{type_id});")));
+
+    let mut other = heat_exchanger_model();
+    for n in [0, 1] {
+        other["objects"][n]["ifc_class"] = json!("IfcFilter");
+    }
+    other["types"][0]["ifc_class"] = json!("IfcFilterType");
+    other["types"][0]["predefined_type"] = json!("WATERFILTER");
+    let why = export(other.clone(), SCRIPT).unwrap_err();
+    assert!(
+        why.contains(FIELD) && why.contains("support this Body map binding"),
+        "{why}"
+    );
+    other["types"][0][FIELD] = Value::Null;
+    let wire = export(other, SCRIPT).expect("ordinary authored filter type");
+    assert_eq!(duct_type_wire_for(&wire, "IFCFILTERTYPE").1, "$");
+}

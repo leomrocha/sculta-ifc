@@ -4299,6 +4299,7 @@ impl ModelData {
                     "IfcElementAssemblyType",
                     "IfcDuctFittingType",
                     "IfcDuctSegmentType",
+                    "IfcHeatExchangerType",
                     "IfcSpatialZoneType",
                     "IfcSpaceType",
                 ];
