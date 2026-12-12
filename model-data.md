@@ -776,6 +776,13 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - An authored [`IfcValveType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcValveType.htm) requires an explicit `predefined_type`. Supply `NOTDEFINED` explicitly when intended. `USERDEFINED` requires `element_type`.
 - When a native valve has a type assignment, the type must be `IfcValveType` and the occurrence's own `predefined_type` must be unset or null. This includes a schema-driven assignment to a native valve. The exporter reports a supplied occurrence enum or wrong type. Ports, flow-control relationships and system membership remain authored separately.
 
+### Ramp occurrence and type classification
+
+- An untyped [`IfcRamp`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRamp.htm) can omit `predefined_type` or supply one of the released `IfcRampTypeEnum` values. An authored `USERDEFINED` on the occurrence needs its `object_type`.
+- An authored [`IfcRampType`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRampType.htm) needs explicit `types[].predefined_type`, even if it has no assigned ramps. `NOTDEFINED` is written only when explicitly supplied. `USERDEFINED` on the type needs its `element_type`.
+- A native ramp assigned to an `IfcRampType` leaves its occurrence `predefined_type` unset. This applies to a native or schema-record assignment targeting the native ramp. See [IFC 4.3.2.0 Table 6.1.3.24.E](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRamp.htm#Table-6.1.3.24.E). Conflicts are reported; the exporter does not copy or discard a value to resolve them.
+- The modeled ramp keeps its Body, placement, tags, material, containment, and other authored links. This route does not add ramp parts or calculate slope, accessibility, load, or compliance. The raw-only route and ramp-flight, stair, and railing semantics are unchanged.
+
 ### House coverings and finishes
 
 - Use [`IfcCovering`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCovering.htm) for authored ceiling panels, flooring, cladding, insulation, or other released covering kinds. Select an existing body if the source contains one. For an occurrence with no assigned type, `predefined_type` is optional and `USERDEFINED` requires `object_type`.
