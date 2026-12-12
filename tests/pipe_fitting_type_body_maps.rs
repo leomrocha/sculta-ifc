@@ -481,23 +481,96 @@ fn equal_duct_meshes_do_not_substitute_for_a_shared_map_identity() {
     assert_eq!(wire.matches("=IFCREPRESENTATIONMAP(").count(), 3);
 }
 
-#[test]
-fn pipe_segment_type_remains_outside_this_add_on_map_scope() {
+fn pipe_segment_model() -> Value {
     let mut segment = model();
     segment["types"][0]["ifc_class"] = json!("IfcPipeSegmentType");
+    segment["types"][0]["name"] = json!("Authored pipe segment type");
     segment["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
-    for object in &mut segment["objects"].as_array_mut().unwrap()[..2] {
+    for (object, name) in segment["objects"].as_array_mut().unwrap()[..2]
+        .iter_mut()
+        .zip(["Authored pipe segment A", "Authored pipe segment B"])
+    {
         object["ifc_class"] = json!("IfcPipeSegment");
+        object["name"] = json!(name);
     }
-    let error = export(segment.clone(), SCRIPT).expect_err("native map scope control");
-    assert!(
-        error.contains(FIELD) && error.contains("support this Body map binding"),
-        "{error}"
+    segment
+}
+
+#[test]
+fn pipe_segment_type_reuses_the_existing_map_of_its_exact_assigned_instances() {
+    let mut data = pipe_segment_model();
+    let wire = export(data.clone(), SCRIPT).expect("existing shared pipe Body map");
+    let (typed, list) = duct_type_wire_for(&wire, "IFCPIPESEGMENTTYPE");
+    let map = list.trim_matches(['(', ')']);
+    assert!(map.starts_with('#'));
+    assert_eq!(list, format!("({map})"));
+    assert!(typed.ends_with(",.RIGIDSEGMENT.);"));
+    assert_eq!(wire.matches("=IFCREPRESENTATIONMAP(").count(), 1);
+    assert_eq!(wire.matches(&format!("=IFCMAPPEDITEM({map},")).count(), 2);
+
+    data["types"][0][FIELD] = json!(SECOND);
+    data["types"][0]["ifc_class"] = json!("IfcPiPeSeGmEnTtYpE");
+    let second = export(data.clone(), SCRIPT).expect("same map from the second pipe segment");
+    assert_eq!(
+        duct_type_wire_for(&second, "IFCPIPESEGMENTTYPE"),
+        (typed, list)
     );
-    segment["types"][0][FIELD] = Value::Null;
-    assert!(export(segment, SCRIPT)
-        .expect("ordinary IFC pipe segment type")
-        .contains("=IFCPIPESEGMENTTYPE("));
+    assert_eq!(geometry(&wire), geometry(&second));
+
+    data["types"][0][FIELD] = Value::Null;
+    let null = export(data.clone(), SCRIPT).expect("explicitly absent type map");
+    data["types"][0].as_object_mut().unwrap().remove(FIELD);
+    let omitted = export(data, SCRIPT).expect("no type map selector");
+    for control in [null, omitted] {
+        let (unbound, field) = duct_type_wire_for(&control, "IFCPIPESEGMENTTYPE");
+        assert_eq!(field, "$");
+        assert_eq!(unbound, typed.replacen(&format!(",{list},"), ",$,", 1));
+        assert_eq!(geometry(&wire), geometry(&control));
+        for (class, id) in [
+            ("IFCPIPESEGMENT", FIRST),
+            ("IFCPIPESEGMENT", SECOND),
+            ("IFCRELDEFINESBYTYPE", TYPING),
+            ("IFCBUILDINGELEMENTPROXY", STOCK),
+        ] {
+            assert_eq!(
+                authored_row(&wire, class, id),
+                authored_row(&control, class, id)
+            );
+        }
+    }
+}
+
+#[test]
+fn pipe_segment_type_refuses_wrong_member_map_identity_or_body_kind() {
+    let mut models = Vec::new();
+
+    let mut data = pipe_segment_model();
+    data["types"][0][FIELD] = json!(STOCK);
+    models.push((data, SCRIPT.to_owned(), "authored member"));
+
+    let mut data = pipe_segment_model();
+    data["objects"][1]["ifc_class"] = json!("IfcDuctSegment");
+    models.push((data, SCRIPT.to_owned(), "IfcPipeSegment"));
+
+    let mut data = pipe_segment_model();
+    data["objects"][1]["select"]["name"] = json!("other_segment");
+    let same_dimensions = format!(
+        "{SCRIPT}other_stock=box(56,15,12,z0=0)\ninst(other_stock,at=[(70,30,16)],rot=(0,0,90),name=\"other_segment\",group=\"plumbing/bends\")"
+    );
+    models.push((data, same_dimensions, "same native Body map"));
+
+    let mut data = pipe_segment_model();
+    data["objects"][0]["select"] = json!({"kind":"part","name":"direct_segment"});
+    models.push((
+        data,
+        format!("{SCRIPT}direct_segment=box(56,15,12,z0=0)"),
+        "no existing native mapped Body",
+    ));
+
+    for (model, script, reason) in models {
+        let error = export(model, &script).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
 }
 
 #[test]

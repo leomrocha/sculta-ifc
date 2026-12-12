@@ -166,10 +166,10 @@ fn rejects_a_nonmember_or_plain_body_as_the_map_source() {
 #[test]
 fn an_unrelated_type_cannot_use_this_scope() {
     let mut data = model();
-    data["types"][0]["ifc_class"] = json!("IfcPipeSegmentType");
-    data["types"][0]["predefined_type"] = json!("RIGIDSEGMENT");
+    data["types"][0]["ifc_class"] = json!("IfcFilterType");
+    data["types"][0]["predefined_type"] = json!("WATERFILTER");
     let invalid =
-        export(data, SCRIPT).expect_err("the extra class must be sanitary terminal type only");
+        export(data, SCRIPT).expect_err("this class is outside the supported native map types");
     assert!(
         invalid.contains("body_map_from_occurrence") && invalid.contains("IfcSanitaryTerminalType")
     );
