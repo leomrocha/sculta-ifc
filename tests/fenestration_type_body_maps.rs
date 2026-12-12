@@ -33,7 +33,7 @@ fn model() -> Value {
              "placement":{"origin":[8192,0,1024],"rotation_deg":90}}
         ],
         "types":[
-            {"id":WTYPE,"ifc_class":"IfcWindowType","name":"Window type","operation_type":"SINGLE_PANEL",
+            {"id":WTYPE,"ifc_class":"IfcWindowType","name":"Window type","predefined_type":"NOTDEFINED","operation_type":"SINGLE_PANEL",
              "occurrence_ids":[WIN_A,WIN_B],"body_map_from_occurrence":WIN_B},
             {"id":DTYPE,"ifc_class":"IfcDoorType","name":"Door type","operation_type":"SINGLE_SWING_LEFT",
              "occurrence_ids":[DOOR_A,DOOR_B],"body_map_from_occurrence":DOOR_A}

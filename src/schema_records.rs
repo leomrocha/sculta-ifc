@@ -5,7 +5,7 @@ use crate::boundary::{
     check_analytic_profile_voids, check_profile_voids, check_simple_outline, ProfileVoid,
 };
 use crate::geometry::IfcLength;
-use crate::model_data::{canonical_decimal, PortConnectionData, TypeData};
+use crate::model_data::{canonical_decimal, ObjectData, PortConnectionData, TypeData};
 use crate::occurrence::{type_binding_rule, TypeBindingRule};
 use crate::schema_values::Schema;
 use crate::spf::{Id, Writer};
@@ -880,12 +880,12 @@ impl<'data> PreparedRecords<'data, '_> {
         Ok(())
     }
 
-    /// Validate type identity and enum ownership for the explicitly supported
-    /// native occurrence classes across both native and raw bindings.
+    /// Validate type identity and classified-field ownership for the explicitly
+    /// supported native occurrence classes across both native and raw bindings.
     pub(crate) fn validate_native_type_bindings(
         &self,
         native_types: &'data [TypeData],
-        occurrence_predefined_types: impl IntoIterator<Item = &'data str>,
+        native_objects: &'data [ObjectData],
     ) -> Result<(), ExportError> {
         if !self
             .native_classes
@@ -894,8 +894,17 @@ impl<'data> PreparedRecords<'data, '_> {
         {
             return Ok(());
         }
-        let predefined = occurrence_predefined_types
-            .into_iter()
+        let predefined = native_objects
+            .iter()
+            .filter(|ob| ob.predefined_type.is_some())
+            .filter_map(|ob| ob.id.as_deref())
+            .collect::<BTreeSet<_>>();
+        let window_partitions = native_objects
+            .iter()
+            .filter(|ob| {
+                ob.window_partitioning_type.is_some() || ob.user_defined_partitioning_type.is_some()
+            })
+            .filter_map(|ob| ob.id.as_deref())
             .collect::<BTreeSet<_>>();
         let rule_for = |id: &str| {
             self.native_classes
@@ -912,6 +921,12 @@ impl<'data> PreparedRecords<'data, '_> {
                 return Err(invalid(path, format_args!(
                     "{} '{id}' must omit its occurrence predefined_type when assigned an {}{condition} (IFC 4.3.2.0 Table {})",
                     rule.subject, rule.type_class, rule.occurrence_table
+                )));
+            }
+            if rule.type_class == "IfcWindowType" && window_partitions.contains(id) {
+                return Err(invalid(path, format_args!(
+                    "window '{id}' must omit its occurrence window_partitioning_type and user_defined_partitioning_type when assigned an IfcWindowType (IFC 4.3.2.0 Table {})",
+                    rule.occurrence_table
                 )));
             }
             Ok(())

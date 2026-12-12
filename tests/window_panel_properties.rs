@@ -50,7 +50,7 @@ fn model() -> Value {
             {"id":DOOR,"ifc_class":"IfcDoor","select":{"kind":"part","name":"door"}}
         ],
         "types":[
-            {"id":WINDOW_TYPE,"ifc_class":"IfcWindowType","operation_type":"SINGLE_PANEL",
+            {"id":WINDOW_TYPE,"ifc_class":"IfcWindowType","predefined_type":"NOTDEFINED","operation_type":"SINGLE_PANEL",
              "name":"Window A","occurrence_ids":[WINDOW]},
             {"id":PLATE_TYPE,"ifc_class":"IfcPlateType","name":"Plate A","occurrence_ids":[PLATE]}
         ],

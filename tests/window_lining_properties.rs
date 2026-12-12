@@ -19,7 +19,7 @@ fn model() -> Value {
             {"id":WALL,"ifc_class":"IfcWall","select":{"kind":"part","name":"wall"}}
         ],
         "types":[
-            {"id":TYPE,"ifc_class":"IfcWindowType","operation_type":"SINGLE_PANEL","name":"Window A","occurrence_ids":[WIN]},
+            {"id":TYPE,"ifc_class":"IfcWindowType","predefined_type":"NOTDEFINED","operation_type":"SINGLE_PANEL","name":"Window A","occurrence_ids":[WIN]},
             {"id":MEMBER_TYPE,"ifc_class":"IfcMemberType","name":"Member A","occurrence_ids":[MEMBER]}
         ],
         "property_sets":[{"id":PSET,"name":NAME,"object_ids":[TYPE,WIN,MEMBER_TYPE,MEMBER],

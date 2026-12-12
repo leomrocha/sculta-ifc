@@ -145,6 +145,7 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         "IfcValve" => ("IfcValveType", "valve", "7.5.3.63.D"),
         "IfcFurniture" => ("IfcFurnitureType", "furniture", "6.4.3.2.D"),
         "IfcRoof" => ("IfcRoofType", "roof", "6.1.3.31.E"),
+        "IfcWindow" => ("IfcWindowType", "window", "6.1.3.44.L"),
         "IfcCovering" => ("IfcCoveringType", "covering", "6.1.3.12.H"),
         _ => return None,
     };

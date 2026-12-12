@@ -774,16 +774,7 @@ pub(crate) fn export(
     write_factored_group_assignments(&mut out, &mut ids, meta, &records)?;
     write_structural_member_connections(&mut out, &mut ids, meta, &records)?;
     write_objective_associations(&mut out, &mut ids, meta, &records)?;
-    records.validate_native_type_bindings(
-        &meta.types,
-        meta.objects.iter().filter_map(|ob| {
-            if ob.predefined_type.is_some() {
-                ob.id.as_deref()
-            } else {
-                None
-            }
-        }),
-    )?;
+    records.validate_native_type_bindings(&meta.types, &meta.objects)?;
     write_shape_attachments(
         &mut out,
         ctx,

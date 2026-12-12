@@ -989,6 +989,11 @@ fn write_types(
             extras.push(predef);
         }
         if matches!(expected_class, "IfcDoor" | "IfcWindow") {
+            if expected_class == "IfcWindow" && type_data.operation_type.is_none() {
+                return Err(error(format!(
+                    "{label}.operation_type: required for IfcWindowType PartitioningType; supply an explicit IFC enum"
+                )));
+            }
             let defined = token(
                 if expected_class == "IfcDoor" {
                     DOOR_OPERATION
@@ -999,7 +1004,10 @@ fn write_types(
                 true,
                 &format!("{label}.operation_type"),
             )?;
-            if defined == ".USERDEFINED." && type_data.user_defined_operation_type.is_none() {
+            if expected_class == "IfcDoor"
+                && defined == ".USERDEFINED."
+                && type_data.user_defined_operation_type.is_none()
+            {
                 return Err(error(format!(
                     "{label}.user_defined_operation_type: required for USERDEFINED"
                 )));
