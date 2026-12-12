@@ -911,3 +911,251 @@ fn flow_meter_map_preserves_type_enum_ownership() {
         "{why}"
     );
 }
+
+const HX_ENUMS: [&str; 5] = [
+    "PLATE",
+    "SHELLANDTUBE",
+    "TURNOUTHEATING",
+    "USERDEFINED",
+    "NOTDEFINED",
+];
+
+fn unbind_heat_exchanger_type(data: &mut Value) {
+    let type_row = data["types"][0].as_object_mut().unwrap();
+    for field in [FIELD, "occurrence_ids", "relationship_id"] {
+        type_row.remove(field);
+    }
+}
+
+fn exchanger_type_link(id: &str, target: &str, members: &[&str]) -> Value {
+    let endpoints: Vec<_> = members.iter().map(|member| json!({"ref":member})).collect();
+    json!({"entity":"IfcRelDefinesByType","fields":{
+        "GlobalId":id,"RelatedObjects":endpoints,"RelatingType":{"ref":target}
+    }})
+}
+
+fn exchanger_raw_type(class: &str, value: &str) -> Value {
+    json!({"key":"authored-exchanger-type","entity":class,"fields":{
+        "GlobalId":TYPE,"Name":"Authored exchanger stock type",
+        "Tag":"HX-STOCK-01","PredefinedType":value
+    }})
+}
+
+fn heat_exchanger_mixed(raw_type: bool, class: &str, value: &str) -> Value {
+    let mut data = heat_exchanger_model();
+    unbind_heat_exchanger_type(&mut data);
+    if raw_type {
+        data["types"] = json!([]);
+        data["ifc_records"] = json!([
+            exchanger_raw_type(class, value),
+            exchanger_type_link(TYPING, "authored-exchanger-type", &[FIRST, SECOND])
+        ]);
+    } else {
+        data["types"][0]["ifc_class"] = json!(class);
+        data["types"][0]["predefined_type"] = json!(value);
+        data["ifc_records"] = json!([exchanger_type_link(TYPING, TYPE, &[FIRST, SECOND])]);
+    }
+    data
+}
+
+#[test]
+fn heat_exchanger_type_uses_only_authored_notdefined_and_retains_mapped_network() {
+    let mut data = heat_exchanger_model();
+    let plate = export(data.clone(), SCRIPT).expect("authored PLATE type");
+    data["types"][0]["predefined_type"] = json!("NOTDEFINED");
+    data["objects"][0]["predefined_type"] = Value::Null;
+    let explicit = export(data.clone(), SCRIPT).expect("authored NOTDEFINED type");
+    assert_eq!(
+        duct_type_wire_for(&plate, "IFCHEATEXCHANGERTYPE")
+            .0
+            .replacen(",.PLATE.);", ",.NOTDEFINED.);", 1),
+        duct_type_wire_for(&explicit, "IFCHEATEXCHANGERTYPE").0
+    );
+    assert_eq!(geometry(&plate), geometry(&explicit));
+    assert_eq!(
+        duct_graph_for(&plate, "IFCHEATEXCHANGER", "IFCHEATEXCHANGERTYPE"),
+        duct_graph_for(&explicit, "IFCHEATEXCHANGER", "IFCHEATEXCHANGERTYPE")
+    );
+    assert_eq!(
+        authored_row(&plate, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43)),
+        authored_row(&explicit, "IFCRELREFERENCEDINSPATIALSTRUCTURE", &gid(43))
+    );
+    for assigned in [true, false] {
+        let mut base = data.clone();
+        if !assigned {
+            unbind_heat_exchanger_type(&mut base);
+        }
+        for explicit_null in [false, true] {
+            let mut probe = base.clone();
+            probe["types"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("predefined_type");
+            if explicit_null {
+                probe["types"][0]["predefined_type"] = Value::Null;
+            }
+            let why = export(probe, SCRIPT).unwrap_err();
+            assert!(
+                why.contains("types[0].predefined_type")
+                    && why.contains("required for IfcHeatExchangerType"),
+                "{why}"
+            );
+        }
+    }
+}
+
+#[test]
+fn heat_exchanger_retains_the_five_released_labels_in_their_separate_scopes() {
+    let mut base = heat_exchanger_model();
+    unbind_heat_exchanger_type(&mut base);
+    let unclassified = export(base.clone(), SCRIPT).unwrap();
+    assert!(authored_row(&unclassified, "IFCHEATEXCHANGER", FIRST).ends_with(",$,$);"));
+    for label in HX_ENUMS {
+        let mut data = base.clone();
+        data["objects"][0]["predefined_type"] = json!(label);
+        data["types"][0]["predefined_type"] = json!(label);
+        if label == "USERDEFINED" {
+            data["objects"][0]["object_type"] = json!("Authored occurrence label");
+            data["types"][0]["element_type"] = json!("Authored type label");
+        }
+        let wire = export(data, SCRIPT).unwrap();
+        let occ = authored_row(&wire, "IFCHEATEXCHANGER", FIRST);
+        let typ = authored_row(&wire, "IFCHEATEXCHANGERTYPE", TYPE);
+        assert!(occ.ends_with(&format!(",.{label}.);")));
+        assert!(typ.ends_with(&format!(",.{label}.);")));
+        if label == "USERDEFINED" {
+            assert!(
+                occ.contains("'Authored occurrence label'")
+                    && !occ.contains("'Authored type label'")
+            );
+            assert!(
+                typ.contains("'Authored type label'")
+                    && !typ.contains("'Authored occurrence label'")
+            );
+        }
+        assert!(!wire.contains("=IFCRELDEFINESBYTYPE("));
+        assert_eq!(geometry(&unclassified), geometry(&wire));
+    }
+    for (field, value, wanted) in [
+        ("objects", "USERDEFINED", "ObjectType"),
+        ("types", "USERDEFINED", "element_type"),
+        ("objects", "WATER", "PredefinedType"),
+        ("types", "WATER", "predefined_type"),
+    ] {
+        let mut data = base.clone();
+        data[field][0]["predefined_type"] = json!(value);
+        let why = export(data, SCRIPT).unwrap_err();
+        assert!(why.contains(wanted), "{why}");
+    }
+}
+
+#[test]
+fn heat_exchanger_rejects_duplicate_classification_on_native_and_mixed_assignments() {
+    for (type_value, occurrence_value) in [
+        ("PLATE", "PLATE"),
+        ("PLATE", "SHELLANDTUBE"),
+        ("NOTDEFINED", "SHELLANDTUBE"),
+    ] {
+        let mut direct = heat_exchanger_model();
+        direct["types"][0]["predefined_type"] = json!(type_value);
+        for mut data in [
+            direct,
+            heat_exchanger_mixed(false, "IfcHeatExchangerType", type_value),
+            heat_exchanger_mixed(true, "IfcHeatExchangerType", type_value),
+        ] {
+            data["objects"][0]["predefined_type"] = json!(occurrence_value);
+            let why = export(data, SCRIPT).unwrap_err();
+            assert!(
+                why.contains("7.5.3.43.D")
+                    && why.contains("must omit its occurrence predefined_type"),
+                "{why}"
+            );
+        }
+    }
+}
+
+#[test]
+fn heat_exchanger_accepts_matching_mixed_type_and_refuses_wrong_type_and_second_link() {
+    for raw_type in [false, true] {
+        let valid = export(
+            heat_exchanger_mixed(raw_type, "IfcHeatExchangerType", "PLATE"),
+            SCRIPT,
+        )
+        .expect("matching mixed type");
+        let (typ, field) = duct_type_wire_for(&valid, "IFCHEATEXCHANGERTYPE");
+        assert!(typ.ends_with(",'HX-STOCK-01',$,.PLATE.);"));
+        assert_eq!(field, "$");
+        duct_graph_for(&valid, "IFCHEATEXCHANGER", "IFCHEATEXCHANGERTYPE");
+        let why = export(
+            heat_exchanger_mixed(raw_type, "IfcBoilerType", "WATER"),
+            SCRIPT,
+        )
+        .unwrap_err();
+        assert!(
+            why.contains("fields.RelatingType") && why.contains("expected IfcHeatExchangerType"),
+            "{why}"
+        );
+    }
+
+    let mut direct_wrong = heat_exchanger_model();
+    direct_wrong["types"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove(FIELD);
+    direct_wrong["types"][0]["ifc_class"] = json!("IfcBoilerType");
+    direct_wrong["types"][0]["predefined_type"] = json!("WATER");
+    let why = export(direct_wrong, SCRIPT).unwrap_err();
+    assert!(why.contains("expected IfcBoiler"), "{why}");
+
+    let mut duplicate = heat_exchanger_model();
+    duplicate["ifc_records"] = json!([exchanger_type_link(&gid(64), TYPE, &[FIRST])]);
+    let why = export(duplicate, SCRIPT).unwrap_err();
+    assert!(
+        why.contains("already has a type") && why.contains("IsTypedBy"),
+        "{why}"
+    );
+}
+
+#[test]
+fn heat_exchanger_preserves_plain_authored_records_and_catalog_contract() {
+    let raw = json!({"ifc_records":[
+        {"entity":"IfcHeatExchanger","key":"pair","fields":{"GlobalId":FIRST,"Name":"Typed exchanger"}},
+        {"entity":"IfcHeatExchanger","fields":{"GlobalId":SECOND,"PredefinedType":"TURNOUTHEATING"}},
+        exchanger_raw_type("IfcHeatExchangerType", "PLATE"),
+        exchanger_type_link(TYPING, "authored-exchanger-type", &["pair"])
+    ]});
+    let wire = export(raw, "units(\"mm\")").unwrap();
+    assert!(authored_row(&wire, "IFCHEATEXCHANGER", FIRST).ends_with(",$,$);"));
+    assert!(authored_row(&wire, "IFCHEATEXCHANGER", SECOND).ends_with(",.TURNOUTHEATING.);"));
+    assert!(authored_row(&wire, "IFCHEATEXCHANGERTYPE", TYPE).ends_with(",.PLATE.);"));
+    assert_eq!(wire.matches("=IFCRELDEFINESBYTYPE(").count(), 1);
+
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let catalog: Value =
+        serde_json::from_str(include_str!("../schema/wide-occurrences-v1.json")).unwrap();
+    assert_eq!(
+        schema["$defs"]["heatExchangerTypeLabel"]["enum"],
+        json!(HX_ENUMS)
+    );
+    assert_eq!(
+        catalog["occurrences"]["IfcHeatExchanger"]["predefined_type"],
+        json!({"enum":HX_ENUMS,"required":false})
+    );
+    assert_eq!(
+        catalog["types"]["IfcHeatExchangerType"]["predefined_type"],
+        json!({"enum":HX_ENUMS,"requiredInIfc":true,"requiredInModelData":true})
+    );
+    assert_eq!(
+        catalog["types"]["IfcHeatExchangerType"]["occurrence"],
+        "IfcHeatExchanger"
+    );
+    assert!(schema["$defs"]["typeAssignment"]["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| {
+            row["then"]["required"] == json!(["predefined_type"])
+                && row["then"]["properties"]["predefined_type"]["$ref"]
+                    == "#/$defs/heatExchangerTypeLabel"
+        }));
+}

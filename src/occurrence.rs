@@ -128,6 +128,7 @@ pub(crate) fn type_binding_rule(occurrence: &str) -> Option<TypeBindingRule> {
         "IfcFlowInstrument" => ("IfcFlowInstrumentType", "flow instrument", "7.2.3.7.E"),
         "IfcCondenser" => ("IfcCondenserType", "condenser", "7.5.3.17.D"),
         "IfcCooledBeam" => ("IfcCooledBeamType", "cooled beam", "7.5.3.19.D"),
+        "IfcHeatExchanger" => ("IfcHeatExchangerType", "heat exchanger", "7.5.3.43.D"),
         "IfcSolarDevice" => ("IfcSolarDeviceType", "solar device", "7.4.3.45.D"),
         "IfcPipeFitting" => ("IfcPipeFittingType", "pipe fitting", "7.5.3.49.D"),
         "IfcDuctFitting" => ("IfcDuctFittingType", "duct fitting", "7.5.3.25.D"),
@@ -1047,8 +1048,50 @@ mod tests {
             .as_object()
             .expect("occurrence catalog");
         let known_types = schema["types"].as_object().expect("type catalog");
-        assert_eq!(known_occurrences.len(), extra.len() + 3);
-        assert_eq!(known_types.len(), types.len());
+        let documented_occurrences: BTreeSet<_> = extra
+            .iter()
+            .copied()
+            .chain(["IfcBuilding", "IfcHeatExchanger", "IfcSite", "IfcSpace"])
+            .collect();
+        assert_eq!(
+            known_occurrences
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            documented_occurrences,
+        );
+        let documented_types: BTreeSet<_> = types
+            .iter()
+            .copied()
+            .chain(["IfcHeatExchangerType"])
+            .collect();
+        assert_eq!(
+            known_types
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            documented_types,
+        );
+        let exchanger = lookup("IfcHeatExchanger").expect("supported heat exchanger");
+        let labels: Vec<_> = exchanger.predefined.split_ascii_whitespace().collect();
+        let ownership =
+            super::type_binding_rule("IfcHeatExchanger").expect("heat exchanger ownership");
+        assert_eq!(
+            known_types[ownership.type_class],
+            json!({
+                "attributes": {},
+                "occurrence": "IfcHeatExchanger",
+                "predefined_type": {
+                    "enum": labels,
+                    "requiredInIfc": true,
+                    "requiredInModelData": ownership.type_enum_required
+                }
+            })
+        );
+        assert_eq!(
+            known_occurrences["IfcHeatExchanger"]["predefined_type"]["enum"],
+            json!(labels)
+        );
         for (name, entry) in known_occurrences {
             let class = lookup(name).expect("supported occurrence in catalog");
             let declared = entry["attributes"]

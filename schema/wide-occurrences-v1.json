@@ -654,6 +654,19 @@
         "required": false
       }
     },
+    "IfcHeatExchanger": {
+      "attributes": {},
+      "predefined_type": {
+        "enum": [
+          "PLATE",
+          "SHELLANDTUBE",
+          "TURNOUTHEATING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "required": false
+      }
+    },
     "IfcImpactProtectionDevice": {
       "attributes": {},
       "predefined_type": {
@@ -2132,6 +2145,21 @@
           "NOTDEFINED"
         ],
         "requiredInIfc": true
+      }
+    },
+    "IfcHeatExchangerType": {
+      "attributes": {},
+      "occurrence": "IfcHeatExchanger",
+      "predefined_type": {
+        "enum": [
+          "PLATE",
+          "SHELLANDTUBE",
+          "TURNOUTHEATING",
+          "USERDEFINED",
+          "NOTDEFINED"
+        ],
+        "requiredInIfc": true,
+        "requiredInModelData": true
       }
     },
     "IfcImpactProtectionDeviceType": {

@@ -638,6 +638,19 @@
             "required": false
           }
         },
+        "IfcHeatExchanger": {
+          "attributes": {},
+          "predefined_type": {
+            "enum": [
+              "PLATE",
+              "SHELLANDTUBE",
+              "TURNOUTHEATING",
+              "USERDEFINED",
+              "NOTDEFINED"
+            ],
+            "required": false
+          }
+        },
         "IfcImpactProtectionDevice": {
           "attributes": {},
           "predefined_type": {
@@ -2084,6 +2097,21 @@
               "NOTDEFINED"
             ],
             "requiredInIfc": true
+          }
+        },
+        "IfcHeatExchangerType": {
+          "attributes": {},
+          "occurrence": "IfcHeatExchanger",
+          "predefined_type": {
+            "enum": [
+              "PLATE",
+              "SHELLANDTUBE",
+              "TURNOUTHEATING",
+              "USERDEFINED",
+              "NOTDEFINED"
+            ],
+            "requiredInIfc": true,
+            "requiredInModelData": true
           }
         },
         "IfcImpactProtectionDeviceType": {
@@ -5725,6 +5753,7 @@
     "distributionChamberTypeLabel": {"enum": ["FORMEDDUCT", "INSPECTIONCHAMBER", "INSPECTIONPIT", "MANHOLE", "METERCHAMBER", "SUMP", "TRENCH", "VALVECHAMBER", "USERDEFINED", "NOTDEFINED"]},
     "condenserTypeLabel": {"enum": ["AIRCOOLED", "EVAPORATIVECOOLED", "WATERCOOLED", "WATERCOOLEDBRAZEDPLATE", "WATERCOOLEDSHELLCOIL", "WATERCOOLEDSHELLTUBE", "WATERCOOLEDTUBEINTUBE", "USERDEFINED", "NOTDEFINED"]},
     "cooledBeamTypeLabel": {"enum": ["ACTIVE", "PASSIVE", "USERDEFINED", "NOTDEFINED"]},
+    "heatExchangerTypeLabel": {"enum": ["PLATE", "SHELLANDTUBE", "TURNOUTHEATING", "USERDEFINED", "NOTDEFINED"]},
     "solarDeviceTypeLabel": {"enum": ["SOLARCOLLECTOR", "SOLARPANEL", "USERDEFINED", "NOTDEFINED"]},
     "pipeFittingTypeLabel": {"enum": ["BEND", "CONNECTOR", "ENTRY", "EXIT", "JUNCTION", "OBSTRUCTION", "TRANSITION", "USERDEFINED", "NOTDEFINED"]},
     "coveringTypeLabel": {"enum": ["CEILING", "CLADDING", "COPING", "FLOORING", "INSULATION", "MEMBRANE", "MOLDING", "ROOFING", "SKIRTINGBOARD", "SLEEVING", "TOPPING", "WRAPPING", "USERDEFINED", "NOTDEFINED"]},
@@ -5911,6 +5940,16 @@
             "properties": {"predefined_type": {"anyOf": [{"$ref": "#/$defs/rampTypeLabel"}, {"type": "null"}]}},
             "if": {"required": ["predefined_type"], "properties": {"predefined_type": {"const": "USERDEFINED"}}},
             "then": {"required": ["object_type"], "properties": {"object_type": {"$ref": "#/$defs/label"}}}
+          }
+        },
+        {
+          "if": {"required": ["ifc_class"], "properties": {"ifc_class": {"pattern": "^Ifc[Hh][Ee][Aa][Tt][Ee][Xx][Cc][Hh][Aa][Nn][Gg][Ee][Rr]$"}}},
+          "then": {
+            "properties": {"predefined_type": {"anyOf": [{"$ref": "#/$defs/heatExchangerTypeLabel"}, {"type": "null"}]}},
+            "allOf": [{
+              "if": {"required": ["predefined_type"], "properties": {"predefined_type": {"const": "USERDEFINED"}}},
+              "then": {"required": ["object_type"], "properties": {"object_type": {"$ref": "#/$defs/label"}}}
+            }]
           }
         },
         {
@@ -6992,6 +7031,7 @@
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcF[Ll][Oo][Ww][Ii][Nn][Ss][Tt][Rr][Uu][Mm][Ee][Nn][Tt][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/flowInstrumentTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcD[Ii][Ss][Tt][Rr][Ii][Bb][Uu][Tt][Ii][Oo][Nn][Cc][Hh][Aa][Mm][Bb][Ee][Rr][Ee][Ll][Ee][Mm][Ee][Nn][Tt][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/distributionChamberTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcC[Oo][Nn][Dd][Ee][Nn][Ss][Ee][Rr][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/condenserTypeLabel"}}}},
+        {"if":{"properties":{"ifc_class":{"pattern":"^Ifc[Hh][Ee][Aa][Tt][Ee][Xx][Cc][Hh][Aa][Nn][Gg][Ee][Rr][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/heatExchangerTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcC[Oo][Oo][Ll][Ee][Dd][Bb][Ee][Aa][Mm][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/cooledBeamTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcS[Oo][Ll][Aa][Rr][Dd][Ee][Vv][Ii][Cc][Ee][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/solarDeviceTypeLabel"}}}},
         {"if":{"properties":{"ifc_class":{"pattern":"^IfcP[Ii][Pp][Ee][Ff][Ii][Tt][Tt][Ii][Nn][Gg][Tt][Yy][Pp][Ee]$"}}},"then":{"required":["predefined_type"],"properties":{"predefined_type":{"$ref":"#/$defs/pipeFittingTypeLabel"}}}},
