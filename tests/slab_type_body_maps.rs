@@ -989,3 +989,122 @@ fn literal_and_shared_positioned_slabs_keep_the_existing_type_body_map_refusals(
         }
     }
 }
+
+fn literal_panel_usage(n: u32) -> Value {
+    let mut row = slab_usage(n, false);
+    row.as_object_mut().unwrap().remove("from_type_id");
+    row["layers"] = slab_stack_layers();
+    row["reference_extent"] = if n == 7 { json!(0.25) } else { Value::Null };
+    row
+}
+
+fn literal_panel_model(plate: bool, typed: bool) -> (&'static str, Value) {
+    let (scene, mut data) = slab_usage_model();
+    data["layer_assignments"] = json!([literal_panel_usage(7), literal_panel_usage(8)]);
+    if plate {
+        for id in [FIRST, SECOND] {
+            occurrence_mut(&mut data, id)["ifc_class"] = json!("IfcPlate");
+        }
+    }
+    if typed {
+        data["types"][0]["predefined_type"] = json!(if plate { "SHEET" } else { "NOTDEFINED" });
+        data["types"][0]["ifc_class"] = json!(if plate { "IfcPlateType" } else { "IfcSlabType" });
+    } else {
+        data["types"] = json!([]);
+    }
+    (scene, data)
+}
+
+#[test]
+fn literal_plate_axial_layers_change_only_authored_product_and_type_codes() {
+    let tmp = Scratch::new();
+    for typed in [false, true] {
+        let (scene, slab) = literal_panel_model(false, typed);
+        let (_, plate) = literal_panel_model(true, typed);
+        let old = succeeds(scene, &slab, &tmp.file(&format!("literal-slab-{typed}")));
+        let new = succeeds(scene, &plate, &tmp.file(&format!("literal-plate-{typed}")));
+        let mut graft = old.clone();
+        for n in [7, 8] {
+            let (_, before) = slab_root(&old, "IFCSLAB", n);
+            let (_, after) = slab_root(&new, "IFCPLATE", n);
+            let replacement = before.replacen("=IFCSLAB(", "=IFCPLATE(", 1);
+            assert_eq!(replacement, after);
+            graft = graft.replace(before, &replacement);
+        }
+        if typed {
+            let (_, before) = slab_root(&old, "IFCSLABTYPE", 30);
+            let (_, after) = slab_root(&new, "IFCPLATETYPE", 30);
+            let replacement = before
+                .replacen("=IFCSLABTYPE(", "=IFCPLATETYPE(", 1)
+                .replacen(".NOTDEFINED.);", ".SHEET.);", 1);
+            assert_eq!(replacement, after);
+            graft = graft.replace(before, &replacement);
+        }
+        assert_eq!(entries(&graft), entries(&new));
+        assert_eq!(new.matches("=IFCMATERIALLAYERSETUSAGE(").count(), 2);
+        assert_eq!(new.matches("=IFCMATERIALLAYERSET(").count(), 2);
+        assert!(new.contains(",.AXIS3.,.POSITIVE.,0.0,0.25);"));
+        assert!(new.contains(",.AXIS3.,.NEGATIVE.,0.25,$);"));
+        assert_eq!(new.matches("'Axis'").count(), 0);
+    }
+}
+
+#[test]
+fn unpositioned_plate_layers_do_not_switch_the_authored_body_to_swept() {
+    let tmp = Scratch::new();
+    let (scene, mut plate) = literal_panel_model(true, false);
+    for row in plate["layer_assignments"].as_array_mut().unwrap() {
+        let row = row.as_object_mut().unwrap();
+        for k in ["axis", "sense", "offset", "reference_extent"] {
+            row.remove(k);
+        }
+    }
+    let wire = succeeds(scene, &plate, &tmp.file("legacy-plate"));
+    assert!(!wire.contains("=IFCMATERIALLAYERSETUSAGE("));
+    assert_eq!(wire.matches("=IFCMATERIALLAYERSET(").count(), 2);
+    assert_eq!(wire.matches("=IFCMAPPEDITEM(").count(), 2);
+    assert_eq!(wire.matches("'Axis'").count(), 0);
+}
+
+#[test]
+fn refuses_layer_roles_or_geometry_that_cannot_define_a_positioned_plate_atomically() {
+    let tmp = Scratch::new();
+    for (field, value, at, why) in [
+        ("axis", json!("AXIS2"), "material layers", "AXIS3"),
+        ("wall_axis", json!([-1, 1]), "wall_axis", "AXIS2"),
+        (
+            "offset",
+            json!(0.125),
+            "material layers",
+            "do not fit the swept body",
+        ),
+    ] {
+        let (scene, mut data) = literal_panel_model(true, true);
+        data["layer_assignments"][0][field] = value;
+        refuses_at(scene, &data, &tmp.file(field), at, why);
+    }
+
+    let (scene, mut selected) = literal_panel_model(true, true);
+    selected["layer_assignments"][0] = slab_usage(7, false);
+    refuses_at(
+        scene,
+        &selected,
+        &tmp.file("plate-type-selector"),
+        "layer_assignments[0].element_id",
+        "IfcWall or IfcSlab",
+    );
+
+    let (scene, data) = literal_panel_model(true, false);
+    let perforated = scene.replace(
+        "panel_stock=box(1.5,.75,.25,z0=0)",
+        "panel_stock=box(1.5,.75,.25,z0=0) | cut(box(.25,.25,1,z0=0) | move(0,0,-.5))",
+    );
+    assert_ne!(scene, perforated);
+    refuses_at(
+        &perforated,
+        &data,
+        &tmp.file("perforated-plate"),
+        "material layers",
+        "representable rectangular swept body",
+    );
+}

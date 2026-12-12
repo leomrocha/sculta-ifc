@@ -285,6 +285,12 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 
 - The exporter writes the supplied layer data. It does not choose priorities, calculate layer intersections, or change Body, Axis, placement, layer order, materials, thickness, ventilation or offsets.
 
+### Authored positioned plate layers
+
+- To position a supplied layer set on an existing [`IfcPlate`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcPlate.htm), give its exact `element_id`, a nonempty literal `layers` list, `axis: "AXIS3"`, `sense`, and `offset`. Do not supply `wall_axis` or `from_type_id` for this route. An authored plate type association is independent.
+- AXIS3 is the plate's local Z, not a world direction. Offset is measured from the authored body's extrusion profile plane. The add-on uses the existing perpendicular rectangular swept Body encoding and checks that the supplied layer thicknesses, sense, and offset span that body. It retains the solid's geometry and the occurrence placement. No wall Axis, layer, geometry cut, type, or material value is inferred.
+- This native route requires an existing representable rectangular solid. A missing, perforated, or unsupported body is not converted to a box. The swept solid has no separate IFC faces for per-face styles; the existing source-appearance metadata remains available. Unpositioned layers, wall/slab usage and shared layer sets, and authored raw IFC records remain separate and unchanged. See [IfcMaterialLayerSetUsage §8.10.3.8](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerSetUsage.htm).
+
 ### Material layer edge offsets
 
 - Use `layer_assignments[].layers[].offsets` to write [IfcMaterialLayerWithOffsets](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcMaterialLayerWithOffsets.htm). The two entries in `values` are signed lengths in the scene unit. The first is relative to the lower edge; the second is relative to the upper edge.

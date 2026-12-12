@@ -6848,7 +6848,7 @@
         "association_id": {"anyOf": [{"$ref": "#/$defs/globalId"}, {"type": "null"}]},
         "name": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
         "description": {"description": "Optional authored IfcMaterialLayerSet.Description (IfcText) for the whole layer set; separate from individual layer descriptions.", "anyOf": [{"type": "string"}, {"type": "null"}]},
-        "axis": {"anyOf": [{"enum": ["AXIS1", "AXIS2", "AXIS3"]}, {"type": "null"}]},
+        "axis": {"description": "Positioned layers use AXIS2 for a wall, or AXIS3 for a slab or plate. Plate usage requires literal layers on the modeled occurrence.", "anyOf": [{"enum": ["AXIS1", "AXIS2", "AXIS3"]}, {"type": "null"}]},
         "sense": {"anyOf": [{"enum": ["POSITIVE", "NEGATIVE"]}, {"type": "null"}]},
         "offset": {"anyOf": [{"type": "number"}, {"type": "null"}]},
         "wall_axis": {"anyOf": [{"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, {"type": "null"}]},

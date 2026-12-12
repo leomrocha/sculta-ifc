@@ -59,10 +59,10 @@ pub(crate) fn prepare(
     let err = |why: &str| ExportError::Geometry(format!("material layers for '{id}': {why}"));
     if !matches!(
         (class, axis),
-        ("IfcWall", LayerAxis::Axis2) | ("IfcSlab", LayerAxis::Axis3)
+        ("IfcWall", LayerAxis::Axis2) | ("IfcSlab" | "IfcPlate", LayerAxis::Axis3)
     ) {
         return Err(err(
-            "positioned layer sets require AXIS2 on IfcWall or AXIS3 on IfcSlab",
+            "positioned layer sets require AXIS2 on IfcWall or AXIS3 on IfcSlab or IfcPlate",
         ));
     }
     let (min, max) = rectangular_body_bounds(body).ok_or_else(|| {
@@ -73,7 +73,7 @@ pub(crate) fn prepare(
     let hi = max.to_array();
 
     // For a wall, Y = 0 is the reference line of the emitted Axis. For
-    // a slab, the swept profile is at the minimum local Z of the body.
+    // a slab or plate, the swept profile is at the minimum local Z of the body.
     let index = axis.index();
     let reference = if class == "IfcWall" { 0.0 } else { lo[index] };
     let stack = data
