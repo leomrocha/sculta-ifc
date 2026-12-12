@@ -2868,6 +2868,20 @@ impl ModelData {
                 ));
             }
             opt_ifc_label_literal(c.name.as_deref(), || format!("{at}.name"))?;
+            if let Some(reference) = &c.connection_volume_ref {
+                let field = format!("{at}.connection_volume_ref");
+                if c.connection_geometry.is_some()
+                    || c.connection_curve_geometry.is_some()
+                    || c.connection_point_geometry.is_some()
+                {
+                    return err(format!(
+                        "{field} is mutually exclusive with the point, curve and surface IFC geometry forms"
+                    ));
+                }
+                if reference.r#ref.trim().is_empty() {
+                    return err(format!("{field}.ref must not be blank"));
+                }
+            }
             if c.connection_geometry.is_some() && c.connection_curve_geometry.is_some() {
                 return err(format!(
                     "{at}: connection_geometry and connection_curve_geometry are mutually exclusive IFC geometry forms"

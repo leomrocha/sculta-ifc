@@ -701,7 +701,7 @@ pub(crate) fn export(
     apertures(&mut out, &mut ids, meta, &by_id, &classes)?;
     crate::projections::write(&mut out, &mut ids, &meta.projections, &by_id)?;
     let deferred_boundaries = boundaries(&mut out, &mut ids, meta, &by_id, &classes, scene.unit)?;
-    crate::connections::write_element_connections(
+    let deferred_direct_volumes = crate::connections::write_element_connections(
         &mut out,
         &mut ids,
         &meta.element_connections,
@@ -780,6 +780,11 @@ pub(crate) fn export(
             format_args!("{},{conn},{}", boundary.prefix, boundary.suffix),
         );
     }
+    crate::connections::write_deferred_element_connection_volumes(
+        &mut out,
+        &records,
+        deferred_direct_volumes,
+    )?;
     crate::connections::write_deferred_realizing_connection_volumes(
         &mut out,
         &records,

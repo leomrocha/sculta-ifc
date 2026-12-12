@@ -312,7 +312,7 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 ### Direct element connections
 
 - Supply distinct `relating_id` and `related_id` of existing IFC elements. Optional `id`, `name`, and `description` belong to the [`IfcRelConnectsElements`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcRelConnectsElements.htm) relationship.
-- Omit `connection_geometry`, `connection_curve_geometry`, and `connection_point_geometry` for a relationship without geometry. Supply at most one non-null form. For a planar surface use `connection_geometry` with `surface_on_relating_element` and optionally `surface_on_related_element`. When both surfaces are supplied, author both descriptions of the same interface.
+- Omit `connection_geometry`, `connection_curve_geometry`, `connection_point_geometry`, and `connection_volume_ref` for a relationship without geometry. Supply at most one non-null form. For a planar surface use `connection_geometry` with `surface_on_relating_element` and optionally `surface_on_related_element`. When both surfaces are supplied, author both descriptions of the same interface.
 - A surface is one simple planar outer `polygon` with at least three distinct 3D vertices, in the corresponding element's local frame and scene length units. An optional nonzero `normal` defines its orientation; omission uses the authored vertex order. The polygon may repeat its first vertex at the end.
 - The exporter writes the supplied outlines as [`IfcCurveBoundedPlane`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcCurveBoundedPlane.htm) in [`IfcConnectionSurfaceGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionSurfaceGeometry.htm). It does not infer a second surface or move, trim, or combine either Body.
 - Each endpoint surface may supply `inner_boundaries`: an array of closed planar loops in the same element-local frame and scene length units as its outer polygon. Each loop has at least three distinct points and may repeat the first point at the end. An omitted, null, or empty array adds no inner boundary.
@@ -323,6 +323,15 @@ Use [`objects[].reference_swept_disk_solid`](reference-swept-disk.md) to attach 
 - This form writes [`IfcConnectionCurveGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionCurveGeometry.htm) with authored `IfcPolyline` records. The exporter leaves an omitted related curve unset. It does not derive points from the bodies, reconcile the endpoint curves, change a placement, or edit the bodies.
 
 - For an explicitly modelled point contact, supply `connection_point_geometry.point_on_relating_element` as Cartesian `[x, y, z]`. Supply `point_on_related_element` only if it exists in the authored data. Each point is in its own element-local frame and in scene length units. The exporter writes plain [`IfcConnectionPointGeometry`](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionPointGeometry.htm); the optional related point remains unset when omitted. This form does not select a point, match the two points, move either Body, or add a fastener.
+
+- For a supplied contact volume, set `connection_volume_ref: {"ref":"volume-key"}`
+  to one existing authored [IfcConnectionVolumeGeometry](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcConnectionVolumeGeometry.htm)
+  in `ifc_records`. The required relating solid or shell and optional related
+  solid or shell stay in their supplied endpoint frames. Use this field
+  instead of the point, curve, or surface fields; omission or null leaves it unset.
+  The exporter does not create, align, or calculate the volume or change either Body.
+  Rust callers constructing `ElementConnection` by literal can set
+  `connection_volume_ref: None` for previous behavior.
 
 ### Path connections
 

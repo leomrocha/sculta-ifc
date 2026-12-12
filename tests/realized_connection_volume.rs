@@ -376,14 +376,17 @@ fn raw_and_existing_interference_use_their_own_authored_geometry_slots() {
         let (b, _) = root_row(wire, "IFCPLATE", RELATED);
         let (_, interference) = root_row(wire, "IFCRELINTERFERESELEMENTS", INTERFERENCE);
         assert_eq!(interference, format!("$,$,$,{a},{b},{volume},$,.U.,$);"));
-        assert_eq!(wire.matches("=IFCRELCONNECTSWITHREALIZINGELEMENTS(").count(), 1);
+        assert_eq!(
+            wire.matches("=IFCRELCONNECTSWITHREALIZINGELEMENTS(")
+                .count(),
+            1
+        );
     }
 }
 
 #[test]
-fn compiled_schema_keeps_volume_optional_and_only_in_realized_connections() {
-    let schema: Value =
-        serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+fn compiled_schema_keeps_volume_optional_and_interference_uses_its_own_field() {
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
     let forms = &schema["$defs"]["realizingElementConnection"];
     assert_eq!(forms["additionalProperties"], false);
     let keys = forms["required"].as_array().unwrap();
@@ -408,10 +411,222 @@ fn compiled_schema_keeps_volume_optional_and_only_in_realized_connections() {
         assert_eq!(pair["properties"][field]["type"], "object");
         assert_eq!(pair["properties"][VOLUME_FIELD]["type"], "object");
     }
-    assert!(schema["$defs"]["elementConnection"]["properties"]
-        .get(VOLUME_FIELD)
-        .is_none());
+    assert_eq!(
+        schema["$defs"]["elementConnection"]["properties"][VOLUME_FIELD]["anyOf"],
+        forms["properties"][VOLUME_FIELD]["anyOf"]
+    );
     let interference = &schema["$defs"]["elementInterference"]["properties"];
     assert!(interference.get("interference_volume_ref").is_some());
     assert!(interference.get(VOLUME_FIELD).is_none());
+}
+
+const DIRECT: &str = "0C00000000000000000270";
+const DIRECT_POINT: &str = "0C00000000000000000271";
+const DIRECT_CURVE: &str = "0C00000000000000000272";
+const DIRECT_SURFACE: &str = "0C00000000000000000273";
+const DIRECT_RAW: &str = "0C00000000000000000274";
+
+fn direct_duct_fixture(dual: bool) -> (String, Value, Value) {
+    let (script, mut data, surface) = fixture(dual);
+    let objects = data["objects"].as_array_mut().unwrap();
+    for (guid, class, name) in [
+        (RELATING, "IfcDuctSegment", "Authored duct segment"),
+        (RELATED, "IfcDiscreteAccessory", "Authored duct support"),
+    ] {
+        let obj = objects.iter_mut().find(|row| row["id"] == guid).unwrap();
+        obj["ifc_class"] = json!(class);
+        obj["name"] = json!(name);
+    }
+    data["element_connections"] = json!([{
+        "id":DIRECT,"relating_id":RELATING,"related_id":RELATED,
+        "name":"Authored duct contact","description":DESCRIPTION
+    }]);
+    (script, data, surface)
+}
+
+fn direct_wire<'a>(wire: &'a str, guid: &str, name: &str, geometry: &str) -> &'a str {
+    let (a, _) = root_row(wire, "IFCDUCTSEGMENT", RELATING);
+    let (b, _) = root_row(wire, "IFCDISCRETEACCESSORY", RELATED);
+    let (id, tail) = root_row(wire, "IFCRELCONNECTSELEMENTS", guid);
+    assert_eq!(
+        tail,
+        format!("$,'{name}','{DESCRIPTION}',{geometry},{a},{b});")
+    );
+    id
+}
+
+#[test]
+fn direct_duct_volume_only_reuses_the_required_and_optional_local_solids() {
+    for dual in [false, true] {
+        let (script, mut data, _) = direct_duct_fixture(dual);
+        data.as_object_mut()
+            .unwrap()
+            .remove("realizing_element_connections");
+        let omitted = export(&script, &data).unwrap();
+        data["element_connections"][0][VOLUME_FIELD] = Value::Null;
+        let null = export(&script, &data).unwrap();
+        assert_eq!(spf_records(&omitted), spf_records(&null));
+        direct_wire(&omitted, DIRECT, "Authored duct contact", "$");
+        data["element_connections"][0][VOLUME_FIELD] = reference(ALIAS);
+        let attached = export(&script, &data).unwrap();
+        let volume = existing_volume(&attached, dual);
+        let id = direct_wire(&attached, DIRECT, "Authored duct contact", volume);
+        assert_one_field_delta(&omitted, &attached, id, volume);
+        assert_eq!(attached.matches("=IFCRELCONNECTSELEMENTS(").count(), 1);
+        assert!(!attached.contains("=IFCRELCONNECTSWITHREALIZINGELEMENTS("));
+    }
+}
+
+#[test]
+fn direct_volume_keeps_order_and_all_existing_relation_scopes() {
+    let (script, mut data, mut surface) = direct_duct_fixture(true);
+    let mut point = data["element_connections"][0].clone();
+    point["id"] = json!(DIRECT_POINT);
+    point["name"] = json!("Authored direct point");
+    point["connection_point_geometry"] = json!({"point_on_relating_element":[0.375,0.75,0.125]});
+    let mut curve = data["element_connections"][0].clone();
+    curve["id"] = json!(DIRECT_CURVE);
+    curve["name"] = json!("Authored direct curve");
+    curve["connection_curve_geometry"] =
+        json!({"curve_on_relating_element":[[0.3125,0.375,0.125],[0.6875,0.375,0.125]]});
+    let side = &mut surface["surface_on_relating_element"];
+    for point in side["polygon"].as_array_mut().unwrap() {
+        point[2] = json!(0.125);
+    }
+    for inner in side["inner_boundaries"].as_array_mut().unwrap() {
+        for point in inner.as_array_mut().unwrap() {
+            point[2] = json!(0.125);
+        }
+    }
+    let mut planar = data["element_connections"][0].clone();
+    planar["id"] = json!(DIRECT_SURFACE);
+    planar["name"] = json!("Authored direct surface");
+    planar["connection_geometry"] = surface;
+    let direct = data["element_connections"][0].clone();
+    data["element_connections"] = json!([point, direct, curve, planar]);
+    data["realizing_element_connections"][0][VOLUME_FIELD] = reference(ALIAS);
+    data["element_interferences"] = json!([{
+        "id":INTERFERENCE,"relating_id":RELATING,"related_id":RELATED,
+        "implied_order":"unknown","interference_volume_ref":reference(ALIAS)
+    }]);
+    data["ifc_records"].as_array_mut().unwrap().push(record(
+        "another-direct",
+        "IfcRelConnectsElements",
+        json!({"GlobalId":DIRECT_RAW,"Name":"Separately authored direct",
+            "Description":DESCRIPTION,"RelatingElement":reference(RELATING),
+            "RelatedElement":reference(RELATED),"ConnectionGeometry":reference(ALIAS)}),
+    ));
+    let omitted = export(&script, &data).unwrap();
+    data["element_connections"][1][VOLUME_FIELD] = reference(ALIAS);
+    let attached = export(&script, &data).unwrap();
+    let volume = existing_volume(&attached, true);
+    let (point, _) = row(&attached, "=IFCCONNECTIONPOINTGEOMETRY(");
+    let (curve, _) = row(&attached, "=IFCCONNECTIONCURVEGEOMETRY(");
+    let (surface, _) = row(&attached, "=IFCCONNECTIONSURFACEGEOMETRY(");
+    let id = direct_wire(&attached, DIRECT, "Authored duct contact", volume);
+    let order = [
+        direct_wire(&attached, DIRECT_POINT, "Authored direct point", point),
+        id,
+        direct_wire(&attached, DIRECT_CURVE, "Authored direct curve", curve),
+        direct_wire(
+            &attached,
+            DIRECT_SURFACE,
+            "Authored direct surface",
+            surface,
+        ),
+    ];
+    assert!(order.windows(2).all(|pair| step(pair[0]) < step(pair[1])));
+    assert_eq!(attached.matches("=IFCRELCONNECTSELEMENTS(").count(), 5);
+    assert_eq!(
+        attached
+            .matches("=IFCRELCONNECTSWITHREALIZINGELEMENTS(")
+            .count(),
+        1
+    );
+    assert_eq!(attached.matches("=IFCRELINTERFERESELEMENTS(").count(), 1);
+    direct_wire(&attached, DIRECT_RAW, "Separately authored direct", volume);
+    assert_one_field_delta(&omitted, &attached, id, volume);
+}
+
+#[test]
+fn direct_volume_refuses_the_wrong_fields_aliases_and_endpoint_roles() {
+    let (script, mut data, surface) = direct_duct_fixture(true);
+    data["element_connections"][0][VOLUME_FIELD] = reference(ALIAS);
+    for (field, value) in [
+        (
+            "connection_point_geometry",
+            json!({"point_on_relating_element":[0.5,0.375,0.125]}),
+        ),
+        (
+            "connection_curve_geometry",
+            json!({"curve_on_relating_element":[[0.3125,0.375,0.125],[0.6875,0.375,0.125]]}),
+        ),
+        ("connection_geometry", surface),
+    ] {
+        let mut wrong = data.clone();
+        wrong["element_connections"][0][field] = value;
+        let err = export(&script, &wrong).unwrap_err();
+        assert!(
+            err.contains("element_connections[0].connection_volume_ref")
+                && err.contains("mutually exclusive"),
+            "{err}"
+        );
+    }
+    for (key, reason) in [
+        (" ", "must not be blank"),
+        ("Contact-volume", "unknown authored IFC record reference"),
+        ("direction", "has IFC class IfcDirection; expected authored"),
+        (RELATING, "has IFC class IfcDuctSegment; expected authored"),
+    ] {
+        let mut wrong = data.clone();
+        wrong["element_connections"][0][VOLUME_FIELD] = reference(key);
+        let err = export(&script, &wrong).unwrap_err();
+        assert!(
+            err.contains("element_connections[0].connection_volume_ref") && err.contains(reason),
+            "{err}"
+        );
+    }
+    let mut wrong = data.clone();
+    wrong["ifc_records"][8]["fields"]["VolumeOnRelatedElement"] = reference("direction");
+    assert!(export(&script, &wrong)
+        .unwrap_err()
+        .contains("VolumeOnRelatedElement"));
+    let mut wrong = data.clone();
+    wrong["ifc_records"][8]["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("VolumeOnRelatingElement");
+    assert!(export(&script, &wrong)
+        .unwrap_err()
+        .contains("VolumeOnRelatingElement"));
+    data["element_connections"][0]["related_id"] = json!(RELATING);
+    assert!(export(&script, &data)
+        .unwrap_err()
+        .contains("IfcRelConnectsElements.NoSelfReference"));
+}
+
+#[test]
+fn compiled_direct_schema_adds_the_optional_volume_and_three_pair_exclusions() {
+    let schema: Value = serde_json::from_str(sculta_ifc::model_data::model_data_schema()).unwrap();
+    let direct = &schema["$defs"]["elementConnection"];
+    let keys = direct["required"].as_array().unwrap();
+    assert!(!keys.iter().any(|key| key == VOLUME_FIELD));
+    assert_eq!(
+        direct["properties"][VOLUME_FIELD]["anyOf"],
+        json!([{"$ref":"#/$defs/widePropertyReferenceTarget"},{"type":"null"}])
+    );
+    let pairs = direct["not"]["anyOf"].as_array().unwrap();
+    assert_eq!(pairs.len(), 6);
+    for field in [
+        "connection_geometry",
+        "connection_curve_geometry",
+        "connection_point_geometry",
+    ] {
+        let pair = pairs
+            .iter()
+            .find(|p| p["required"] == json!([field, VOLUME_FIELD]))
+            .unwrap();
+        assert_eq!(pair["properties"][VOLUME_FIELD]["type"], "object");
+        assert_eq!(pair["properties"][field]["type"], "object");
+    }
 }

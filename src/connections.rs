@@ -106,6 +106,7 @@ pub struct ElementConnection {
     pub connection_geometry: Option<ConnectionSurfaceGeometry<ElementContactSurface>>,
     pub connection_curve_geometry: Option<ConnectionCurveGeometry>,
     pub connection_point_geometry: Option<DirectConnectionPointGeometry>,
+    pub connection_volume_ref: Option<AuthoredGeometryReference>,
 }
 
 /// Plain authored Cartesian points in the respective local frames.
@@ -317,13 +318,41 @@ impl ConnectionCurveGeometry {
     }
 }
 
-pub(crate) fn write_element_connections(
+pub(crate) struct ReservedElementConnection<'data> {
+    id: Id,
+    guid: String,
+    relating: Id,
+    related: Id,
+    row: &'data ElementConnection,
+    index: usize,
+}
+
+impl ReservedElementConnection<'_> {
+    fn emit(self, out: &mut Writer, geometry: Option<Id>) {
+        let c = self.row;
+        let (relating, related) = (self.relating, self.related);
+        out.entity_at(
+            self.id,
+            "IFCRELCONNECTSELEMENTS",
+            format_args!(
+                "{},$,{},{},{},{relating},{related}",
+                Quoted(&self.guid),
+                whole::optional_text(c.name.as_deref()),
+                whole::optional_text(c.description.as_deref()),
+                whole::optional_id(geometry)
+            ),
+        );
+    }
+}
+
+pub(crate) fn write_element_connections<'data>(
     out: &mut Writer,
     ids: &mut Ids,
-    connections: &[ElementConnection],
+    connections: &'data [ElementConnection],
     index: &BTreeMap<&str, Id>,
     units: Unit,
-) -> Result<(), ExportError> {
+) -> Result<Vec<ReservedElementConnection<'data>>, ExportError> {
+    let mut deferred = Vec::new();
     for (i, c) in connections.iter().enumerate() {
         let at = format!("element_connections[{i}]");
         let relating = endpoint(index, &c.relating_id, &format!("{at}.relating_id"))?;
@@ -361,16 +390,35 @@ pub(crate) fn write_element_connections(
             }
         };
         let guid = ids.provided_or_new(c.id.as_deref().unwrap_or_default());
-        out.entity(
-            "IFCRELCONNECTSELEMENTS",
-            format_args!(
-                "{},$,{},{},{},{relating},{related}",
-                Quoted(&guid),
-                whole::optional_text(c.name.as_deref()),
-                whole::optional_text(c.description.as_deref()),
-                whole::optional_id(geometry)
-            ),
-        );
+        let row = ReservedElementConnection {
+            id: out.reserve(),
+            guid,
+            relating,
+            related,
+            row: c,
+            index: i,
+        };
+        if c.connection_volume_ref.is_some() {
+            // Retain the direct relationship's STEP allocation before raw records.
+            deferred.push(row);
+        } else {
+            row.emit(out, geometry);
+        }
+    }
+    Ok(deferred)
+}
+
+pub(crate) fn write_deferred_element_connection_volumes(
+    out: &mut Writer,
+    records: &PreparedRecords<'_, '_>,
+    deferred: Vec<ReservedElementConnection<'_>>,
+) -> Result<(), ExportError> {
+    for row in deferred {
+        let reference = row.row.connection_volume_ref.as_ref()
+            .expect("only authored direct connection volume aliases are deferred");
+        let at = format!("element_connections[{}].connection_volume_ref", row.index);
+        let geometry = records.authored_connection_volume(&reference.r#ref, &at)?;
+        row.emit(out, Some(geometry));
     }
     Ok(())
 }
